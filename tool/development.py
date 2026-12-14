@@ -1,0 +1,166 @@
+import hashlib
+import json
+import os
+import tempfile
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ALLOWED = {"assistant", "engine", "tool", "tests"}
+EXTENSIONS = {".py", ".md", ".json", ".toml", ".txt"}
+MAX_FILE = 512 * 1024
+
+
+def _resolve(path, must_exist=True):
+    if not isinstance(path, str) or not path or "\\" in path:
+        raise ValueError("مسار غير صالح")
+    p = Path(path)
+    if p.is_absolute() or any(x in ("", ".", "..") or x.startswith(".") for x in p.parts):
+        raise ValueError("المسار غير مسموح")
+    if not p.parts or p.parts[0] not in ALLOWED:
+        raise ValueError("المجلد خارج نطاق التطوير المسموح")
+    if p.suffix.lower() not in EXTENSIONS:
+        raise ValueError("امتداد الملف غير مسموح")
+    if any(x.lower() in {"secrets", "credentials", ".env", "env.sh", "id_rsa", "id_ed25519"} for x in p.parts):
+        raise ValueError("ملف حساس")
+    target = ROOT / p
+    current = ROOT
+    for part in p.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("المسارات الرمزية غير مسموحة")
+    if must_exist and not target.is_file():
+        raise FileNotFoundError("الملف غير موجود")
+    if target.exists() and not target.is_file():
+        raise ValueError("المسار ليس ملفًا")
+    return target
+
+
+def _read(path):
+    target = _resolve(path)
+    data = target.read_bytes()
+    if len(data) > MAX_FILE:
+        raise ValueError("الملف أكبر من الحد المسموح")
+    return data.decode("utf-8")
+
+
+def list_engine_files(directory=None, limit=100):
+    base = directory or ""
+    if base and base not in ALLOWED:
+        raise ValueError("المجلد غير مسموح")
+    limit = max(1, min(int(limit or 100), 200))
+    results = []
+    roots = [ROOT / base] if base else [ROOT / x for x in sorted(ALLOWED)]
+    for folder in roots:
+        if not folder.is_dir() or folder.is_symlink():
+            continue
+        for item in folder.rglob("*"):
+            if len(results) >= limit:
+                return {"files": results, "count": len(results)}
+            if not item.is_file() or item.is_symlink() or item.suffix.lower() not in EXTENSIONS:
+                continue
+            rel = item.relative_to(ROOT).as_posix()
+            try:
+                _resolve(rel)
+                if item.stat().st_size <= MAX_FILE:
+                    results.append(rel)
+            except (ValueError, OSError):
+                continue
+    return {"files": results, "count": len(results)}
+
+
+def read_engine_file(path):
+    return {"path": path, "content": _read(path)}
+
+
+def search_engine_files(query, directory=None, limit=30):
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("عبارة البحث مطلوبة")
+    files = list_engine_files(directory, 200)["files"]
+    matches = []
+    for name in files:
+        try:
+            for number, line in enumerate(_read(name).splitlines(), 1):
+                if query.casefold() in line.casefold():
+                    matches.append({"path": name, "line": number, "text": line[:500]})
+                    if len(matches) >= max(1, min(int(limit or 30), 100)):
+                        return {"matches": matches}
+        except (OSError, UnicodeError, ValueError):
+            continue
+    return {"matches": matches}
+
+
+def propose_engine_file_change(path, content, reason):
+    if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_FILE:
+        raise ValueError("المحتوى يتجاوز 512KB أو غير صالح")
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError("سبب التعديل مطلوب")
+    target = _resolve(path, must_exist=False)
+    if not target.parent.is_dir():
+        raise ValueError("يجب أن يكون مجلد الملف موجودًا")
+    original = target.read_bytes() if target.exists() else None
+    if original is not None and len(original) > MAX_FILE:
+        raise ValueError("الملف الأصلي أكبر من الحد المسموح")
+    if target.suffix == ".py":
+        compile(content, path, "exec")
+    draft_id = uuid.uuid4().hex
+    folder = ROOT / "storage" / "development_drafts"
+    folder.mkdir(parents=True, exist_ok=True)
+    draft = {
+        "id": draft_id,
+        "path": path,
+        "content": content,
+        "reason": reason[:2000],
+        "original_sha256": hashlib.sha256(original).hexdigest() if original is not None else None,
+        "status": "proposed"
+    }
+    (folder / (draft_id + ".json")).write_text(
+        json.dumps(draft, ensure_ascii=False), encoding="utf-8"
+    )
+    return {
+        "ok": True,
+        "draft_id": draft_id,
+        "path": path,
+        "status": "awaiting_explicit_approval",
+        "approval_endpoint": "/api/development/" + draft_id + "/approve"
+    }
+
+
+def apply_engine_change(draft_id):
+    if not isinstance(draft_id, str) or len(draft_id) != 32:
+        raise ValueError("معرّف التعديل غير صالح")
+    try:
+        uuid.UUID(hex=draft_id)
+    except ValueError:
+        raise ValueError("معرّف التعديل غير صالح")
+    folder = ROOT / "storage" / "development_drafts"
+    draft_path = folder / (draft_id + ".json")
+    draft = json.loads(draft_path.read_text(encoding="utf-8"))
+    if draft.get("status") != "proposed":
+        raise ValueError("هذا الاقتراح عولج سابقًا")
+    target = _resolve(draft["path"], must_exist=False)
+    current = target.read_bytes() if target.exists() else None
+    current_hash = hashlib.sha256(current).hexdigest() if current is not None else None
+    if current_hash != draft.get("original_sha256"):
+        raise RuntimeError("تغير الملف منذ إنشاء الاقتراح؛ أُوقف التطبيق")
+    content = draft["content"]
+    if target.suffix == ".py":
+        compile(content, draft["path"], "exec")
+    if current is not None:
+        backup = ROOT / "storage" / "development_backups" / draft_id / draft["path"]
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        backup.write_bytes(current)
+    fd, temporary = tempfile.mkstemp(prefix=".ra7im-", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    draft["status"] = "applied"
+    draft.pop("content", None)
+    draft_path.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True, "status": "applied", "path": draft["path"]}

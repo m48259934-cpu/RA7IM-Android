@@ -1,0 +1,146 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from engine.runtime.execution_controller import ExecutionController
+from engine.runtime.stage_execution import execute_single_stage
+from engine.runtime.verification_engine import (
+    snapshot_workspace,
+    verify_workspace,
+    verify_execution_result,
+    verify_declared_outputs,
+)
+
+
+class StageLifecycleIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name)
+        self.controller = ExecutionController(root / "tasks.sqlite3")
+        task = self.controller.create_task("integration-test-skill")
+        self.task_id = task["task_id"]
+        self.workspace = root / "workspace"
+        self.workspace.mkdir()
+        (self.workspace / "skill").mkdir()
+        (self.workspace / "inputs").mkdir()
+        self.baseline = snapshot_workspace(self.workspace)
+
+        self.stages = [
+            {"stage_id": "stage-1", "title": "Generate output"},
+            {"stage_id": "stage-2", "title": "Validate output"},
+        ]
+        self.manifest = [
+            {
+                "order": 1, "stage_id": "stage-1",
+                "command": "generate", "argv": ["fake-generate"], "cwd": "skill",
+            },
+            {
+                "order": 2, "stage_id": "stage-2",
+                "command": "validate", "argv": ["fake-validate"], "cwd": "skill",
+            },
+        ]
+        plan = {
+            "ok": True,
+            "status": "ready_for_review",
+            "stage_dependency_mapping": {
+                "human_review_required": True,
+                "execution_authorized": False,
+                "cycles": [],
+                "stages": [
+                    {"stage_id": "stage-1", "depends_on": []},
+                    {"stage_id": "stage-2", "depends_on": ["stage-1"]},
+                ],
+            },
+            "execution_preparation": {
+                "execution_ready": True,
+                "commands_executable": True,
+                "stages": self.stages,
+                "execution_manifest": self.manifest,
+            },
+            "verification_baseline": self.baseline,
+            "outputs": ["video.mp4"],
+        }
+        self.controller.transition(self.task_id, "analyzing")
+        self.controller.transition(self.task_id, "checking")
+        self.controller.transition(self.task_id, "planning")
+        self.controller.set_plan(self.task_id, plan)
+        self.controller.approve_task(self.task_id, True)
+        self.controller.transition(self.task_id, "running")
+        self.plan = plan
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def runner(self, task_id, argv, cwd="skill", timeout=300):
+        if argv[0] == "fake-generate":
+            output = self.workspace / "outputs" / "video.mp4"
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(b"test-video-output")
+        return {
+            "ok": True, "returncode": 0,
+            "stdout": "ok", "stderr": "",
+        }
+
+    def test_approved_stages_and_final_verification_complete_task(self):
+        with self.assertRaises(PermissionError):
+            self.controller.record_stage_started(self.task_id, "stage-2")
+
+        first = execute_single_stage(
+            self.task_id, self.plan, "stage-1", self.controller,
+            self.runner, self.workspace, snapshot_workspace,
+        )
+        self.assertTrue(first["ok"])
+        self.assertEqual(
+            self.controller.get_task(self.task_id)["stage_progress"][0]["status"],
+            "verified",
+        )
+
+        second = execute_single_stage(
+            self.task_id, self.plan, "stage-2", self.controller,
+            self.runner, self.workspace, snapshot_workspace,
+        )
+        self.assertTrue(second["ok"])
+
+        task = self.controller.get_task(self.task_id)
+        self.assertEqual(
+            [item["status"] for item in task["stage_progress"]],
+            ["verified", "verified"],
+        )
+        successful = [
+            item for item in task["execution_progress"]
+            if item.get("status") == "completed" and item.get("ok") is True
+        ]
+        execution_result = {
+            "ok": True,
+            "commands_total": len(self.manifest),
+            "commands_run": len(successful),
+            "commands_executed": bool(successful),
+            "results": successful,
+        }
+
+        self.controller.transition(self.task_id, "verifying")
+        self.controller.record_execution_result(self.task_id, execution_result)
+        report = verify_workspace(self.workspace, self.baseline)
+        report["checks"].append(verify_execution_result(execution_result))
+        report["checks"].append(
+            verify_declared_outputs(
+                self.workspace,
+                self.plan["outputs"],
+                report["evidence"]["changed_files"],
+            )
+        )
+        report["ok"] = bool(report["checks"]) and all(
+            item.get("passed") is True for item in report["checks"]
+        )
+        self.controller.record_verification_result(self.task_id, report)
+        self.controller.transition(
+            self.task_id, "completed" if report["ok"] else "failed"
+        )
+
+        final_task = self.controller.get_task(self.task_id)
+        self.assertTrue(report["ok"])
+        self.assertEqual(final_task["state"], "completed")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<script>
+(function () {
+  if (location.protocol === 'file:') {
+    location.replace('http://127.0.0.1:8765/');
+  }
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#212121">
+<title>RA7IM</title>
+<style>
+:root{color-scheme:dark;--bg:#090B12;--surface:#101521;--surface2:#151D2C;--surface3:#1B2638;--line:#263247;--line2:#34445D;--text:#F4F7FC;--muted:#A4B0C2;--subtle:#748197;--violet:#8B6CFF;--violet2:#6847E8;--cyan:#52D8D0;--mint:#6BE0B0;--amber:#F6C36A;--danger:#FF7F91;--font-scale:1}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}body{height:100dvh;overflow:hidden;background:radial-gradient(ellipse at 82% -12%,#38256b55 0,transparent 38%),radial-gradient(ellipse at 8% 100%,#12605b1c 0,transparent 36%),var(--bg)}
+button,textarea,input{font:inherit}button{cursor:pointer;color:inherit;-webkit-tap-highlight-color:transparent}button:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.app{height:100%;display:flex;min-height:0;position:relative;isolation:isolate}
+.sidebar{width:292px;flex:0 0 292px;background:linear-gradient(180deg,#111827f7,#0D131EF7);border-left:1px solid var(--line);display:flex;flex-direction:column;padding:22px 16px 15px;z-index:20;transition:transform .3s cubic-bezier(.2,.8,.2,1);backdrop-filter:blur(22px)}
+.brand{display:flex;align-items:center;gap:12px;padding:2px 7px 25px}.brand-mark{width:46px;height:46px;border-radius:16px;background:linear-gradient(145deg,#9A83FF,#6546E5 65%,#36C9C0);display:grid;place-items:center;box-shadow:0 9px 30px #7857ef55,inset 0 1px #ffffff55;position:relative;overflow:hidden}.brand-mark:after{content:"";position:absolute;inset:-50%;background:linear-gradient(110deg,transparent 38%,#ffffff70 50%,transparent 62%);transform:translateX(-90%);animation:logoShine 5s ease-in-out infinite}.brand-mark svg{width:29px;height:29px;position:relative;z-index:1;filter:drop-shadow(0 2px 5px #20134c80)}.brand-name{font-size:18px;font-weight:850;letter-spacing:.4px}.brand-sub{font-size:10px;color:#91A0B6;margin-top:3px;letter-spacing:1.5px}
+.new-chat{border:1px solid #6651BA;background:linear-gradient(115deg,#7658F2,#5139C6);border-radius:15px;padding:14px 15px;text-align:right;display:flex;align-items:center;gap:11px;font-weight:750;font-size:14px;box-shadow:0 8px 24px #6847e833;transition:transform .2s,filter .2s,border-color .2s}.new-chat span{font-size:20px}.new-chat:hover{filter:brightness(1.12);transform:translateY(-2px)}
+.side-label{font-size:11px;color:#8492A8;font-weight:750;padding:25px 10px 11px;letter-spacing:.8px}.history{overflow:auto;flex:1;display:flex;flex-direction:column;gap:5px}.history-item{display:flex;align-items:center;gap:4px}.history-item>button{border:0;background:transparent;color:#C2CBD9;border-radius:11px;padding:12px;text-align:right;min-width:0}.history-item .history-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.history-item>button:hover{background:#ffffff0c}.history-delete{opacity:0;color:#A7B1C1;font-size:19px}.history-item:hover .history-delete{opacity:1}.history-empty{font-size:12px;color:#7D899D;padding:13px}
+.side-nav{display:grid;gap:5px;margin-top:13px}.side-nav button{border:1px solid transparent;background:transparent;color:#AAB6C8;border-radius:11px;padding:10px 12px;text-align:right;display:flex;align-items:center;gap:10px;font-size:13px}.side-nav button:hover{background:#ffffff09;border-color:#ffffff0d;color:#fff}.side-nav svg{width:17px;height:17px;opacity:.85}
+.side-bottom{border-top:1px solid var(--line);padding:15px 7px 3px;display:flex;align-items:center;gap:11px}.avatar{width:37px;height:37px;border-radius:13px;background:linear-gradient(145deg,#2BDBC5,#6650D9);color:white;display:grid;place-items:center;font-weight:850;box-shadow:0 5px 16px #20b9b233}.side-user{font-size:13px;font-weight:750}.side-state{font-size:11px;color:var(--muted);margin-top:3px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.topbar{height:72px;flex:0 0 72px;display:flex;align-items:center;gap:13px;padding:0 clamp(16px,3.5vw,42px);border-bottom:1px solid #ffffff0c;background:#0D121DEB;backdrop-filter:blur(22px);z-index:5}.icon-btn{width:42px;height:42px;border:1px solid #ffffff12;background:#ffffff06;border-radius:13px;color:#D4DCE8;font-size:19px;display:grid;place-items:center;transition:.2s}.icon-btn:hover{background:#ffffff12;border-color:#ffffff25;transform:translateY(-1px)}.mobile-menu{display:none}
+.top-title{font-size:15px;font-weight:780}.top-sub{font-size:11px;color:#8E9BB0;margin-top:4px}.top-spacer{flex:1}.connection{display:flex;align-items:center;gap:8px;color:#8EE5C4;font-size:11px;padding:8px 12px;border:1px solid #6BE0B026;background:#6BE0B00B;border-radius:30px}.pulse{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 4px #6be0b01a;animation:pulse 2s infinite}
+.messages{flex:1;overflow:auto;min-height:0;padding:42px 22px 35px;scroll-behavior:smooth;overscroll-behavior:contain}.conversation{width:min(900px,100%);margin:0 auto;display:flex;flex-direction:column;min-height:100%}
+.welcome{margin:auto auto 7vh;text-align:center;width:min(690px,100%);padding:32px 12px;animation:rise .65s cubic-bezier(.2,.8,.2,1) both}.hero-mark{width:92px;height:92px;margin:0 auto 25px;border-radius:29px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#9D86FF,#6847E8 62%,#2CCFC5);box-shadow:0 18px 65px #7655f04d,inset 0 1px #ffffff70;animation:heroFloat 5s ease-in-out infinite;position:relative}.hero-mark svg{width:53px;height:53px;filter:drop-shadow(0 3px 8px #25145680)}.welcome h1{font-size:clamp(29px,5.5vw,43px);line-height:1.25;letter-spacing:-1px;margin:0 0 13px;font-weight:850}.welcome h1 span{background:linear-gradient(90deg,#B6A5FF,#67E1D5);background-clip:text;-webkit-background-clip:text;color:transparent}.welcome p{font-size:16px;line-height:1.95;color:#A9B5C7;margin:0 auto;max-width:520px}.suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:31px auto 0;max-width:650px}.suggestion{border:1px solid #2D3A50;background:linear-gradient(145deg,#141D2B,#111824);border-radius:16px;padding:16px;text-align:right;color:#D5DEEA;font-size:14px;line-height:1.65;transition:.22s;min-height:74px;display:flex;align-items:center;gap:11px}.suggestion:before{content:"✦";width:31px;height:31px;flex:0 0 31px;border-radius:10px;display:grid;place-items:center;color:#B5A4FF;background:#8B6CFF1C}.suggestion:hover{border-color:#8068E9;background:#1A2233;transform:translateY(-3px);box-shadow:0 12px 28px #0003}
+.message-row{display:flex;gap:13px;align-items:flex-start;margin:21px 0;animation:rise .28s ease both}.message-row.user-row{justify-content:flex-start}.message-row.assistant-row{justify-content:flex-end}.message-avatar{width:35px;height:35px;flex:0 0 35px;border-radius:12px;background:linear-gradient(145deg,#2BDBC5,#6650D9);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:850;margin-top:2px;box-shadow:0 5px 15px #0003}.assistant-row .message-avatar{background:linear-gradient(145deg,#9075FF,#4B39A9)}.bubble{max-width:min(86%,760px);padding:17px 20px;border-radius:19px;line-height:1.95;font-size:calc(17px * var(--font-scale));white-space:normal;overflow-wrap:anywhere;letter-spacing:.05px}.user-row .bubble{background:linear-gradient(145deg,#1B2B3C,#172333);border:1px solid #344A62;border-top-right-radius:6px;color:#F0F5FA;font-size:calc(15.5px * var(--font-scale))}.assistant-row .bubble{background:linear-gradient(145deg,#111A28,#101722);border:1px solid #29374B;border-top-left-radius:6px;color:#E8EEF7}
+.bubble p{margin:0 0 14px}.bubble p:last-child{margin-bottom:0}.bubble h1,.bubble h2,.bubble h3{color:#fff;line-height:1.45;margin:21px 0 10px;font-weight:800}.bubble h1{font-size:1.35em}.bubble h2{font-size:1.2em}.bubble h3{font-size:1.08em}.bubble ul,.bubble ol{padding-right:24px;margin:9px 0 16px}.bubble li{padding:3px 0}.bubble strong{color:#fff;font-weight:800}.bubble blockquote{margin:14px 0;padding:10px 15px;border-right:3px solid var(--violet);background:#8b6cff12;border-radius:8px;color:#C7D1E0}.bubble a{color:#83DCD6;text-decoration:underline;text-underline-offset:3px}.bubble pre{direction:ltr;text-align:left;overflow:auto;background:#080D16;border:1px solid #2C3A50;border-radius:13px;padding:15px;margin:14px 0;color:#D6E4F5;font:13px/1.75 ui-monospace,monospace;white-space:pre}.bubble code{direction:ltr;unicode-bidi:plaintext;background:#ffffff12;color:#C5B8FF;padding:2px 6px;border-radius:6px;font: .9em ui-monospace,monospace}.bubble pre code{background:none;padding:0;color:inherit}.bubble hr{border:0;border-top:1px solid #344258;margin:17px 0}
+.thinking{display:flex;align-items:center;gap:12px;margin:18px 0 18px auto;padding:15px 18px;border:1px solid #34445B;border-radius:15px;background:#141E2C;color:#C5D0E0;font-size:14px;animation:rise .25s ease}.dots{display:flex;gap:5px;direction:ltr}.dots i{width:6px;height:6px;background:#9B85FF;border-radius:50%;animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+.composer-wrap{padding:14px 20px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(0deg,var(--bg) 76%,transparent);z-index:4}.composer-inner{width:min(900px,100%);margin:auto}.composer{border:1px solid #34445B;background:linear-gradient(145deg,#151F2E,#101722);border-radius:22px;padding:12px 13px 10px;box-shadow:0 18px 55px #0006;transition:border-color .2s,box-shadow .2s}.composer:focus-within{border-color:#806CE2;box-shadow:0 0 0 3px #8b6cff20,0 18px 55px #0006}.compose-line{display:flex;align-items:flex-end;gap:11px}.prompt{flex:1;min-width:0;resize:none;border:0;outline:0;background:transparent;color:var(--text);padding:10px 7px;min-height:48px;max-height:180px;font-size:17px;line-height:1.7}.prompt::placeholder{color:#8794A8}.send{width:47px;height:47px;flex:0 0 47px;border:0;border-radius:15px;background:linear-gradient(145deg,#A18BFF,#6849E5);color:white;font-size:23px;font-weight:850;box-shadow:0 7px 21px #6847e855;transition:.2s}.send:disabled{opacity:.45}.send:not(:disabled):active{transform:scale(.92)}
+.compose-tools{display:flex;align-items:center;gap:8px;padding:8px 2px 0;flex-wrap:wrap}.tool-btn{display:flex;align-items:center;gap:8px;background:#ffffff08;border:1px solid #ffffff10;border-radius:11px;color:#C3CDDC;padding:9px 12px;font-size:12px;transition:.2s}.tool-btn:hover{background:#8b6cff18;border-color:#806CE2;color:#fff}.tool-btn .tool-icon{color:#A996FF;font-size:16px}.attach-label{font-size:12px;color:#7FE0B8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:44%;margin-right:auto;padding:7px 4px}.attach-label.error{color:#FF9BA8}.composer-hint{text-align:center;font-size:11px;color:#77849A;margin-top:10px}
+.task-card,.skill-card{width:min(100%,760px);align-self:stretch;margin:20px auto;padding:21px;border:1px solid #34445B;border-radius:20px;background:linear-gradient(145deg,#172233,#111925);box-shadow:0 15px 42px #0003;animation:rise .35s ease both}.task-head{display:flex;align-items:center;gap:12px}.task-icon{width:43px;height:43px;border-radius:14px;background:#8b6cff22;color:#B5A5FF;display:grid;place-items:center;font-size:20px}.task-title{font-size:16px;font-weight:800}.task-caption{font-size:12px;color:var(--muted);margin-top:4px}.task-state{margin:15px 0 9px;font-size:14px;color:#C6B8FF}.task-summary{font-size:15px;line-height:1.9;color:#CBD5E2}.task-reasons{white-space:pre-wrap;color:var(--amber);font-size:13px;line-height:1.9;margin-top:12px}.task-stages{display:flex;flex-direction:column;gap:12px;margin-top:17px;padding-top:16px;border-top:1px solid #ffffff10}.stage{display:flex;align-items:center;gap:10px;font-size:13px;color:#B2BDCD}.stage-dot{width:9px;height:9px;border:1px solid #77849A;border-radius:50%;flex:0 0 9px}.stage.done .stage-dot{background:var(--mint);border-color:var(--mint)}.stage.active .stage-dot{background:var(--violet);border-color:var(--violet);box-shadow:0 0 0 5px #8b6cff20;animation:glow 1.5s infinite}.task-action{width:100%;margin-top:16px;border:1px solid #8C78F1;background:linear-gradient(110deg,#8A6BFF,#6245D8);color:#fff;border-radius:13px;padding:14px;font-weight:800;font-size:14px;box-shadow:0 7px 20px #6847e833}.task-note{font-size:12px;color:#8997AA;line-height:1.8;margin-top:12px}.skill-report{direction:ltr;text-align:left;white-space:pre-wrap;overflow:auto;max-height:300px;padding:14px;background:#0A1019;border:1px solid #2D3C51;border-radius:13px;color:#D2DCE9;font:12px/1.75 monospace;margin-top:14px}
+.mobile-overlay{display:none}
+.modal-backdrop{position:fixed;inset:0;background:#02050bd9;backdrop-filter:blur(9px);z-index:50;display:none;align-items:center;justify-content:center;padding:18px}.modal-backdrop.show{display:flex;animation:fade .18s ease}.settings-modal{width:min(470px,100%);border:1px solid #34445B;border-radius:22px;background:linear-gradient(145deg,#172233,#0E1520);box-shadow:0 25px 90px #0009;padding:22px}.modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.modal-head h2{font-size:20px;margin:0}.setting-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0;border-top:1px solid #ffffff10}.setting-row label{font-size:14px;color:#DCE4EF}.setting-row small{display:block;color:#8795A9;font-size:11px;margin-top:4px}.setting-row select{background:#101927;border:1px solid #34445B;color:#fff;border-radius:10px;padding:9px 11px;font-size:13px}
+@keyframes rise{from{opacity:0;transform:translateY(13px)}to{opacity:1;transform:translateY(0)}}@keyframes heroFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-7px) rotate(2deg)}}@keyframes dot{0%,70%,100%{opacity:.3;transform:translateY(0)}35%{opacity:1;transform:translateY(-5px)}}@keyframes glow{50%{box-shadow:0 0 0 7px #8b6cff10}}@keyframes pulse{50%{box-shadow:0 0 0 7px #6be0b008}}@keyframes logoShine{0%,65%{transform:translateX(-100%)}85%,100%{transform:translateX(100%)}}@keyframes fade{from{opacity:0}to{opacity:1}}
+@media(max-width:760px){.sidebar{position:fixed;inset:0 auto 0 0;width:min(310px,88vw);transform:translateX(-105%);box-shadow:20px 0 60px #0009}.sidebar.open{transform:translateX(0)}.mobile-overlay.show{display:block;position:fixed;inset:0;background:#0009;z-index:19;backdrop-filter:blur(3px)}.mobile-menu{display:grid}.topbar{height:62px;flex-basis:62px;padding:0 13px}.connection{font-size:10px;padding:7px 9px}.messages{padding:25px 13px 18px}.welcome{margin:auto auto 4vh;padding:24px 5px}.hero-mark{width:76px;height:76px;border-radius:25px;margin-bottom:22px}.hero-mark svg{width:44px;height:44px}.welcome p{font-size:15px}.suggestions{gap:9px;margin-top:24px}.suggestion{padding:12px;font-size:13px;min-height:68px}.bubble{max-width:calc(100% - 46px);font-size:calc(16.5px * var(--font-scale));padding:15px 16px;line-height:1.95}.user-row .bubble{font-size:calc(15px * var(--font-scale))}.composer-wrap{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}.composer{border-radius:19px}.prompt{font-size:16px}.tool-btn{padding:8px 9px}.composer-hint{font-size:10px}.task-card,.skill-card{padding:16px}.history-delete{opacity:1}}
+@media(max-width:390px){.suggestions{grid-template-columns:1fr}.top-sub{display:none}.connection{font-size:0}.connection .pulse{margin:0}.brand-name{font-size:16px}.bubble{max-width:calc(100% - 43px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+/* RA7IM AI — product-grade conversation workspace */
+:root{color-scheme:dark;--bg:#212121;--surface:#262626;--surface2:#2f2f2f;--surface3:#383838;--line:#3b3b3b;--line2:#505050;--text:#f5f5f5;--muted:#b4b4b4;--subtle:#858585;--violet:#a78bfa;--violet2:#8b5cf6;--cyan:#67e8d4;--font-scale:1}
+html,body{background:#212121!important;color:#f5f5f5}body{background:radial-gradient(ellipse at 50% -30%,#38304b 0,transparent 43%),#212121!important}
+.app{background:#212121}.sidebar{width:276px;flex-basis:276px;background:#171717;border:0;border-left:1px solid #303030;padding:18px 12px 14px;box-shadow:none;backdrop-filter:none}
+.brand{padding:5px 9px 24px;gap:12px}.brand-mark{width:39px;height:39px;border-radius:13px;background:linear-gradient(145deg,#b49aff,#7955e8 60%,#42c9c0);box-shadow:0 5px 20px #7955e833}.brand-name{font-size:17px;letter-spacing:.1px}.brand-sub{font-size:9px;letter-spacing:1.3px;color:#929292}
+.new-chat{background:#242424;border:1px solid #444;border-radius:12px;box-shadow:none;padding:12px 14px;font-size:13px}.new-chat:hover{background:#303030;transform:none;border-color:#666}.side-nav{margin-top:12px}.side-nav button{padding:11px 12px;border-radius:10px;font-size:13px;color:#c7c7c7}.side-nav button:hover{background:#292929;border-color:transparent}.side-label{padding:23px 11px 9px;color:#888;font-size:11px}.history{gap:2px}.history-item>button{color:#c5c5c5;border-radius:9px;padding:10px}.history-item>button:hover{background:#292929}.side-bottom{border-color:#303030}.avatar{background:#393044;border:1px solid #56446f;box-shadow:none}
+.main{background:#212121}.topbar{height:60px;flex-basis:60px;background:#212121;border:0;padding:0 clamp(16px,4vw,48px);backdrop-filter:none}.top-title{font-size:14px;font-weight:650;color:#ececec}.top-sub{display:none}.connection{padding:6px 10px;background:#19332d;border:1px solid #285448;color:#8ce2c7;font-size:11px}.icon-btn{width:38px;height:38px;border:1px solid transparent;background:transparent;border-radius:10px;color:#c7c7c7}.icon-btn:hover{background:#303030;border-color:transparent;transform:none}
+.messages{padding:28px 22px 24px;scroll-padding-bottom:24px}.conversation{width:min(800px,100%);min-height:100%;padding-bottom:20px}.welcome{width:min(740px,100%);margin:auto;padding:35px 12px 9vh;text-align:center}.hero-mark{width:64px;height:64px;border-radius:22px;margin-bottom:25px;background:linear-gradient(145deg,#a78bfa,#7050d8 68%,#36bfb4);box-shadow:0 10px 38px #8b5cf633;animation:heroFloat 6s ease-in-out infinite}.hero-mark svg{width:37px;height:37px}.welcome h1{font-size:clamp(30px,5vw,40px);letter-spacing:-.8px;margin-bottom:12px}.welcome p{font-size:16px;color:#b7b7b7;line-height:1.85}.suggestions{max-width:680px;gap:10px;margin-top:29px}.suggestion{min-height:66px;padding:13px 15px;background:#262626;border:1px solid #3d3d3d;border-radius:14px;color:#e5e5e5;font-size:13px}.suggestion:before{background:#383044;color:#c7b5ff}.suggestion:hover{background:#303030;border-color:#62527f;transform:translateY(-1px);box-shadow:none}
+.message-row{width:100%;max-width:800px;margin:0 auto 25px;gap:0;animation:rise .22s ease both}.message-row.assistant-row{justify-content:flex-start;flex-direction:row-reverse}.message-row.user-row{justify-content:flex-start;flex-direction:row-reverse;margin-top:22px;margin-bottom:28px}.message-avatar{display:none!important}.bubble{max-width:100%;padding:0;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:#ececec!important;font-size:calc(18px * var(--font-scale))!important;line-height:1.9!important;letter-spacing:0;overflow-wrap:anywhere}.assistant-row .bubble{width:100%;max-width:100%;padding:2px 0!important}.user-row .bubble{width:auto;max-width:min(88%,680px);padding:12px 17px!important;background:#303030!important;border:1px solid #414141!important;border-radius:21px!important;color:#f3f3f3!important;font-size:calc(16px * var(--font-scale))!important;line-height:1.75!important}.bubble p{margin:0 0 17px}.bubble p:last-child{margin-bottom:0}.bubble h1,.bubble h2,.bubble h3{margin:26px 0 12px;line-height:1.4}.bubble h1{font-size:1.55em}.bubble h2{font-size:1.32em}.bubble h3{font-size:1.13em}.bubble ul,.bubble ol{padding-right:27px;margin:10px 0 19px}.bubble li{padding:4px 0}.bubble pre{background:#171717;border:1px solid #3e3e3e;border-radius:13px;padding:17px;font-size:13px;line-height:1.8}.bubble code{background:#343434;color:#d8c8ff}.bubble blockquote{background:#29252f;border-right:3px solid #a78bfa;border-radius:8px;padding:12px 16px}.bubble strong{color:#fff}.bubble a{color:#9bded7}
+.thinking{width:min(800px,100%);margin:0 auto 20px;background:transparent;border:0;border-radius:0;padding:10px 0;color:#b8b8b8;font-size:14px}.dots i{background:#b29aff}
+.composer-wrap{padding:12px 18px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(0deg,#212121 82%,#21212100);}.composer-inner{width:min(800px,100%)}.composer{background:#2f2f2f;border:1px solid #484848;border-radius:27px;padding:12px 13px 9px;box-shadow:0 7px 28px #0003}.composer:focus-within{border-color:#777;box-shadow:0 0 0 1px #777,0 7px 28px #0003}.compose-line{align-items:flex-end;gap:9px}.prompt{font-size:17px!important;line-height:1.65;min-height:49px;max-height:210px;padding:10px 8px;color:#f5f5f5}.prompt::placeholder{color:#999}.send{width:42px;height:42px;flex:0 0 42px;border-radius:50%;background:#f3f3f3;color:#242424;font-size:23px;box-shadow:none}.send:hover{background:#fff;transform:translateY(-1px)}.send:disabled{opacity:.45}.compose-tools{padding:8px 3px 0;gap:8px}.tool-btn{border:1px solid #4b4b4b;background:#383838;color:#e0e0e0;border-radius:20px;padding:8px 12px;font-size:12px}.tool-btn:hover{background:#454545;border-color:#666;color:#fff}.tool-icon{color:#c9b6ff}.attach-label{font-size:11px;color:#b5b5b5;max-width:38%}.composer-hint{text-align:center;color:#888;font-size:10px;margin-top:9px}
+.task-card,.skill-card{background:#282828;border:1px solid #454545;border-radius:16px;box-shadow:none;padding:19px}.task-title{font-size:15px}.task-caption,.task-note{font-size:12px}.task-state,.task-summary{font-size:14px;line-height:1.85}.stage{font-size:13px}.task-action{background:#e8e2ff;color:#282036;border:0;border-radius:11px;font-size:13px;padding:13px}.skill-report{font-size:12px;max-height:300px}
+.modal-backdrop{background:#0009;backdrop-filter:blur(8px)}.settings-modal{background:#252525;border:1px solid #454545;border-radius:19px;box-shadow:0 24px 90px #0009}.setting-row{border-color:#3d3d3d;padding:16px 0}.setting-row label{font-size:14px}.setting-row small{font-size:12px}.setting-row select{background:#333;color:#eee;border:1px solid #555;border-radius:9px;padding:9px}
+@media(max-width:700px){.sidebar{position:fixed;inset:0 0 0 auto;height:100dvh;width:min(310px,86vw);transform:translateX(105%);z-index:30;border-left:1px solid #3a3a3a}.sidebar.open{transform:translateX(0)}.mobile-menu{display:grid}.topbar{height:56px;flex-basis:56px;padding:0 13px}.messages{padding:22px 16px 18px}.conversation{width:100%}.welcome{padding:24px 4px 8vh}.welcome h1{font-size:29px}.welcome p{font-size:14px}.suggestions{grid-template-columns:1fr;gap:8px;margin-top:23px}.suggestion{min-height:56px}.message-row{margin-bottom:23px}.bubble{font-size:calc(17px * var(--font-scale))!important;line-height:1.9!important}.user-row .bubble{max-width:92%;font-size:calc(15.5px * var(--font-scale))!important}.composer-wrap{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}.composer{border-radius:23px;padding:9px 10px 8px}.prompt{font-size:16px!important;min-height:45px}.compose-tools{gap:6px;flex-wrap:wrap}.tool-btn{padding:7px 10px;font-size:11px}.attach-label{max-width:100%;width:100%;margin:2px 4px 0;text-align:right}.composer-hint{font-size:9px}.connection{padding:5px 8px;font-size:10px}.top-title{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.hero-mark,.brand-mark:after{animation:none!important}}
+
+
+/* RA7IM conversation interface — clean neutral dark workspace */
+:root{color-scheme:dark;--bg:#212121;--surface:#171717;--surface2:#2f2f2f;--surface3:#383838;--line:#343434;--line2:#454545;--text:#ececec;--muted:#b4b4b4;--subtle:#858585;--violet:#b4b4b4;--violet2:#8e8e8e;--cyan:#d0d0d0;--mint:#9c9c9c;--font-scale:1}
+html,body{background:#212121;color:#ececec}body{background:#212121}
+.sidebar{background:#171717;border-left:1px solid #292929;backdrop-filter:none;padding:17px 12px 13px}
+.brand{padding:3px 8px 20px}.brand-mark{width:34px;height:34px;border-radius:11px;background:#e8e8e8;box-shadow:none}.brand-mark svg{width:23px;height:23px;filter:none}.brand-mark svg path:first-child{stroke:#171717}.brand-mark svg path:last-child{stroke:#555}.brand-name{font-size:15px;letter-spacing:0;font-weight:700}.brand-sub{display:none}
+.new-chat{background:transparent;border:1px solid #414141;border-radius:10px;padding:11px 12px;box-shadow:none;font-size:13px;font-weight:550}.new-chat:hover{background:#242424;transform:none}.new-chat span{font-size:19px}
+.side-label{padding:22px 10px 9px;color:#858585;font-weight:600;letter-spacing:0}.history-item>button{color:#d1d1d1;border-radius:8px;padding:10px}.history-item>button:hover{background:#252525}.side-nav button{border-radius:8px;color:#c5c5c5}.side-nav button:hover{background:#252525;border-color:transparent}
+.side-bottom{border-color:#303030}.avatar{background:#3c3c3c;box-shadow:none}.side-state{color:#929292}
+.topbar{height:56px;flex-basis:56px;background:#212121;border:0;padding:0 22px;backdrop-filter:none}.icon-btn{background:transparent;border:0;border-radius:9px;color:#c7c7c7}.icon-btn:hover{background:#303030;border-color:transparent;transform:none}.top-title{font-size:14px;font-weight:650}.top-sub{display:none}.connection{border:0;background:transparent;color:#aaa;padding:5px 8px}.pulse{background:#9b9b9b;box-shadow:none;width:6px;height:6px}
+.messages{padding:30px 22px 22px;scroll-behavior:smooth}.conversation{width:min(760px,100%)}.welcome{margin:auto auto 8vh;padding:22px 8px}.hero-mark{width:54px;height:54px;border-radius:17px;background:#333;box-shadow:none;margin-bottom:25px;animation:none}.hero-mark svg{width:32px;height:32px;filter:none}.welcome h1{font-size:clamp(27px,5vw,34px);font-weight:600;letter-spacing:-.6px;color:#ececec}.welcome h1 span{background:none;color:inherit}.welcome p{color:#a5a5a5;font-size:15px}.suggestions{display:none!important}.suggestion{background:#252525;border:1px solid #3a3a3a;border-radius:13px;color:#d5d5d5;min-height:58px;padding:12px 14px;font-size:13px}.suggestion:before{background:#383838;color:#d0d0d0}.suggestion:hover{background:#303030;border-color:#555;transform:none;box-shadow:none}
+.message-row{gap:0;margin:23px 0;animation:rise .18s ease both}.message-row.user-row{justify-content:flex-start}.message-row.assistant-row{justify-content:flex-start}.message-avatar{display:none!important}.bubble{max-width:100%;padding:0;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;font-size:17px;line-height:1.82;color:#e8e8e8;letter-spacing:0}.user-row .bubble{max-width:min(82%,650px);padding:11px 16px;border-radius:20px!important;background:#303030!important;color:#ececec;font-size:16px;line-height:1.65}.assistant-row .bubble{max-width:100%;padding:0;background:transparent!important;color:#ececec}.bubble h1,.bubble h2,.bubble h3{color:#f2f2f2}.bubble strong{color:#fff}.bubble pre{background:#171717;border-color:#414141}.bubble code{background:#383838;color:#e0e0e0}.bubble blockquote{border-right-color:#888;background:#2a2a2a;color:#ccc}
+.thinking{margin:18px 0;padding:8px 0;border:0;background:transparent;color:#aaa;font-size:14px}.dots i{background:#b5b5b5}
+.composer-wrap{padding:12px 16px calc(13px + env(safe-area-inset-bottom));background:linear-gradient(0deg,#212121 80%,transparent)}.composer-inner{width:min(790px,100%)}.composer{background:#303030;border:1px solid #424242;border-radius:27px;padding:10px 12px 9px;box-shadow:none}.composer:focus-within{border-color:#606060;box-shadow:0 0 0 1px #606060}.compose-line{align-items:flex-end;gap:9px}.prompt{font-size:17px;min-height:42px;max-height:190px;padding:9px 8px;color:#ececec}.prompt::placeholder{color:#a0a0a0}.send{width:38px;height:38px;flex-basis:38px;border-radius:50%;background:#ececec;color:#202020;box-shadow:none;font-size:22px}.send:disabled{background:#777;color:#222}.compose-tools{padding:5px 0 0;gap:9px;min-height:36px}.attach-menu-wrap{position:relative}.plus-attach{width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:#dedede;font-size:26px;line-height:1;display:grid;place-items:center;transition:background .16s,transform .16s}.plus-attach:hover,.plus-attach.active{background:#454545}.plus-attach.active{transform:rotate(45deg)}.attach-menu{position:absolute;bottom:43px;right:0;width:190px;padding:6px;background:#292929;border:1px solid #444;border-radius:14px;box-shadow:0 12px 35px #0009;z-index:30}.attach-menu[hidden]{display:none}.attach-menu button{width:100%;display:flex;align-items:center;gap:11px;padding:11px 12px;border:0;border-radius:9px;background:transparent;color:#eee;text-align:right;font-size:13px}.attach-menu button:hover{background:#3a3a3a}.menu-symbol{width:23px;color:#bdbdbd;font-size:17px;text-align:center}.attach-label{font-size:12px;color:#bdbdbd;max-width:80%;margin:0;padding:7px 2px}.attach-label:empty{display:none}.attach-label.error{color:#ff8f8f}.composer-hint{font-size:10px;color:#858585;margin-top:8px}
+.modal-backdrop{background:#000a}.settings-modal{background:#262626;border-color:#444}.setting-row{border-color:#414141}.setting-row select{background:#353535;border-color:#505050}.task-card,.skill-card{background:#292929;border-color:#444;box-shadow:none}.task-action{background:#e8e8e8;color:#202020;border:0}.task-icon{background:#3b3b3b;color:#eee}.skill-report{background:#191919}
+@media(max-width:700px){.sidebar{background:#171717}.topbar{background:#212121}.messages{padding:20px 17px 15px}.welcome{padding:18px 3px 7vh}.welcome h1{font-size:27px}.welcome p{font-size:14px}.suggestions{display:none!important}.suggestion{min-height:51px}.message-row{margin:19px 0}.bubble{font-size:17px!important;line-height:1.82!important}.user-row .bubble{max-width:88%;font-size:16px!important}.composer-wrap{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}.composer{border-radius:25px;padding:9px 10px 8px}.prompt{font-size:16px!important}.connection{font-size:0}.connection .pulse{margin:0}}
+
+
+.assistant-actions{display:flex;align-items:center;gap:7px;margin-top:13px;direction:ltr}
+.assistant-action{width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#a6a6a6;font-size:19px;display:grid;place-items:center}
+.assistant-action:hover,.assistant-action.selected{background:#303030;color:#f0f0f0}
+.suggestions{display:none!important}
+
+/* RA7IM unified ChatGPT-like mobile conversation design */
+:root{color-scheme:dark;--bg:#212121;--surface:#171717;--surface2:#2f2f2f;--surface3:#3a3a3a;--line:#343434;--line2:#454545;--text:#ececec;--muted:#b4b4b4;--subtle:#858585;--font-scale:1}
+*{box-sizing:border-box}
+html,body{background:#212121!important;color:#ececec!important}
+body{background:#212121!important}
+.app,.main{background:#212121!important}
+.sidebar{background:#171717!important;border:0!important;border-left:1px solid #303030!important;box-shadow:none!important;backdrop-filter:none!important;padding:18px 13px 14px!important}
+.brand{padding:4px 8px 22px!important;gap:11px!important}
+.brand-mark{width:36px!important;height:36px!important;border-radius:11px!important;background:#f0f0f0!important;box-shadow:none!important}
+.brand-mark svg{width:23px!important;height:23px!important;filter:none!important}
+.brand-mark svg path:first-child{stroke:#171717!important}.brand-mark svg path:last-child{stroke:#555!important}
+.brand-name{font-size:16px!important;font-weight:700!important;letter-spacing:0!important}.brand-sub{display:none!important}
+.new-chat{min-height:48px!important;background:#242424!important;border:1px solid #414141!important;border-radius:12px!important;box-shadow:none!important;padding:12px 14px!important;font-size:15px!important;font-weight:600!important}
+.new-chat:hover{background:#303030!important;transform:none!important}
+.new-chat span{font-size:22px!important}
+.side-nav{margin-top:12px!important;gap:4px!important}
+.side-nav button{min-height:46px!important;padding:11px 13px!important;border-radius:10px!important;font-size:14px!important;color:#d0d0d0!important}
+.side-nav button:hover,.history-item>button:hover{background:#292929!important;border-color:transparent!important}
+.side-label{padding:22px 11px 9px!important;color:#929292!important;font-size:12px!important}
+.history{gap:3px!important}.history-item>button{min-height:43px!important;padding:10px 11px!important;font-size:14px!important}
+.side-bottom{border-color:#303030!important;padding-top:14px!important}
+.avatar{width:35px!important;height:35px!important;background:#383838!important;border:0!important;box-shadow:none!important}
+.topbar{height:60px!important;flex:0 0 60px!important;padding:0 18px!important;gap:12px!important;background:#212121!important;border:0!important;backdrop-filter:none!important;direction:ltr!important}
+.top-title-wrap{direction:rtl!important}
+.top-title{font-size:15px!important;font-weight:650!important;color:#ececec!important}
+.top-sub{display:none!important}
+.top-spacer{flex:1!important}
+.icon-btn{width:42px!important;height:42px!important;border:0!important;border-radius:11px!important;background:transparent!important;color:#d0d0d0!important;display:grid!important;place-items:center!important}
+.icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.icon-btn:hover{background:#303030!important;transform:none!important}
+.mobile-menu{display:none!important}
+.connection{display:flex!important;align-items:center!important;gap:8px!important;padding:6px 9px!important;background:transparent!important;border:0!important;color:#aaa!important;font-size:12px!important}
+.pulse{width:7px!important;height:7px!important;background:#8d8d8d!important;box-shadow:none!important}
+.messages{padding:30px 22px 22px!important;scroll-behavior:smooth!important}
+.conversation{width:min(780px,100%)!important;min-height:100%!important;padding-bottom:24px!important}
+.welcome{width:min(720px,100%)!important;margin:auto!important;padding:28px 10px 9vh!important;text-align:center!important}
+.hero-mark{width:48px!important;height:48px!important;border-radius:15px!important;margin:0 auto 24px!important;background:#303030!important;box-shadow:none!important;animation:none!important}
+.hero-mark svg{width:29px!important;height:29px!important}
+.welcome h1{font-size:clamp(28px,5.5vw,36px)!important;font-weight:600!important;letter-spacing:-.5px!important;color:#ececec!important;margin:0 0 12px!important}
+.welcome p{font-size:16px!important;color:#a5a5a5!important;line-height:1.8!important}
+.suggestions{display:none!important}
+.message-row{width:100%!important;max-width:780px!important;margin:22px auto 28px!important;gap:0!important;animation:none!important}
+.message-avatar{display:none!important}
+.message-row.assistant-row{justify-content:flex-start!important;flex-direction:row!important}
+.message-row.user-row{justify-content:flex-end!important;flex-direction:row!important;margin:22px auto 28px!important}
+.bubble{max-width:100%!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:#ececec!important;font-size:calc(18px * var(--font-scale))!important;line-height:1.85!important;overflow-wrap:anywhere!important;letter-spacing:0!important}
+.assistant-row .bubble{width:100%!important;max-width:100%!important}
+.user-row .bubble{width:auto!important;max-width:min(88%,660px)!important;padding:12px 17px!important;background:#303030!important;border:0!important;border-radius:22px!important;color:#f1f1f1!important;font-size:calc(16px * var(--font-scale))!important;line-height:1.75!important}
+.bubble p{margin:0 0 17px!important}.bubble p:last-child{margin-bottom:0!important}
+.bubble h1,.bubble h2,.bubble h3{color:#f3f3f3!important;line-height:1.45!important;margin:25px 0 12px!important}
+.bubble h1{font-size:1.5em!important}.bubble h2{font-size:1.3em!important}.bubble h3{font-size:1.12em!important}
+.bubble ul,.bubble ol{padding-right:27px!important;margin:10px 0 19px!important}.bubble li{padding:4px 0!important}
+.bubble pre{background:#171717!important;border:1px solid #414141!important;border-radius:13px!important;padding:16px!important;overflow:auto!important}
+.bubble code{background:#383838!important;color:#e7e7e7!important;border-radius:5px!important;padding:2px 5px!important}
+.bubble blockquote{border-right:3px solid #888!important;background:#2b2b2b!important;color:#ccc!important;border-radius:8px!important;padding:10px 14px!important}
+.thinking{width:min(780px,100%)!important;margin:15px auto 20px!important;padding:8px 0!important;border:0!important;background:transparent!important;color:#aaa!important;font-size:14px!important}
+.dots i{background:#b8b8b8!important}
+.composer-wrap{padding:12px 16px calc(12px + env(safe-area-inset-bottom))!important;background:linear-gradient(0deg,#212121 84%,transparent)!important;z-index:10!important}
+.composer-inner{width:min(790px,100%)!important;margin:auto!important}
+.composer{background:#303030!important;border:1px solid #424242!important;border-radius:27px!important;padding:9px 10px!important;box-shadow:none!important;transition:border-color .15s!important}
+.composer:focus-within{border-color:#666!important;box-shadow:0 0 0 1px #666!important}
+.compose-line{display:flex!important;direction:ltr!important;align-items:flex-end!important;gap:8px!important;min-height:48px!important}
+.prompt,#prompt,textarea.prompt{display:block!important;flex:1 1 auto!important;width:100%!important;min-width:0!important;min-height:48px!important;max-height:180px!important;resize:none!important;border:0!important;border-radius:0!important;outline:0!important;background:transparent!important;background-color:transparent!important;color:#f2f2f2!important;-webkit-text-fill-color:#f2f2f2!important;box-shadow:none!important;-webkit-appearance:none!important;appearance:none!important;padding:11px 8px!important;margin:0!important;font-family:inherit!important;font-size:18px!important;line-height:1.55!important;direction:rtl!important;text-align:right!important;caret-color:#f2f2f2!important}
+#prompt:focus,#prompt:active{background:transparent!important;background-color:transparent!important;box-shadow:none!important;outline:0!important}
+#prompt::placeholder{color:#a2a2a2!important;opacity:1!important;-webkit-text-fill-color:#a2a2a2!important}
+.attach-menu-wrap{position:relative!important;flex:0 0 46px!important;order:0!important}
+.plus-attach,.mic-button,.send{width:46px!important;height:46px!important;min-width:46px!important;flex:0 0 46px!important;border:0!important;border-radius:50%!important;display:grid!important;place-items:center!important;padding:0!important;box-shadow:none!important;transition:background .15s,transform .15s!important}
+.plus-attach{background:transparent!important;color:#e4e4e4!important;font-size:0!important}
+.plus-attach svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.plus-attach:hover,.plus-attach.active{background:#444!important}
+.mic-button{background:transparent!important;color:#e2e2e2!important}
+.mic-button svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mic-button:hover,.mic-button.recording{background:#444!important}
+.mic-button.recording{color:#ff8585!important;animation:micPulse 1.2s infinite}
+.send{background:#f1f1f1!important;color:#202020!important}
+.send svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.send:hover{background:#fff!important;transform:scale(1.04)!important}
+.send:disabled{opacity:.45!important}
+.attach-menu{position:absolute!important;left:0!important;right:auto!important;bottom:55px!important;width:230px!important;padding:7px!important;background:#262626!important;border:1px solid #484848!important;border-radius:16px!important;box-shadow:0 14px 45px #000b!important;z-index:40!important;direction:rtl!important}
+.attach-menu[hidden]{display:none!important}
+.attach-menu button{width:100%!important;min-height:58px!important;display:flex!important;align-items:center!important;gap:12px!important;padding:9px 11px!important;border:0!important;border-radius:11px!important;background:transparent!important;color:#eee!important;text-align:right!important;font-size:14px!important}
+.attach-menu button:hover{background:#383838!important}
+.attach-menu button>span:last-child{display:flex;flex-direction:column;gap:3px}
+.attach-menu button strong{font-size:14px;font-weight:600}
+.attach-menu button small{font-size:11px;color:#999}
+.menu-symbol{width:38px;height:38px;flex:0 0 38px;border-radius:11px;background:#383838;display:grid;place-items:center;color:#ddd}
+.menu-symbol svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.attachment-row{display:flex;align-items:center;min-height:0;padding:0 7px;direction:rtl}
+.attach-label{display:block;max-width:100%!important;margin:0!important;padding:0!important;font-size:12px!important;color:#bdbdbd!important;white-space:normal!important;overflow-wrap:anywhere}
+.attach-label:empty{display:none}
+.attach-label.notice{color:#d5d5d5!important}
+.attach-label.error{color:#ff9b9b!important}
+.composer-hint{text-align:center!important;font-size:11px!important;color:#888!important;margin-top:9px!important}
+.assistant-actions{display:flex!important;align-items:center!important;gap:7px!important;margin-top:13px!important;direction:ltr!important}
+.assistant-action{width:40px!important;height:40px!important;border:0!important;border-radius:10px!important;background:transparent!important;color:#aaa!important;font-size:20px!important;display:grid!important;place-items:center!important}
+.assistant-action:hover,.assistant-action.selected{background:#303030!important;color:#f0f0f0!important}
+.modal-backdrop{background:#000b!important;backdrop-filter:blur(7px)!important}
+.settings-modal{background:#262626!important;border:1px solid #444!important;border-radius:20px!important;box-shadow:0 24px 90px #0009!important}
+.setting-row{border-color:#414141!important}.setting-row label{font-size:15px!important}.setting-row small{font-size:12px!important}
+.setting-row select{background:#353535!important;color:#eee!important;border:1px solid #505050!important;border-radius:10px!important;padding:10px!important;font-size:14px!important}
+.task-card,.skill-card{background:#292929!important;border-color:#444!important;box-shadow:none!important;border-radius:16px!important}
+.task-action{background:#eee!important;color:#202020!important;border:0!important;border-radius:11px!important;font-size:14px!important;min-height:46px!important}
+@keyframes micPulse{50%{box-shadow:0 0 0 7px #ff777722}}
+@media(max-width:700px){
+ .sidebar{position:fixed!important;inset:0 0 0 auto!important;width:min(320px,88vw)!important;height:100dvh!important;transform:translateX(105%)!important;z-index:30!important;background:#171717!important;border-left:1px solid #333!important}
+ .sidebar.open{transform:translateX(0)!important}
+ .mobile-overlay.show{display:block!important;position:fixed!important;inset:0!important;background:#0009!important;z-index:25!important;backdrop-filter:blur(2px)!important}
+ .mobile-menu{display:grid!important}
+ .topbar{height:58px!important;flex-basis:58px!important;padding:0 11px!important;gap:7px!important}
+ .top-title{font-size:15px!important}
+ .connection{font-size:0!important;padding:6px!important}
+ .connection .pulse{margin:0!important}
+ .settings-top{display:none!important}
+ .messages{padding:22px 16px 14px!important}
+ .conversation{width:100%!important}
+ .welcome{padding:22px 5px 8vh!important}
+ .welcome h1{font-size:28px!important}
+ .welcome p{font-size:15px!important}
+ .message-row{margin:18px 0 24px!important}
+ .bubble{font-size:calc(18px * var(--font-scale))!important;line-height:1.85!important}
+ .user-row .bubble{max-width:90%!important;font-size:calc(16px * var(--font-scale))!important}
+ .composer-wrap{padding:8px 10px calc(9px + env(safe-area-inset-bottom))!important}
+ .composer{border-radius:25px!important;padding:7px 8px!important}
+ .compose-line{gap:5px!important}
+ .prompt,#prompt,textarea.prompt{font-size:17px!important;min-height:47px!important;max-height:150px!important;padding:10px 5px!important}
+ .attach-menu-wrap{flex-basis:43px!important}
+ .plus-attach,.mic-button,.send{width:43px!important;height:43px!important;min-width:43px!important;flex-basis:43px!important}
+ .attach-menu{bottom:51px!important;width:220px!important}
+ .composer-hint{font-size:10px!important;margin-top:7px!important}
+ .assistant-action{width:40px!important;height:40px!important}
+}
+@media(max-width:370px){
+ .topbar{gap:4px!important}.icon-btn{width:38px!important;height:38px!important}
+ .prompt,#prompt,textarea.prompt{font-size:16px!important}
+ .plus-attach,.mic-button,.send{width:40px!important;height:40px!important;min-width:40px!important;flex-basis:40px!important}
+}
+@media(prefers-reduced-motion:reduce){.mic-button.recording{animation:none!important}}
+
+
+/* RA7IM interaction and layout corrections */
+.sidebar{width:min(340px,88vw)!important;flex-basis:340px!important;padding:22px 17px 18px!important}
+.sidebar .brand-name{font-size:20px!important}
+.sidebar .brand-sub{font-size:11px!important;letter-spacing:1.5px!important}
+.sidebar .new-chat{min-height:48px!important;font-size:15px!important;border-radius:13px!important;margin:18px 0 15px!important}
+.sidebar .side-nav button{min-height:46px!important;padding:11px 13px!important;font-size:14px!important;border-radius:11px!important}
+.sidebar .side-nav svg{width:21px!important;height:21px!important}
+.sidebar .history-title{font-size:14px!important;line-height:1.5!important;padding:11px 12px!important;min-height:44px!important}
+.sidebar .history-item{gap:7px!important;margin:4px 0!important}
+.sidebar .history-delete{width:34px!important;height:34px!important;font-size:20px!important}
+.history{gap:5px!important}
+.send:disabled{background:#555!important;color:#aaa!important;opacity:.65!important}
+.send:not(:disabled){background:#0b84ff!important;color:#fff!important}
+.send:not(:disabled):hover{background:#0877e8!important}
+.send.stop-mode{background:#3a3a3a!important;color:#fff!important}
+.send.stop-mode svg{width:19px!important;height:19px!important}
+.assistant-actions{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important;margin-top:12px!important}
+.assistant-action{min-width:42px!important;min-height:38px!important;padding:7px 11px!important;border-radius:10px!important;font-size:14px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important}
+.assistant-action:first-child{min-width:70px!important}
+.bubble{animation:ra7imMessageIn .18s ease-out both}
+@keyframes ra7imMessageIn{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:700px){.sidebar{width:min(340px,88vw)!important;flex-basis:340px!important}.sidebar .history-title{font-size:15px!important}}
+
+/* Gemini dynamic requirement questions */
+.requirement-card{width:min(100%,760px);margin:12px 42px 18px auto;padding:16px;border:1px solid var(--line2);border-radius:18px;background:linear-gradient(145deg,var(--surface2),var(--surface));box-shadow:0 8px 28px #0002}
+.requirement-title{font-weight:750;font-size:16px;line-height:1.7;margin-bottom:12px}
+.requirement-options{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.requirement-option{border:1px solid var(--line2);background:var(--surface3);border-radius:12px;padding:10px 14px;font-size:14px}
+.requirement-option.selected{border-color:var(--violet);background:#8b6cff22}
+.requirement-custom{width:100%;min-height:76px;resize:vertical;border:1px solid var(--line2);border-radius:12px;background:var(--bg);color:var(--text);padding:10px;margin-top:8px}
+.requirement-submit{border:0;border-radius:12px;background:var(--violet2);color:white;padding:10px 18px;margin-top:12px;font-weight:700}
+.requirement-submit:disabled{opacity:.45}
+.requirement-answered{font-size:13px;color:var(--mint);margin-top:8px}
+@media(max-width:700px){.requirement-card{margin:10px 0;width:100%}}
+
+
+/* Attachment previews and truthful SSE activity history */
+.attachment-preview{display:flex;align-items:center;gap:12px;min-width:0;max-width:360px;padding:10px 12px;margin:8px 0;border:1px solid #484848;border-radius:14px;background:#292929}
+.attachment-kind{width:40px;height:40px;flex:0 0 40px;border-radius:11px;background:#3b3b3b;display:grid;place-items:center;font-size:19px;color:#e6e6e6}
+.attachment-meta{min-width:0;display:flex;flex-direction:column;gap:4px}
+.attachment-name{font-size:13px;font-weight:650;overflow-wrap:anywhere;color:#f1f1f1}
+.attachment-type{font-size:11px;color:#aaa}
+.attachment-preview.pending{border-style:dashed}
+.activity-feed{display:flex;flex-direction:column;gap:7px;margin:12px 0 4px;padding:10px 12px;border:1px solid #383838;border-radius:12px;background:#252525;color:#bdbdbd;font-size:12px;line-height:1.6}
+.activity-feed:empty{display:none}
+.activity-entry{display:flex;align-items:flex-start;gap:9px}
+.activity-mark{width:7px;height:7px;flex:0 0 7px;margin-top:7px;border-radius:50%;background:#999}
+.activity-entry.active .activity-mark{background:#ddd;box-shadow:0 0 0 4px #ffffff12}
+.activity-entry.done .activity-mark{background:#aaa}
+.activity-time{color:#777;font-size:10px;white-space:nowrap;direction:ltr}
+.attachment-row:has(.attachment-preview){padding:8px 6px 2px}
+@media(max-width:700px){.attachment-preview{max-width:100%}.activity-feed{font-size:12px}}
+
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar" id="sidebar">
+  <div class="brand">
+    <div class="brand-mark"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M11 34V14L24 29L37 14V34" stroke="white" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 36L24 41L30 36" stroke="#BDFBF2" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div><div class="brand-name">RA7IM AI</div><div class="brand-sub">INTELLIGENT WORKSPACE</div></div>
+  </div>
+  <button class="new-chat" onclick="newChat()"><span>＋</span> محادثة جديدة</button>
+  <nav class="side-nav">
+    <button onclick="newChat()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>بدء محادثة</button>
+    <button onclick="document.getElementById('fileSkill').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h6l2 2h8v10H4z"/><path d="M4 7V5h6l2 2"/></svg>إضافة مهارة</button>
+    <button onclick="openSettings()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.7 2.9-.2-.1a1.7 1.7 0 0 0-1.8.1 1.7 1.7 0 0 0-.9 1.5v.2H9v-.2a1.7 1.7 0 0 0-.9-1.5 1.7 1.7 0 0 0-1.8-.1l-.2.1-1.7-2.9.1-.1A1.7 1.7 0 0 0 4.8 15a1.7 1.7 0 0 0-1.5-.9h-.2v-3.4h.2a1.7 1.7 0 0 0 1.5-.9 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.7-2.9.2.1a1.7 1.7 0 0 0 1.8-.1A1.7 1.7 0 0 0 9 3.4v-.2h6v.2a1.7 1.7 0 0 0 .9 1.5 1.7 1.7 0 0 0 1.8.1l.2-.1 1.7 2.9-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5.9h.2v3.4h-.2a1.7 1.7 0 0 0-1.3.9z"/></svg>الإعدادات</button>
+  </nav>
+  <div class="side-label">المحادثات الأخيرة</div>
+  <div class="history" id="history"></div>
+  <div class="side-bottom"><div class="avatar">R</div><div><div class="side-user">RA7IM Studio</div><div class="side-state" id="sideState">جارٍ الاتصال...</div></div></div>
+</aside>
+<div class="mobile-overlay" id="overlay" onclick="toggleSidebar(false)"></div>
+<section class="main">
+<header class="topbar">
+  <button class="icon-btn mobile-menu" onclick="toggleSidebar()" aria-label="القائمة">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <div class="top-title-wrap"><div class="top-title">RA7IM</div><div class="top-sub">مساعدك الذكي</div></div>
+  <div class="top-spacer"></div>
+  <div class="connection"><span class="pulse"></span><span id="connectionText">يتصل بالخادم</span></div>
+  <button class="icon-btn" onclick="newChat()" aria-label="محادثة جديدة" title="محادثة جديدة">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <button class="icon-btn settings-top" onclick="openSettings()" aria-label="الإعدادات" title="الإعدادات">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.7 2.9-.2-.1a1.7 1.7 0 0 0-1.8.1 1.7 1.7 0 0 0-.9 1.5v.2H9v-.2a1.7 1.7 0 0 0-.9-1.5 1.7 1.7 0 0 0-1.8-.1l-.2.1-1.7-2.9.1-.1A1.7 1.7 0 0 0 4.8 15a1.7 1.7 0 0 0-1.5-.9h-.2v-3.4h.2a1.7 1.7 0 0 0 1.5-.9 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.7-2.9.2.1a1.7 1.7 0 0 0 1.8-.1A1.7 1.7 0 0 0 9 3.4v-.2h6v.2a1.7 1.7 0 0 0 .9 1.5 1.7 1.7 0 0 0 1.8.1l.2-.1 1.7 2.9-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5.9h.2v3.4h-.2a1.7 1.7 0 0 0-1.3 1z"/></svg>
+  </button>
+</header>
+<main class="messages" id="messages"><div class="conversation" id="conversation"></div></main>
+<div class="composer-wrap">
+  <div class="composer-inner">
+    <div class="composer" id="composer">
+      <div class="compose-line">
+        <div class="attach-menu-wrap">
+          <button class="plus-attach" id="plusAttach" onclick="toggleAttachMenu(event)" aria-label="إضافة مرفق" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div class="attach-menu" id="attachMenu" hidden>
+            <button type="button" onclick="chooseAudio();toggleAttachMenu()">
+              <span class="menu-symbol"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+              <span><strong>ملف صوتي</strong><small>MP3، WAV، M4A</small></span>
+            </button>
+            <button type="button" onclick="chooseSkill();toggleAttachMenu()">
+              <span class="menu-symbol"><svg viewBox="0 0 24 24"><path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H10l2 2h6.5A1.5 1.5 0 0 1 20 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/></svg></span>
+              <span><strong>مهارة ZIP</strong><small>أرفق مهارة لتشغيلها</small></span>
+            </button>
+          </div>
+        </div>
+        <textarea class="prompt" id="prompt" placeholder="اسأل أي شيء" rows="1" aria-label="اكتب رسالتك"></textarea>
+        <button class="mic-button" id="micButton" type="button" onclick="startVoiceInput()" aria-label="الإملاء الصوتي" title="الإملاء الصوتي">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M9 21.5h6"/></svg>
+        </button>
+        <button class="send" id="sendButton" onclick="handleSendButton()" aria-label="إرسال">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+        </button>
+      </div>
+      <div class="attachment-row" id="attachmentRow">
+        <div class="attach-label" id="attachment" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="composer-hint">RA7IM قد يخطئ. تحقّق من المعلومات المهمة.</div>
+  </div>
+</div>
+<input id="fileAudio" type="file" accept="audio/mpeg,audio/wav,audio/mp4,.mp3,.wav,.m4a" hidden onchange="attachFile(this)">
+<input id="fileSkill" type="file" accept="application/zip,application/x-zip-compressed,.zip" hidden onchange="attachFile(this)">
+<div class="modal-backdrop" id="settingsBackdrop" onclick="if(event.target===this)closeSettings()">
+  <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-head"><h2 id="settingsTitle">إعدادات RA7IM</h2><button class="icon-btn" onclick="closeSettings()" aria-label="إغلاق">×</button></div>
+    <div class="setting-row"><div><label for="fontScale">حجم نص الردود</label><small>اضبط القراءة بما يناسب شاشة هاتفك</small></div><select id="fontScale" onchange="setFontScale(this.value)"><option value="0.95">صغير</option><option value="1" selected>قياسي</option><option value="1.08">كبير</option><option value="1.16">كبير جدًا</option></select></div>
+    <div class="setting-row"><div><label>المظهر</label><small>هوية RA7IM الداكنة</small></div><span style="color:#78DDD1;font-size:13px">ليلي احترافي</span></div>
+    <div class="setting-row"><div><label>الاتصال</label><small>عنوان الخادم المحلي</small></div><span style="color:#AEBBD0;font-size:11px;direction:ltr">127.0.0.1:8765</span></div>
+    <button class="task-action" onclick="closeSettings()">حفظ وإغلاق</button>
+  </section>
+</div>
+</section>
+</div>
+<script>
+let chats=[],current=[],currentChatId=null,attached=null,selectedAudioAttachment=null,chatBusy=false,activeChatController=null;
+const API='http://127.0.0.1:8765';
+function makeId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function save(){try{localStorage.setItem('ra7im_chats',JSON.stringify(chats));localStorage.setItem('ra7im_current',JSON.stringify({id:currentChatId,messages:current}))}catch(e){}}
+function chatTitle(m){const x=m.find(v=>v.role==='user'&&v.text);return x?(x.text.slice(0,42)+(x.text.length>42?'…':'')):'محادثة جديدة'}
+function archiveCurrent(){if(!current.length)return;const i=chats.findIndex(c=>c.id===currentChatId);const item={id:currentChatId||makeId(),title:chatTitle(current),messages:current};if(i>=0)chats[i]=item;else chats.unshift(item)}
+function loadSavedChats(){try{chats=JSON.parse(localStorage.getItem('ra7im_chats')||'[]');if(!Array.isArray(chats))chats=[]}catch(e){chats=[]}try{const s=JSON.parse(localStorage.getItem('ra7im_current')||'null');if(s&&Array.isArray(s.messages)){currentChatId=s.id||makeId();current=s.messages}}catch(e){current=[]}if(!currentChatId)currentChatId=makeId();render();renderHistory()}
+function renderHistory(){const h=document.getElementById('history');h.replaceChildren();if(!chats.length){const e=document.createElement('div');e.className='history-empty';e.textContent='ستظهر محادثاتك هنا.';h.append(e);return}chats.forEach(c=>{const row=document.createElement('div');row.className='history-item';const b=document.createElement('button');b.className='history-title';b.textContent=c.title||chatTitle(c.messages||[]);b.onclick=()=>openChat(c.id);const d=document.createElement('button');d.className='history-delete';d.textContent='×';d.onclick=()=>deleteChat(c.id);row.append(b,d);h.append(row)})}
+function openChat(id){archiveCurrent();const i=chats.findIndex(c=>c.id===id);if(i<0)return;const c=chats[i];current=Array.isArray(c.messages)?c.messages:[];currentChatId=c.id;chats.splice(i,1);toggleSidebar(false);document.querySelector('.top-title').textContent=c.title||'محادثة';render();renderHistory();save();refreshExecutionReviews()}
+function deleteChat(id){chats=chats.filter(c=>c.id!==id);if(currentChatId===id){current=[];currentChatId=makeId()}render();renderHistory();save()}
+function newChat(){
+ if(activeChatController){activeChatController.abort();activeChatController=null}
+ chatBusy=false;
+ archiveCurrent();current=[];currentChatId=makeId();attached=null;selectedAudioAttachment=null;
+ document.getElementById('attachment').replaceChildren();
+ const p=document.getElementById('prompt');p.value='';p.style.height='auto';
+ document.querySelector('.top-title').textContent='محادثة جديدة';
+ updateSendButton();toggleSidebar(false);render();renderHistory();save();
+}
+function toggleSidebar(force){const s=document.getElementById('sidebar'),o=document.getElementById('overlay');const open=typeof force==='boolean'?force:!s.classList.contains('open');s.classList.toggle('open',open);o.classList.toggle('show',open);if(open)renderHistory()}
+function addTextMessage(role,text){current.push({role,text})}
+function openSettings(){document.getElementById('settingsBackdrop').classList.add('show');document.getElementById('fontScale').value=localStorage.getItem('ra7im_font_scale')||'1'}
+function closeSettings(){document.getElementById('settingsBackdrop').classList.remove('show')}
+function setFontScale(value){const n=Math.max(.9,Math.min(1.2,Number(value)||1));document.documentElement.style.setProperty('--font-scale',String(n));localStorage.setItem('ra7im_font_scale',String(n))}
+function ra7imLogo(){return '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M11 34V14L24 29L37 14V34" stroke="white" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 36L24 41L30 36" stroke="#BDFBF2" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'}
+function escHTML(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+function attachmentKind(type){return type==='skill'?{icon:'◇',label:'مهارة ZIP'}:{icon:'♫',label:'ملف صوتي'}}
+function makeAttachmentPreview(meta){
+ if(!meta||(!meta.attachment_name&&!meta.name))return null;
+ const type=meta.attachment_type||meta.type||'file',name=meta.attachment_name||meta.name||'ملف';
+ const kind=attachmentKind(type),card=document.createElement('div');card.className='attachment-preview'+(meta.uploading?' pending':'');
+ const icon=document.createElement('div');icon.className='attachment-kind';icon.textContent=kind.icon;
+ const info=document.createElement('div');info.className='attachment-meta';
+ const filename=document.createElement('div');filename.className='attachment-name';filename.textContent=name;
+ const detail=document.createElement('div');detail.className='attachment-type';detail.textContent=meta.uploading?'جارٍ الرفع…':kind.label;
+ info.append(filename,detail);card.append(icon,info);return card;
+}
+function renderComposerAttachment(){
+ const host=document.getElementById('attachment');if(!host)return;host.replaceChildren();
+ if(!attached)return;const card=makeAttachmentPreview({...attached,attachment_name:attached.name,attachment_type:attached.type});if(card)host.append(card);
+}
+function addActivity(item,kind,label){
+ if(!item)return;if(!Array.isArray(item.activities))item.activities=[];
+ const previous=item.activities[item.activities.length-1];
+ if(previous&&previous.kind===kind&&previous.label===label&&kind!=='tool_start')return;
+ if(kind==='tool_start'&&previous&&previous.kind==='tool_start')previous.kind='done';
+ item.activities.push({kind,label:String(label||'نشاط'),time:Date.now()});
+ if(item.activities.length>40)item.activities=item.activities.slice(-40);
+}
+function renderActivityFeed(host,item){
+ if(!Array.isArray(item.activities)||!item.activities.length)return;
+ const feed=document.createElement('div');feed.className='activity-feed';
+ item.activities.forEach(a=>{const entry=document.createElement('div');entry.className='activity-entry '+(a.kind==='tool_start'?'active':a.kind==='done'?'done':'');
+ const mark=document.createElement('span');mark.className='activity-mark';const label=document.createElement('span');label.textContent=a.label||'نشاط';
+ const time=document.createElement('span');time.className='activity-time';try{time.textContent=new Date(a.time).toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'})}catch(_){}
+ entry.append(mark,label,time);feed.append(entry)});host.append(feed);
+}
+function renderMarkdown(source){
+  let s=escHTML(source||'').replace(/\r\n?/g,'\n');
+  const code=[];
+  s=s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g,(_,lang,body)=>{const key='@@CODE'+code.length+'@@';code.push('<pre><code>'+body.replace(/\n$/,'')+'</code></pre>');return key});
+  s=s.replace(/`([^`\n]+)`/g,'<code>$1</code>');
+  s=s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/__(.+?)__/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>');
+  s=s.replace(/^### (.+)$/gm,'<h3>$1</h3>').replace(/^## (.+)$/gm,'<h2>$1</h2>').replace(/^# (.+)$/gm,'<h1>$1</h1>');
+  s=s.replace(/^&gt; (.+)$/gm,'<blockquote>$1</blockquote>');
+  s=s.replace(/^\s*[-*] (.+)$/gm,'<li>$1</li>');
+  s=s.replace(/(?:<li>.*<\/li>\n?)+/g,m=>'<ul>'+m+'</ul>');
+  s=s.replace(/^\s*\d+[.)] (.+)$/gm,'<li>$1</li>');
+  s=s.replace(/\n---+\n/g,'<hr>');
+  s=s.split(/\n{2,}/).map(part=>{part=part.trim();if(!part)return '';if(/^@@CODE\d+@@$/.test(part)||/^<(h[1-3]|ul|ol|li|blockquote|pre|hr)/.test(part))return part;return '<p>'+part.replace(/\n/g,'<br>')+'</p>'}).join('');
+  s=s.replace(/@@CODE(\d+)@@/g,(_,i)=>code[Number(i)]||'');
+  return s;
+}
+
+function addAssistantActions(row,item){
+ const bar=document.createElement('div');bar.className='assistant-actions';
+ const actions=[
+  ['copy','نسخ','⧉',()=>copyAssistantText(item.text||'')],
+  ['up','إعجاب','♡',()=>toggleAssistantVote(bar,'up')],
+  ['down','عدم إعجاب','♧',()=>toggleAssistantVote(bar,'down')],
+  ['share','مشاركة','↗',()=>shareAssistantText(item.text||'')]
+ ];
+ actions.forEach(([kind,label,glyph,fn])=>{
+  const b=document.createElement('button');b.type='button';b.className='assistant-action';b.setAttribute('aria-label',label);b.title=label;b.textContent=kind==='copy'?'⧉ نسخ':glyph;b.onclick=fn;bar.append(b);
+ });
+ row.append(bar);
+}
+function toggleAssistantVote(bar,kind){
+ bar.querySelectorAll('.assistant-action').forEach(b=>b.classList.remove('selected'));
+ const target=bar.querySelectorAll('.assistant-action')[kind==='up'?1:2];if(target)target.classList.add('selected');
+}
+async function copyAssistantText(value){
+ try{await navigator.clipboard.writeText(value)}catch(_){
+  const t=document.createElement('textarea');t.value=value;document.body.append(t);t.select();document.execCommand('copy');t.remove();
+ }
+}
+async function shareAssistantText(value){
+ if(navigator.share){try{await navigator.share({text:value})}catch(_){}}else await copyAssistantText(value);
+}
+function renderRequirementQuestion(root,item,index){
+ const c=document.createElement('section');c.className='requirement-card';
+ const title=document.createElement('div');title.className='requirement-title';title.textContent=item.question||'يحتاج Gemini إلى توضيح';
+ c.append(title);
+ if(item.answered){const done=document.createElement('div');done.className='requirement-answered';done.textContent='تم إرسال إجابتك: '+(item.answer||'');c.append(done);root.append(c);return}
+ const options=Array.isArray(item.options)?item.options:[];
+ if(options.length){
+  const group=document.createElement('div');group.className='requirement-options';
+  options.forEach(option=>{
+   const value=String(option);const b=document.createElement('button');b.type='button';b.className='requirement-option'+(item.selected===value?' selected':'');b.textContent=value;
+   b.onclick=()=>{item.selected=value;render();save()};group.append(b);
+  });c.append(group);
+ }
+ const custom=document.createElement('textarea');custom.className='requirement-custom';custom.placeholder='أو اكتب إجابة أخرى…';custom.value=item.customAnswer||'';
+ custom.oninput=()=>{item.customAnswer=custom.value;const submit=c.querySelector('.requirement-submit');if(submit)submit.disabled=!(item.selected||item.customAnswer.trim())};
+ c.append(custom);
+ const submit=document.createElement('button');submit.type='button';submit.className='requirement-submit';submit.textContent='إرسال الإجابة';submit.disabled=!(item.selected||item.customAnswer.trim());
+ submit.onclick=()=>submitRequirementAnswer(index,item);c.append(submit);root.append(c);
+}
+function submitRequirementAnswer(index,item){
+ if(!item||item.answered||chatBusy)return;
+ const answer=(item.customAnswer||'').trim()||item.selected||'';
+ if(!answer)return;
+ item.answered=true;item.answer=answer;
+ const prompt=document.getElementById('prompt');prompt.value='إجابة السؤال: '+(item.question||'')+'\n'+answer;updateSendButton();render();save();sendMessage();
+}
+function render(){
+ const root=document.getElementById('conversation');root.replaceChildren();
+ if(!current.length){const w=document.createElement('div');w.className='welcome';const logo=document.createElement('div');logo.className='hero-mark';logo.innerHTML=ra7imLogo();const h=document.createElement('h1');h.textContent='كيف يمكنني مساعدتك؟';const p=document.createElement('p');p.textContent='اسأل، أنشئ، حلّل، أو ابدأ مهمة جديدة.';const grid=document.createElement('div');grid.className='suggestions';[['تحليل مهارة وتجهيز خطة','أرفق ملف ZIP للمهارة'],['العمل على ملف صوتي','أرفق ملفك الصوتي'],['إنشاء مشروع جديد','اكتب النتيجة التي تريدها'],['فحص ملفات مشروع','اطلب تحليل ملفاتك']].forEach(([a,b])=>{const x=document.createElement('button');x.className='suggestion';x.textContent=a;x.onclick=()=>{if(b.includes('ZIP'))chooseSkill();else if(b.includes('الصوتي'))chooseAudio();else{document.getElementById('prompt').value=b;document.getElementById('prompt').focus()}};grid.append(x)});w.append(logo,h,p,grid);root.append(w)}
+ current.forEach((item,i)=>{
+  if(item.type==='requirement_question'){renderRequirementQuestion(root,item,i);return}
+  if(item.type==='execution_review'){renderExecutionReview(root,item,i);return}
+  if(item.type==='skill_review'){renderSkillReview(root,item,i);return}
+  const row=document.createElement('div');row.className='message-row '+(item.role==='assistant'?'assistant-row':'user-row');
+  const av=document.createElement('div');av.className='message-avatar';av.textContent=item.role==='assistant'?'R':'أنت';
+  const b=document.createElement('div');b.className='bubble';b.innerHTML=item.role==='assistant'?renderMarkdown(item.text||''):'<p>'+escHTML(item.text||'').replace(/\n/g,'<br>')+'</p>';
+  if(item.role==='user'&&(item.attachment_name||item.attachment_type)){const preview=makeAttachmentPreview(item);if(preview)b.append(preview)}
+  if(item.role==='assistant'){const content=document.createElement('div');content.className='assistant-content';content.append(b);renderActivityFeed(content,item);row.append(content,av)}else row.append(av,b);
+  root.append(row);if(item.role==='assistant')addAssistantActions(row,item);
+ });
+ document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;
+}
+function stateLabel(s){return({awaiting_approval:'بانتظار موافقتك',approved:'تمت الموافقة',review_required:'تحتاج الخطة إلى مراجعة',blocked:'متوقفة: متطلبات ناقصة',failed:'فشل التنفيذ',completed:'اكتملت المهمة',running:'قيد التنفيذ',verifying:'جارٍ التحقق',planning:'إعداد الخطة',analyzing:'تحليل المهارة',checking:'فحص المتطلبات'})[s]||'الحالة: '+(s||'غير معروفة')}
+function renderExecutionReview(root,item,index){const c=document.createElement('section');c.className='task-card';const head=document.createElement('div');head.className='task-head';const ico=document.createElement('div');ico.className='task-icon';ico.textContent='✦';const names=document.createElement('div');const title=document.createElement('div');title.className='task-title';title.textContent='مهمة: '+(item.skill_name||item.skill_id||'مهارة');const cap=document.createElement('div');cap.className='task-caption';cap.textContent='خطة العمل ومتابعة التنفيذ';names.append(title,cap);head.append(ico,names);const st=document.createElement('div');st.className='task-state';st.textContent=stateLabel(item.state);const summary=document.createElement('div');summary.className='task-summary';summary.textContent=item.summary||'تم استلام تقييم المهمة.';c.append(head,st,summary);if(Array.isArray(item.stages)&&item.stages.length){const list=document.createElement('div');list.className='task-stages';item.stages.forEach((s,j)=>{const r=document.createElement('div');r.className='stage '+(s.status==='completed'?'done':s.status==='running'?'active':'');const dot=document.createElement('span');dot.className='stage-dot';const t=document.createElement('span');t.textContent=(j+1)+'. '+(s.name||s.title||'مرحلة');r.append(dot,t);list.append(r)});c.append(list)}if(item.reasons?.length){const rs=document.createElement('div');rs.className='task-reasons';rs.textContent='المتطلبات والملاحظات:\\n'+item.reasons.map(x=>'• '+x).join('\\n');c.append(rs)}if(item.state==='awaiting_approval'&&item.plan_status==='ready_for_review'&&!item.approving){const b=document.createElement('button');b.className='task-action';b.textContent='مراجعة الخطة والموافقة';b.onclick=()=>approveExecutionTask(index,b,st);c.append(b)}const note=document.createElement('div');note.className='task-note';note.textContent=item.state==='completed'?'تم تسجيل اكتمال المهمة.':'تعرض هذه البطاقة حالة المهمة والبيانات التي يعيدها الخادم؛ لا تُعرض مراحل غير مؤكدة على أنها منفذة.';c.append(note);root.append(c)}
+async function approveExecutionTask(i,b,st){const x=current[i];if(!x||!x.task_id||x.approving||chatBusy)return;x.approving=true;b.disabled=true;b.textContent='جارٍ تسجيل الموافقة…';try{const r=await fetch(API+'/api/tasks/'+encodeURIComponent(x.task_id)+'/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved:true})});const d=await r.json();if(!r.ok||!d.ok||d.execution_authorized!==true)throw Error(d.error||'تعذرت الموافقة');x.state=d.task?.state||'approved';x.approving=false;render();save();const p=document.getElementById('prompt');p.value='تمت موافقتي الصريحة على المهمة task_id: '+x.task_id+'. Gemini، تابع تنفيذ المهارة وفق وثائقها: نفّذ مرحلة واحدة فقط عبر execute_skill_stage، راجع نتيجة المرحلة قبل اختيار التالية، ولا تستدع verify_skill_task إلا بعد أن تكون كل المراحل verified.';sendMessage()}catch(e){x.approving=false;b.disabled=false;b.textContent='أعد المحاولة';st.textContent='تعذرت الموافقة: '+e.message}}
+async function refreshExecutionReviews(){let changed=false;for(const x of current){if(x.type!=='execution_review'||!x.task_id)continue;try{const r=await fetch(API+'/api/tasks/'+encodeURIComponent(x.task_id));const d=await r.json();if(!r.ok||!d.ok||!d.task)continue;const t=d.task;x.state=t.state||x.state;if(t.plan){x.plan_status=t.plan.status||x.plan_status;x.reasons=Array.isArray(t.plan.reasons)?t.plan.reasons:x.reasons;x.stages=Array.isArray(t.plan.stages)?t.plan.stages:x.stages}changed=true}catch(e){}}if(changed){render();archiveCurrent();renderHistory();save()}}
+function renderSkillReview(root,item,i){const c=document.createElement('section');c.className='skill-card';const h=document.createElement('div');h.className='task-title';h.textContent='فحص المهارة: '+(item.skill_name||item.skill_id||'مهارة');const s=document.createElement('div');s.className='task-state';s.textContent=item.installed?'تم تثبيت المهارة.':'اكتمل الفحص الأولي؛ التثبيت ينتظر موافقتك.';c.append(h,s);const pre=document.createElement('pre');pre.className='skill-report';pre.textContent=JSON.stringify(item.report||{},null,2);c.append(pre);if(!item.installed&&item.scan_id){const b=document.createElement('button');b.className='task-action';b.textContent='الموافقة على تثبيت المهارة';b.onclick=()=>approveSkill(i,b,s);c.append(b)}root.append(c)}
+async function approveSkill(i,b,s){const x=current[i];if(!x||!x.scan_id||x.approving)return;x.approving=true;b.disabled=true;try{const r=await fetch(API+'/api/skills/'+encodeURIComponent(x.scan_id)+'/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved:true})});const d=await r.json();if(!r.ok||!d.ok||d.status!=='installed')throw Error(d.error||'فشل التثبيت');x.installed=true;x.skill=d.skill||{};x.scan_id=null;x.approving=false;render();save()}catch(e){x.approving=false;b.disabled=false;b.textContent='أعد المحاولة';s.textContent=e.message}}
+function toggleAttachMenu(e){if(e)e.stopPropagation();const m=document.getElementById('attachMenu'),b=document.getElementById('plusAttach');const open=m.hidden;m.hidden=!open;b.setAttribute('aria-expanded',String(open));b.classList.toggle('active',open)}
+document.addEventListener('click',e=>{const w=document.querySelector('.attach-menu-wrap');if(w&&!w.contains(e.target)){const m=document.getElementById('attachMenu');if(m){m.hidden=true;document.getElementById('plusAttach').setAttribute('aria-expanded','false');document.getElementById('plusAttach').classList.remove('active')}}});
+function chooseAudio(){document.getElementById('fileAudio').click()}
+function chooseSkill(){document.getElementById('fileSkill').click()}
+async function attachFile(el){
+  if(!el.files?.length)return;
+  if(chatBusy){alert('انتظر انتهاء الرد الحالي.');el.value='';return}
+
+  const file=el.files[0];
+  const zip=file.name.toLowerCase().endsWith('.zip');
+  const label=document.getElementById('attachment');
+  let stage='بدء معالجة الملف';
+
+  attached={name:file.name,uploading:true,type:zip?'skill':'audio'};
+  label.classList.remove('error');
+  label.textContent='تم اختيار الملف؛ '+stage+': '+file.name;
+
+  try{
+    stage='إنشاء FormData';
+    const form=new FormData();
+    form.append('file',file,file.name);
+
+    const url=API+(zip?'/api/skills/upload':'/api/audio/upload');
+    stage='إرسال الطلب إلى '+url;
+    renderComposerAttachment();
+
+    const r=await fetch(url,{method:'POST',body:form});
+
+    stage='استلام رد HTTP '+r.status;
+    const raw=await r.text();
+
+    stage='قراءة JSON';
+    let d;
+    try{d=JSON.parse(raw)}
+    catch(parseError){throw Error(stage+'؛ HTTP '+r.status+'؛ الرد ليس JSON: '+raw.slice(0,180))}
+
+    if(!r.ok||!d.ok)throw Error(d.error||'HTTP '+r.status);
+
+    if(zip){
+      if(d.status!=='ready_to_use'||!d.scan_id)throw Error('لم يؤكد الخادم تجهيز المهارة للاستخدام');
+      const sk=d.skill||{};
+      attached={name:file.name,type:'skill',skill_attachment_id:d.scan_id,skill_id:sk.id||'',uploading:false};
+      renderComposerAttachment();
+    }else{
+      if(!d.attachment_id)throw Error('لم يؤكد الخادم حفظ الصوت');
+      attached={name:d.name||file.name,type:'audio',attachment_id:d.attachment_id,uploading:false};
+      selectedAudioAttachment={attachment_id:d.attachment_id,name:d.name||file.name};
+      renderComposerAttachment();
+    }
+  }catch(e){
+    attached=null;
+    label.classList.add('error');
+    label.textContent='فشل الرفع عند مرحلة: '+stage+' | '+(e.name||'Error')+': '+(e.message||String(e));
+    alert('تعذر رفع الملف\\nالمرحلة: '+stage+'\\nالخطأ: '+(e.name||'Error')+': '+(e.message||String(e)));
+    console.error('[RA7IM UPLOAD DEBUG]',stage,e);
+  }finally{
+    if(attached)attached.uploading=false;
+    el.value='';
+  }
+}
+function updateSendButton(){
+ const b=document.getElementById('sendButton'),p=document.getElementById('prompt');
+ if(!b||!p)return;
+ if(chatBusy){
+  b.disabled=false;b.classList.add('stop-mode');b.setAttribute('aria-label','إيقاف الرد');b.title='إيقاف الرد';
+  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/></svg>';
+ }else{
+  const ready=!!(p.value.trim()||attached);
+  b.disabled=!ready;b.classList.remove('stop-mode');b.setAttribute('aria-label','إرسال');b.title='إرسال';
+  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+ }
+}
+function handleSendButton(){if(chatBusy)stopGeneration();else sendMessage()}
+function stopGeneration(){
+ if(activeChatController){activeChatController.abort();activeChatController=null}
+ chatBusy=false;
+ const thinking=document.getElementById('ra7im-thinking');if(thinking)thinking.remove();
+ updateSendButton();render();archiveCurrent();renderHistory();save();
+}
+async function sendMessage(){
+ if(chatBusy)return;
+ const p=document.getElementById('prompt'),v=p.value.trim();
+ if(!v&&!attached)return;
+ if(attached?.uploading){alert('انتظر انتهاء الرفع.');return}
+ const skillToSend=attached?.type==='skill'?attached:null;
+ if(attached?.type==='audio'&&attached.attachment_id){
+  current.push({role:'user',text:'أرفقت ملفًا صوتيًا باسم '+attached.name+'.',attachment_id:attached.attachment_id,attachment_name:attached.name,attachment_type:'audio'});
+  attached=null;document.getElementById('attachment').replaceChildren();
+ }
+ if(v){
+  addTextMessage('user',v);
+  if(skillToSend){
+    const target=current[current.length-1];
+    target.skill_attachment_id=skillToSend.skill_attachment_id;
+    target.skill_id=skillToSend.skill_id||'';
+    target.attachment_name=skillToSend.name;
+    target.attachment_type='skill';
+    attached=null;
+    document.getElementById('attachment').replaceChildren();
+  }
+  p.value='';p.style.height='auto';
+}else if(skillToSend){
+  addTextMessage('user','أرفقت مهارة لاستخدامها في هذه المهمة: '+skillToSend.name);
+  const target=current[current.length-1];
+  target.skill_attachment_id=skillToSend.skill_attachment_id;
+  target.skill_id=skillToSend.skill_id||'';
+  target.attachment_name=skillToSend.name;
+  target.attachment_type='skill';
+  attached=null;
+  document.getElementById('attachment').replaceChildren();
+}
+ chatBusy=true;
+ const requestChatId=currentChatId,controller=new AbortController();activeChatController=controller;
+ updateSendButton();
+ render();save();
+ const root=document.getElementById('conversation');
+ const think=document.createElement('div');think.className='thinking';think.id='ra7im-thinking';
+ think.innerHTML='<span id="ra7im-thinking-label">RA7IM يفكر</span><span class="dots"><i></i><i></i><i></i></span>';
+ root.append(think);
+ document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;
+ let assistantItem=null,assistantBubble=null,received=false,pendingActivities=[];
+ const showActivity=(kind,label)=>{if(!assistantItem){pendingActivities.push({kind,label:String(label||'نشاط'),time:Date.now()});return}addActivity(assistantItem,kind,label);const content=assistantBubble?.parentElement;if(content){const old=content.querySelector('.activity-feed');if(old)old.remove();renderActivityFeed(content,assistantItem)}};
+  const showDelta=(piece)=>{
+  if(!piece)return;
+  if(!assistantItem){
+   assistantItem={role:'assistant',text:''};current.push(assistantItem);
+   const row=document.createElement('div');row.className='message-row assistant-row';
+   assistantBubble=document.createElement('div');assistantBubble.className='bubble';
+   row.append(assistantBubble);root.append(row);
+  }
+  assistantItem.text+=piece;assistantBubble.innerHTML=renderMarkdown(assistantItem.text);
+  received=true;think.remove();
+  document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;
+ };
+ const handleEvent=(event)=>{
+  if(event.type==='delta')showDelta(event.text||'');
+  else if(event.type==='status'){
+   const label=document.getElementById('ra7im-thinking-label');
+   if(label)label.textContent=event.status==='thinking'?'RA7IM يفكر':'RA7IM يعمل';showActivity('status',event.status==='thinking'?'بدأ Gemini التفكير':'Gemini يعمل على المهمة');
+  }else if(event.type==='tool_start'){
+   const label=document.getElementById('ra7im-thinking-label');
+   if(label)label.textContent='RA7IM يستخدم الأداة: '+(event.name||'');showActivity('tool_start','بدأ استخدام الأداة: '+(event.name||'أداة'));
+  }else if(event.type==='tool_end'){
+   const label=document.getElementById('ra7im-thinking-label');
+   if(label)label.textContent='اكتمل تنفيذ الأداة، يتابع RA7IM...';showActivity('done','اكتمل تنفيذ الأداة: '+(event.name||'أداة'));
+  }else if(event.type==='question'||event.type==='requirement_question'){
+   const question=String(event.question||'').trim();
+   if(question){
+    received=true;think.remove();
+    current.push({type:'requirement_question',question,options:Array.isArray(event.options)?event.options.map(x=>String(x)).filter(Boolean):[],answered:false});
+    render();save();
+   }
+  }else if(event.type==='done'){
+   if(Array.isArray(event.task_cards))event.task_cards.forEach(t=>{
+    if(!t?.task_id)return;
+    current.push({type:'execution_review',task_id:String(t.task_id),skill_id:String(t.skill_id||''),skill_name:String(t.skill_name||t.skill_id||'مهارة'),state:String(t.state||'unknown'),plan_status:String(t.plan_status||'unknown'),summary:String(t.summary||''),reasons:Array.isArray(t.reasons)?t.reasons:[],stages:Array.isArray(t.stages)?t.stages:[]});
+   });
+  }else if(event.type==='error'){
+   showDelta((assistantItem?.text?'\n\n':'')+'تعذر إكمال الرد: '+(event.error||'خطأ غير معروف'));
+  }
+ };
+ try{
+  const payload={messages:current.filter(x=>!['skill_review','execution_review','requirement_question'].includes(x.type)).filter(x=>x.role!=='assistant'||x===assistantItem).map(x=>({role:x.role==='assistant'?'assistant':'user',content:x.text,...(x.attachment_id?{attachment_id:x.attachment_id,attachment_name:x.attachment_name,attachment_type:x.attachment_type}:{}),...(x.skill_attachment_id?{skill_attachment_id:x.skill_attachment_id,skill_id:x.skill_id,attachment_name:x.attachment_name,attachment_type:'skill'}:{})}))};
+  // The current assistant placeholder is not part of the request history.
+  payload.messages=payload.messages.filter((m,i)=>!(m.role==='assistant'&&m.content===''));
+  const r=await fetch(API+'/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
+  if(!r.ok){let d={};try{d=await r.json()}catch(_){}throw Error(d.error||'HTTP '+r.status)}
+  if(!r.body||!r.body.getReader)throw Error('هذا المتصفح لا يدعم استقبال الرد المتدفق');
+  const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='';
+  while(true){
+   const part=await reader.read();if(part.done)break;
+   buffer+=decoder.decode(part.value,{stream:true});
+   buffer=buffer.replace(/\r\n/g,'\n');
+   let cut;
+   while((cut=buffer.indexOf('\n\n'))!==-1){
+    const block=buffer.slice(0,cut);buffer=buffer.slice(cut+2);
+    for(const line of block.split('\n')){
+     if(!line.startsWith('data:'))continue;
+     try{handleEvent(JSON.parse(line.slice(5).trim()))}catch(_){}
+    }
+   }
+  }
+  if(buffer.trim()){
+   for(const line of buffer.split('\n'))if(line.startsWith('data:'))try{handleEvent(JSON.parse(line.slice(5).trim()))}catch(_){}
+  }
+  if(!received&&!assistantItem){assistantItem={role:'assistant',text:'لم يصل نص في الرد.',activities:pendingActivities};pendingActivities=[];current.push(assistantItem)}
+ }catch(e){
+  if(e.name!=='AbortError'){
+   const message='تعذر الاتصال بالمساعد: '+e.message+'\nتأكد من تشغيل خادم RA7IM في Termux.';
+   if(assistantItem)assistantItem.text+=(assistantItem.text?'\n\n':'')+message;
+   else current.push({role:'assistant',text:message});
+  }
+ }finally{
+  if(activeChatController===controller){
+   activeChatController=null;chatBusy=false;updateSendButton();
+   if(requestChatId===currentChatId){render();archiveCurrent();renderHistory();save()}
+  }
+ }
+}
+let voiceRecognition=null;
+function showComposerNotice(message){
+ const label=document.getElementById('attachment');
+ label.textContent=message;
+ label.classList.add('notice');
+}
+function startVoiceInput(){
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ const button=document.getElementById('micButton');
+ const prompt=document.getElementById('prompt');
+ if(voiceRecognition){
+  try{voiceRecognition.stop()}catch(_){}
+  voiceRecognition=null;
+  button.classList.remove('recording');
+  return;
+ }
+ if(!Recognition){
+  prompt.focus();
+  showComposerNotice('الإملاء الصوتي المباشر غير مدعوم هنا؛ استخدم ميكروفون لوحة المفاتيح.');
+  return;
+ }
+ try{
+  const recognition=new Recognition();
+  voiceRecognition=recognition;
+  recognition.lang='ar-DZ';
+  recognition.interimResults=true;
+  recognition.continuous=false;
+  const original=prompt.value;
+  button.classList.add('recording');
+  prompt.placeholder='أستمع إليك…';
+  recognition.onresult=(event)=>{
+   let transcript='';
+   for(let i=event.resultIndex;i<event.results.length;i++)transcript+=event.results[i][0].transcript;
+   prompt.value=(original+(original&&transcript?' ':'')+transcript).trimStart();
+   prompt.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  recognition.onerror=(event)=>{
+   if(event.error!=='no-speech')showComposerNotice('تعذّر استخدام الميكروفون: '+event.error);
+  };
+  recognition.onend=()=>{
+   voiceRecognition=null;
+   button.classList.remove('recording');
+   prompt.placeholder='اسأل أي شيء';
+   prompt.focus();
+  };
+  recognition.start();
+ }catch(e){
+  voiceRecognition=null;
+  button.classList.remove('recording');
+  prompt.placeholder='اسأل أي شيء';
+  showComposerNotice('تعذّر بدء الإملاء الصوتي. استخدم ميكروفون لوحة المفاتيح.');
+ }
+}
+document.getElementById('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage()}});
+document.getElementById('prompt').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,145)+'px';updateSendButton()});
+async function loadHealth(){try{const r=await fetch(API+'/api/health');const d=await r.json();const ok=d.assistant==='ready';document.getElementById('connectionText').textContent=ok?'متصل':'الخادم متصل';document.getElementById('sideState').textContent=ok?'الخدمة جاهزة':'الخادم يعمل'}catch(e){document.getElementById('connectionText').textContent='غير متصل';document.getElementById('sideState').textContent='تعذر الاتصال'}}
+setFontScale(localStorage.getItem('ra7im_font_scale')||'1');loadSavedChats();refreshExecutionReviews();loadHealth();
+</script>
+</body>
+</html>

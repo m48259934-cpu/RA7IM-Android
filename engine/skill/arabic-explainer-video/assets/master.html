@@ -1,0 +1,67 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #E3D2A6; }
+  #root { position: absolute; inset: 0; perspective: 2400px; overflow: hidden; }
+  iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; background: #E3D2A6; visibility: hidden; }
+  #ov { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+</style></head>
+<body>
+<div id="root"><iframe id="fa" name="fa"></iframe><iframe id="fb" name="fb"></iframe>
+<svg id="ov" width="1920" height="1080" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<script>
+// Transition engine. A = outgoing scene iframe, B = incoming. p = linear progress 0..1, e = eased progress.
+const W = 1920, H = 1080, OUT = '#3B2A1E';
+const el = id => document.getElementById(id), ov = el('ov');
+const ease = p => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+const pct = v => v.toFixed(2) + '%';
+
+function wavyPath(edgeFn) { // polygon whose leading edge follows edgeFn(y)
+  let d = '';
+  for (let y = 0; y <= H; y += 20) d += (y ? ' L' : 'M') + edgeFn(y).toFixed(1) + ' ' + y;
+  return d;
+}
+function blobPts(cx, cy, r, p) {
+  const pts = [];
+  for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2, rr = r * (1 + 0.045 * Math.sin(6 * a + p * 12) + 0.03 * Math.sin(11 * a - p * 9)); pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]); }
+  return 'M' + pts.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L') + ' Z';
+}
+const line = d => `<path d="${d}" fill="none" stroke="${OUT}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>`;
+
+const T = {
+  fade(A, B, e) { B.style.opacity = e; },
+  slide(A, B, e, p, dir) { const [dx, dy] = DIRS[dir] || DIRS.left; B.style.transform = `translate(${-dx * (1 - e) * W}px, ${-dy * (1 - e) * H}px)`; A.style.transform = `translate(${dx * e * W * 0.25}px, ${dy * e * H * 0.25}px)`; A.style.opacity = 1 - e * 0.6; },
+  push(A, B, e, p, dir) { const [dx, dy] = DIRS[dir] || DIRS.left; A.style.transform = `translate(${dx * e * W}px, ${dy * e * H}px)`; B.style.transform = `translate(${-dx * (1 - e) * W}px, ${-dy * (1 - e) * H}px)`; },
+  wipe(A, B, e, p, dir) {
+    const r = 100 * (1 - e);
+    B.style.clipPath = { left: `inset(0 0 0 ${pct(r)})`, right: `inset(0 ${pct(r)} 0 0)`, up: `inset(${pct(r)} 0 0 0)`, down: `inset(0 0 ${pct(r)} 0)` }[dir] || `inset(0 0 0 ${pct(r)})`;
+    if (dir === 'left') ov.innerHTML = line(`M${W * (1 - e)} 0 L${W * (1 - e)} ${H}`);
+    if (dir === 'right') ov.innerHTML = line(`M${W * e} 0 L${W * e} ${H}`);
+  },
+  wavy(A, B, e, p, dir) { // hand-drawn wavy edge sweeping across
+    const amp = 46, ph = p * 9;
+    if (dir === 'right') { const edge = W * (-0.1 + 1.2 * e); const d = wavyPath(y => edge + amp * Math.sin(y / 70 + ph)); B.style.clipPath = `path('M0 0 L${d.slice(1)} L0 ${H} Z')`.replace('M0 0 L', 'M0 0 L'); ov.innerHTML = line(d); }
+    else { const edge = W * (1.1 - 1.2 * e); const d = wavyPath(y => edge + amp * Math.sin(y / 70 + ph)); B.style.clipPath = `path('${d} L${W} ${H} L${W} 0 Z')`; ov.innerHTML = line(d); }
+  },
+  iris(A, B, e, p) { const r = e * Math.hypot(W, H) * 0.56; const d = blobPts(W / 2, H / 2, r, p); B.style.clipPath = `path('${d}')`; ov.innerHTML = line(d); },
+  zoom(A, B, e) { A.style.transform = `scale(${1 + e * 0.9})`; A.style.opacity = 1 - e; B.style.transform = `scale(${0.82 + 0.18 * e})`; B.style.opacity = Math.min(1, e * 1.6); },
+  blinds(A, B, e, p, dir) {
+    const N = 10; let d = ''; const vertical = dir === 'left' || dir === 'right';
+    for (let i = 0; i < N; i++) { if (vertical) { const w = W / N; d += `M${i * w} 0 h${(e * w).toFixed(1)} v${H} h${(-e * w).toFixed(1)} Z `; } else { const h = H / N; d += `M0 ${i * h} h${W} v${(e * h).toFixed(1)} h${-W} Z `; } }
+    B.style.clipPath = `path('${d}')`;
+  },
+  flip(A, B, e) { if (e < 0.5) { A.style.transform = `rotateY(${-180 * e}deg)`; B.style.visibility = 'hidden'; } else { A.style.visibility = 'hidden'; B.style.transform = `rotateY(${180 * (1 - e)}deg)`; } },
+  whip(A, B, e, p, dir) { const [dx, dy] = DIRS[dir] || DIRS.left; const b = Math.sin(Math.PI * p) * 26; A.style.transform = `translate(${dx * e * W}px, ${dy * e * H}px)`; B.style.transform = `translate(${-dx * (1 - e) * W}px, ${-dy * (1 - e) * H}px)`; A.style.filter = B.style.filter = `blur(${b}px)`; },
+  spin(A, B, e) { A.style.transform = `rotate(${e * 18}deg) scale(${1 + e * 0.6})`; A.style.opacity = 1 - e; B.style.transform = `rotate(${-(1 - e) * 18}deg) scale(${0.55 + 0.45 * e})`; B.style.opacity = e; },
+};
+window.TRANSITIONS = Object.keys(T);
+
+window.setIdle = cur => { for (const id of ['fa', 'fb']) { const f = el(id); f.style.cssText = ''; f.style.visibility = id === cur ? 'visible' : 'hidden'; f.style.zIndex = id === cur ? 1 : 0; } ov.innerHTML = ''; };
+window.setTransition = (cur, nxt, name, p, dir) => {
+  const A = el(cur), B = el(nxt); ov.innerHTML = '';
+  A.style.cssText = 'visibility:visible;z-index:1'; B.style.cssText = 'visibility:visible;z-index:2';
+  (T[name] || T.fade)(A, B, ease(p), p, dir || 'left');
+};
+window.loadSlot = (id, url) => new Promise(res => { const f = el(id); f.onload = () => res(); f.src = url; });
+</script></body></html>

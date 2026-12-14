@@ -1,0 +1,432 @@
+import importlib.util
+import importlib.metadata
+import platform
+import shutil
+import subprocess
+import sys
+import os
+
+
+DEPENDENCY_PROBES = {
+    "ffmpeg": {"type": "executable", "names": ["ffmpeg"], "version_args": ["-version"]},
+    "python": {"type": "runtime"},
+    "pip": {"type": "python_module_command", "module": "pip"},
+    "numpy": {"type": "numpy_runtime", "module": "numpy"},
+    "playwright": {"type": "module", "module": "playwright"},
+    "chromium": {
+        "type": "executable",
+        "names": ["chromium", "chromium-browser", "chrome"],
+    },
+    "faster-whisper": {
+        "type": "faster_whisper_import",
+        "module": "faster_whisper",
+    },
+    "node.js": {"type": "executable", "names": ["node"]},
+    "npm": {"type": "executable", "names": ["npm"]},
+    "git": {"type": "executable", "names": ["git"]},
+    "docker": {"type": "executable", "names": ["docker"]},
+    "blender": {"type": "executable", "names": ["blender"]},
+    "java": {"type": "executable", "names": ["java"]},
+    "rust": {"type": "executable", "names": ["rustc", "cargo"]},
+}
+
+ALIASES = {
+    "node": "node.js",
+    "nodejs": "node.js",
+    "faster_whisper": "faster-whisper",
+    "chrome": "chromium",
+    "rustc": "rust",
+}
+
+
+def _module_probe(module_name):
+    try:
+        spec = importlib.util.find_spec(module_name)
+
+        if spec is None:
+            return {
+                "status": "missing",
+                "discovery_status": "missing",
+                "verification_status": "not_found",
+                "operational": None,
+                "probe": "importlib.util.find_spec",
+                "version": None,
+            }
+
+        package_name = module_name.replace("_", "-")
+
+        try:
+            version = importlib.metadata.version(package_name)
+        except importlib.metadata.PackageNotFoundError:
+            version = None
+        except Exception:
+            version = None
+
+        return {
+            "status": "available",
+            "discovery_status": "discovered",
+            "verification_status": "discovered_only",
+            "operational": None,
+            "probe": "importlib.util.find_spec",
+            "version": version,
+            "details": "Found without importing or executing the package.",
+        }
+
+    except (ImportError, ValueError, ModuleNotFoundError):
+        return {
+            "status": "unknown",
+            "discovery_status": "unknown",
+            "verification_status": "unknown",
+            "operational": None,
+            "probe": "importlib.util.find_spec",
+            "version": None,
+        }
+
+
+def _executable_probe(name, executable_names, version_args=None):
+    for executable in executable_names:
+        path = shutil.which(executable)
+
+        if not path:
+            continue
+
+        result = {
+            "name": name,
+            "status": "available",
+            "discovery_status": "discovered",
+            "verification_status": "not_tested",
+            "operational": None,
+            "probe": "shutil.which",
+            "version": None,
+            "details": path,
+        }
+
+        # Only known executable names are tested.
+        # No shell is used, and execution has a strict timeout.
+        try:
+            completed = subprocess.run(
+                [path] + (version_args or ["--version"]),
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+                shell=False,
+            )
+
+            output = (
+                (completed.stdout or "") + "\n" +
+                (completed.stderr or "")
+            ).strip()
+
+            result["verification_status"] = (
+                "operational" if completed.returncode == 0
+                else "not_verified"
+            )
+            result["operational"] = completed.returncode == 0
+
+            if output:
+                result["version"] = output[:300]
+
+            result["probe"] = "shutil.which+version_check"
+
+        except subprocess.TimeoutExpired:
+            result["verification_status"] = "timeout"
+            result["details"] = path + " (version check timed out)"
+
+        except (OSError, ValueError) as exc:
+            result["verification_status"] = "failed"
+            result["details"] = path + " (" + type(exc).__name__ + ")"
+
+        return result
+
+    return {
+        "name": name,
+        "status": "missing",
+        "discovery_status": "missing",
+        "verification_status": "not_found",
+        "operational": False,
+        "probe": "shutil.which",
+        "version": None,
+        "details": "Executable not found in PATH.",
+    }
+
+
+def _python_module_command_probe(name, module_name):
+    result = {
+        "name": name,
+        "status": "available",
+        "discovery_status": "discovered",
+        "verification_status": "not_tested",
+        "operational": None,
+        "probe": "python -m module --version",
+        "version": None,
+        "details": sys.executable,
+    }
+
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-m", module_name, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+            shell=False,
+        )
+
+        output = (
+            (completed.stdout or "") + "\\n" +
+            (completed.stderr or "")
+        ).strip()
+
+        result["verification_status"] = (
+            "operational" if completed.returncode == 0
+            else "not_verified"
+        )
+        result["operational"] = completed.returncode == 0
+
+        if output:
+            result["version"] = output[:300]
+
+        if completed.returncode != 0:
+            result["details"] = (
+                "Version command returned code "
+                + str(completed.returncode)
+            )
+
+    except subprocess.TimeoutExpired:
+        result["verification_status"] = "timeout"
+        result["details"] = "Module version check timed out"
+
+    except (OSError, ValueError) as exc:
+        result["verification_status"] = "failed"
+        result["operational"] = False
+        result["details"] = type(exc).__name__
+
+    return result
+
+
+def _numpy_runtime_probe(name):
+    result = {
+        "name": name,
+        "status": "available",
+        "discovery_status": "discovered",
+        "verification_status": "not_tested",
+        "operational": None,
+        "probe": "numpy_array_arithmetic",
+        "version": None,
+        "details": "NumPy basic array operations",
+    }
+
+    try:
+        import numpy as np
+
+        values = np.array([1, 2, 3, 4], dtype=np.int64)
+        doubled = values * 2
+        expected = np.array([2, 4, 6, 8], dtype=np.int64)
+
+        if (
+            np.array_equal(doubled, expected)
+            and int(np.sum(values)) == 10
+            and float(np.mean(values)) == 2.5
+        ):
+            result["verification_status"] = "operational"
+            result["operational"] = True
+            result["version"] = np.__version__
+        else:
+            result["verification_status"] = "failed"
+            result["operational"] = False
+            result["details"] = "NumPy arithmetic verification failed"
+
+    except Exception as exc:
+        result["verification_status"] = "failed"
+        result["operational"] = False
+        result["details"] = type(exc).__name__ + ": " + str(exc)[:200]
+
+    return result
+
+
+def _faster_whisper_import_probe(name, module_name):
+    result = _module_probe(module_name)
+
+    if result.get("status") != "available":
+        return {"name": name, **result}
+
+    try:
+        from faster_whisper import WhisperModel
+
+        if not callable(WhisperModel):
+            raise TypeError("WhisperModel is not callable")
+
+        result["verification_status"] = "importable_only"
+        result["operational"] = None
+        result["probe"] = "faster_whisper_api_import"
+        result["details"] = (
+            "WhisperModel import succeeded; model loading and "
+            "transcription were not tested."
+        )
+
+    except Exception as exc:
+        result["verification_status"] = "failed"
+        result["operational"] = False
+        result["probe"] = "faster_whisper_api_import"
+        result["details"] = (
+            type(exc).__name__ + ": " + str(exc)[:300]
+        )
+
+    return {"name": name, **result}
+
+
+def _probe(name):
+    key = ALIASES.get(name.lower(), name.lower())
+    config = DEPENDENCY_PROBES.get(key)
+
+    if config is None:
+        return {
+            "name": name,
+            "status": "unknown",
+            "discovery_status": "unknown",
+            "verification_status": "unsupported_probe",
+            "operational": None,
+            "probe": "no_supported_probe",
+            "version": None,
+            "details": "No safe detection method is defined.",
+        }
+
+    kind = config["type"]
+
+    if kind == "runtime":
+        return {
+            "name": name,
+            "status": "available",
+            "discovery_status": "discovered",
+            "verification_status": "operational",
+            "operational": True,
+            "probe": "current_python_runtime",
+            "version": platform.python_version(),
+            "details": sys.executable,
+        }
+
+    if kind == "module":
+        return {"name": name, **_module_probe(config["module"])}
+
+    if kind == "faster_whisper_import":
+        return _faster_whisper_import_probe(name, config["module"])
+
+    if kind == "executable":
+        return _executable_probe(name, config["names"], config.get("version_args"))
+
+    if kind == "numpy_runtime":
+        return _numpy_runtime_probe(name)
+
+    if kind == "python_module_command":
+        return _python_module_command_probe(
+            name, config["module"]
+        )
+
+    if kind == "module_or_executable":
+        module = _module_probe(config["module"])
+
+        if module["status"] == "available":
+            return {"name": name, **module}
+
+        executable = _executable_probe(name, config["names"])
+
+        if executable["status"] == "available":
+            return executable
+
+        if module["status"] == "unknown":
+            return {"name": name, **module}
+
+        return executable
+
+    return {
+        "name": name,
+        "status": "unknown",
+        "discovery_status": "unknown",
+        "verification_status": "unsupported_probe",
+        "operational": None,
+        "probe": "unsupported_probe_type",
+        "version": None,
+    }
+
+
+def check_environment(dependencies):
+    results = []
+
+    for item in dependencies or []:
+        name = item if isinstance(item, str) else item.get("name", "")
+
+        if not name:
+            continue
+
+        result = _probe(name)
+        if isinstance(item, dict):
+            result["requirement"] = item.get("requirement", "unspecified")
+            result["confidence"] = item.get("confidence", "mentioned")
+            result["evidence"] = item.get("evidence", [])
+            result["sources"] = item.get("sources", [])
+        else:
+            result["requirement"] = "unspecified"
+            result["confidence"] = "mentioned"
+            result["evidence"] = []
+            result["sources"] = []
+
+        results.append(result)
+
+    android = (
+        "ANDROID_ROOT" in os.environ
+        or "com.termux" in sys.executable
+    )
+
+    return {
+        "ok": True,
+        "environment": {
+            "python_version": platform.python_version(),
+            "python_executable": sys.executable,
+            "platform": platform.platform(),
+            "system": platform.system(),
+            "machine": platform.machine(),
+            "android_termux": android,
+        },
+        "dependencies": results,
+        "summary": {
+            "available": sum(x["status"] == "available" for x in results),
+            "missing": sum(x["status"] == "missing" for x in results),
+            "unknown": sum(x["status"] == "unknown" for x in results),
+            "discovered": sum(
+                x.get("discovery_status") == "discovered"
+                for x in results
+            ),
+            "operational": sum(
+                x.get("operational") is True for x in results
+            ),
+            "not_verified": sum(
+                x.get("operational") is None for x in results
+            ),
+            "failed": sum(
+                x.get("operational") is False
+                and x.get("status") == "available"
+                for x in results
+            ),
+            "total": len(results),
+        },
+        "read_only": True,
+        "installed_anything": False,
+        "executed_skill_code": False,
+    }
+
+
+def check_skill_environment(analysis):
+    assessment = analysis.get("dependency_assessment", {})
+    dependencies = []
+
+    for group in ("explicit", "optional", "unverified"):
+        items = assessment.get(group, [])
+
+        if isinstance(items, list):
+            dependencies.extend(
+                item for item in items
+                if isinstance(item, (str, dict))
+            )
+
+    return check_environment(dependencies)

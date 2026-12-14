@@ -1,0 +1,108 @@
+import unittest
+from engine.runtime.stage_execution import execute_manifest_by_stage
+
+
+class FakeController:
+    def __init__(self):
+        self.events = []
+
+    def record_stage_started(self, task_id, stage_id):
+        self.events.append(("stage_started", stage_id))
+
+    def record_command_started(self, task_id, item):
+        self.events.append(("command_started", item["order"]))
+
+    def record_command_result(self, task_id, order, result):
+        self.events.append(("command_result", order, bool(result.get("ok"))))
+
+    def record_stage_result(self, task_id, stage_id, result):
+        self.events.append(("stage_result", stage_id, result["ok"]))
+
+    def record_stage_verification(self, task_id, stage_id, report):
+        self.events.append(("stage_verified", stage_id, report["passed"]))
+
+
+def make_plan():
+    return {"execution_preparation": {
+        "stages": [
+            {"stage_id": "stage_001"},
+            {"stage_id": "stage_002"},
+            {"stage_id": "stage_003"},
+        ],
+        "execution_manifest": [
+            {"order": 1, "stage_id": "stage_001", "command": "python a.py", "argv": ["python", "a.py"]},
+            {"order": 2, "stage_id": "stage_002", "command": "python b.py", "argv": ["python", "b.py"]},
+            {"order": 3, "stage_id": "stage_002", "command": "python c.py", "argv": ["python", "c.py"]},
+        ],
+    }}
+
+
+class StageExecutionTests(unittest.TestCase):
+    def test_commands_are_recorded_under_their_documented_stage(self):
+        controller = FakeController()
+        result = execute_manifest_by_stage(
+            "task", make_plan(), controller,
+            lambda *a, **k: {"ok": True, "returncode": 0},
+            "/synthetic/workspace", lambda _: {"ok": True},
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["commands_run"], 3)
+        self.assertIn(("stage_verified", "stage_001", True), controller.events)
+        self.assertIn(("stage_verified", "stage_002", True), controller.events)
+        self.assertNotIn(("stage_started", "stage_003"), controller.events)
+
+    def test_failed_stage_stops_later_stages(self):
+        controller = FakeController()
+        def runner(task_id, argv, **kwargs):
+            return {"ok": argv[-1] != "b.py", "returncode": 1}
+        result = execute_manifest_by_stage(
+            "task", make_plan(), controller, runner,
+            "/synthetic/workspace", lambda _: {"ok": True},
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["commands_run"], 2)
+        self.assertNotIn(("stage_started", "stage_003"), controller.events)
+        self.assertNotIn(("stage_verified", "stage_002", True), controller.events)
+
+    def test_unknown_stage_is_rejected_before_runner(self):
+        plan = make_plan()
+        plan["execution_preparation"]["execution_manifest"][0]["stage_id"] = "missing"
+        controller = FakeController()
+        called = []
+        with self.assertRaises(ValueError):
+            execute_manifest_by_stage(
+                "task", plan, controller,
+                lambda *a, **k: called.append(True) or {"ok": True},
+                "/synthetic/workspace", lambda _: {"ok": True},
+            )
+        self.assertEqual(called, [])
+
+    def test_out_of_order_stages_are_rejected_before_runner(self):
+        plan = make_plan()
+        manifest = plan["execution_preparation"]["execution_manifest"]
+        manifest[0]["stage_id"] = "stage_002"
+        manifest[1]["stage_id"] = "stage_001"
+        controller = FakeController()
+        called = []
+        with self.assertRaises(ValueError):
+            execute_manifest_by_stage(
+                "task", plan, controller,
+                lambda *a, **k: called.append(True) or {"ok": True},
+                "/synthetic/workspace", lambda _: {"ok": True},
+            )
+        self.assertEqual(called, [])
+
+    def test_workspace_scan_failure_blocks_stage_verification(self):
+        controller = FakeController()
+        result = execute_manifest_by_stage(
+            "task", make_plan(), controller,
+            lambda *a, **k: {"ok": True, "returncode": 0},
+            "/synthetic/workspace", lambda _: {"ok": False},
+        )
+        self.assertFalse(result["ok"])
+        self.assertIn(("stage_verified", "stage_001", False), controller.events)
+        self.assertNotIn(("stage_started", "stage_002"), controller.events)
+
+
+if __name__ == "__main__":
+    unittest.main()

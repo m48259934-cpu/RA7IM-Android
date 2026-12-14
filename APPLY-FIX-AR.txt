@@ -1,0 +1,33 @@
+RA7IM AI — إصلاح عنوان الخادم لرفع الملفات
+
+سبب الخلل المؤكد من مصدر المشروع:
+- assistant/server.py يشغّل الخادم على 127.0.0.1:8765.
+- لا يوجد في ملفات المشروع أي خادم وسيط أو إعداد يفتح المنفذ 8767.
+- واجهة التطبيق كانت ترسل كل الطلبات إلى 127.0.0.1:8767.
+
+التعديل:
+تم تغيير عنوان API في app/src/main/assets/index.html من 8767 إلى 8765 فقط.
+لم يتم تعديل منطق رفع الملفات أو صلاحيات Android أو أي ملفات أخرى.
+
+التطبيق من Termux:
+1) فك هذا ZIP داخل مجلد المشروع:
+   cd ~/RA7IM_Explainer_Studio
+   cp app/src/main/assets/index.html app/src/main/assets/index.html.before-port-fix
+   unzip -o /storage/emulated/0/Download/RA7IM-Upload-Port-Fix.zip -d .
+
+2) افحص JavaScript:
+   python - <<'PY'
+   from pathlib import Path
+   import re
+   h=Path('app/src/main/assets/index.html').read_text(encoding='utf-8')
+   Path('/tmp/ra7im-ui-check.js').write_text('\n'.join(re.findall(r'<script\b[^>]*>([\s\S]*?)</script\s*>',h,re.I)))
+   PY
+   node --check /tmp/ra7im-ui-check.js
+
+3) أعد بناء APK بنفس أدوات المشروع:
+   python tools/build_ui_apk.py
+
+4) ثبّت APK الناتج من مجلد Download. لا تحذف التطبيق الحالي قبل التأكد من نجاح التحديث.
+
+ملاحظة:
+الخادم يقبل ملف مهارة ZIP حتى 25 MiB من المحتوى (حد الطلب 30 MiB). ملف المهارة الحالي الذي سبق اختباره حجمه 20 MiB ضمن الحد. هذا الإصلاح يعالج عدم تطابق المنفذ؛ ويجب بعد تثبيت APK اختبار الرفع من داخل التطبيق نفسه.

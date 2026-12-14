@@ -1,0 +1,68 @@
+# Secrets
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.keystore
+secrets/
+config/secrets.*
+
+# Runtime data
+storage/
+work/
+*.sqlite
+*.sqlite3
+*.db
+
+# Backups and temporary files
+backup/
+.tmp/
+*.backup
+*.bak
+*.upload-backup
+*.idsig
+
+# Android build outputs
+.gradle/
+build/
+app/build/
+local.properties
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Generated packages
+*.apk
+*.aab
+*.dex
+
+# Accidental Termux help files
+/earch aapt
+/earch gradle
+
+# Local Android SDK - GitHub Actions installs its own SDK
+/tools/android-34/
+/tools/android-35/
+/tools/platform-34-ext7_r03.zip
+/tools/platform-35_r02.zip
+
+# Local backup files
+*.bak
+*.bak-*
+*.backup
+*.backup-*
+*.before-*
+*.pre-*
+*.termux-backup
+
+# Backup files - keep locally, never upload
+*.bak*
+*.backup*
+*.before-*
+*.pre-*
+*.termux-backup
+*.before*

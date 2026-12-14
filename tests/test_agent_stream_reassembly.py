@@ -1,0 +1,92 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from tool import agent
+
+
+class FakeResponse:
+    def __init__(self, events):
+        self.headers = {"Content-Type": "text/event-stream"}
+        self._lines = [
+            ("data: " + json.dumps(event) + "\n").encode("utf-8")
+            for event in events
+        ] + [b"data: [DONE]\n"]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def __iter__(self):
+        return iter(self._lines)
+
+
+def chunk(tool_calls):
+    return {"choices": [{"delta": {"tool_calls": tool_calls}}]}
+
+
+class AgentStreamReassemblyTests(unittest.TestCase):
+    def invoke_stream(self, events):
+        response = FakeResponse(events)
+        with patch.object(agent, "_open_request", return_value=response):
+            return agent._call_model_stream(
+                "https://example.invalid", "key", "model", []
+            )
+
+    def test_idless_fragments_continue_the_single_identified_call(self):
+        message = self.invoke_stream([
+            chunk([{
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "read_", "arguments": "{\"path\":"}
+            }]),
+            chunk([{
+                "function": {"name": "file", "arguments": "\"SKILL.md\"}"}
+            }]),
+        ])
+        self.assertEqual(len(message["tool_calls"]), 1)
+        call = message["tool_calls"][0]
+        self.assertEqual(call["id"], "call_1")
+        self.assertEqual(call["function"]["name"], "read_file")
+        self.assertEqual(
+            json.loads(call["function"]["arguments"]),
+            {"path": "SKILL.md"}
+        )
+
+    def test_mixed_index_types_do_not_break_reassembly_order(self):
+        message = self.invoke_stream([
+            chunk([{
+                "index": 0, "id": "call_0",
+                "function": {"name": "first", "arguments": "{}"}
+            }]),
+            chunk([{
+                "index": "second", "id": "call_1",
+                "function": {"name": "second", "arguments": "{}"}
+            }]),
+        ])
+        self.assertEqual(
+            [item["id"] for item in message["tool_calls"]],
+            ["call_0", "call_1"]
+        )
+
+    def test_ambiguous_idless_fragment_is_rejected(self):
+        response = FakeResponse([
+            chunk([
+                {"index": 0, "id": "call_0",
+                 "function": {"name": "first", "arguments": ""}},
+                {"index": 1, "id": "call_1",
+                 "function": {"name": "second", "arguments": ""}},
+            ]),
+            chunk([{"function": {"arguments": "{}"}}]),
+        ])
+        with patch.object(agent, "_open_request", return_value=response):
+            with self.assertRaisesRegex(ValueError, "Ambiguous streamed tool-call"):
+                agent._call_model_stream(
+                    "https://example.invalid", "key", "model", []
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

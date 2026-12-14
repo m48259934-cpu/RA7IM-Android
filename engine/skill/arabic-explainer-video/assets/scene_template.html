@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --outline: #3B2A1E; --sand: #E3D2A6; --label: #F7F1E1; --accent: #7E9142; --pin: #C0584A;
+    --font: 'Tajawal', 'Cairo', 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif;
+  }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #E3D2A6; }
+  #stage { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; }
+  #camera { position: absolute; inset: 0; }              /* animate scale on this for push-ins */
+  .label {
+    position: absolute; box-sizing: border-box; background: var(--label); color: var(--outline);
+    border: 3px solid var(--outline); border-radius: 12px; padding: 14px 22px;
+    font: 700 44px/1.35 var(--font); direction: rtl; text-align: center;
+    box-shadow: 5px 7px 0 rgba(59, 42, 30, .22);
+  }
+  .label i { position: absolute; top: -9px; right: -9px; width: 14px; height: 14px; border-radius: 50%;
+    border: 3px solid var(--outline); background: var(--pin); }
+  .badge {
+    position: absolute; width: 190px; height: 190px; border-radius: 50%; background: var(--accent);
+    border: 6px solid var(--outline); color: #F7F1E1; text-align: center; line-height: 178px;
+    font: 800 110px var(--font); box-shadow: 6px 8px 0 rgba(59, 42, 30, .25);
+  }
+  #grain { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; opacity: .14; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="camera"></div></div>
+<svg id="grain" width="1920" height="1080" xmlns="http://www.w3.org/2000/svg">
+  <filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .35  0 0 0 0 .28  0 0 0 0 .2  0 0 0 .9 0"/></filter>
+  <rect width="100%" height="100%" filter="url(#n)"/>
+</svg>
+<script src="runtime.js"></script>
+<script src="components.js"></script>
+<script src="fx.js"></script>
+<script>
+  // runtime.js, components.js and fx.js sit next to this file. Everything C.* / fx.* draws into #camera.
+  const cam = document.getElementById('camera');
+
+  // ===== SCENE CONTENT START =====
+  // Example: falcon vs lizard. Replace with the real scene. Times are scene-local seconds.
+  C.desertBg();
+  const c1 = C.cloud(120, 90, 1.1), c2 = C.cloud(1300, 170, 0.8);
+  fx.drift(c1, { speed: 10 }); fx.drift(c2, { speed: 6 });
+  const bird = C.falcon(1250, 380, 1.0), liz = C.lizard(420, 700, 1.0);
+  fx.slideIn(bird, 0.2, { dy: -500 }); fx.slideIn(liz, 0.4, { dx: -700 });
+  fx.blink(bird.querySelector('.eye')); fx.blink(liz.querySelector('.eye'), { offset: 2 });
+  fx.wag(liz.querySelector('.tail'), { deg: 6 });
+  const l1 = C.label('صقر ينقض من السما!', 760, 60), l2 = C.label('خلاص راحت فيها؟', 300, 520, { w: 460 });
+  fx.pop(l1, 1.0); fx.pop(l2, 2.4);
+  fx.sweat(640, 740, 2.5); fx.shake(liz, 2.4);
+  fx.camera(cam, { at: 0, dur: 6, scale: [1, 1.07], origin: '50% 70%' });
+  fx.vignette(0.22);
+  // ===== SCENE CONTENT END =====
+
+  start(6); // = scene end - scene start
+</script>
+</body>
+</html>

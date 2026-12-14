@@ -1,0 +1,183 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from engine.runtime.skill_workspace import _copy_skill
+
+
+class SkillWorkspaceSecurityTests(unittest.TestCase):
+
+    def test_sensitive_and_hidden_files_are_not_copied(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            destination = root / "destination"
+            source.mkdir()
+
+            (source / "SKILL.md").write_text(
+                "# Synthetic skill", encoding="utf-8"
+            )
+            (source / ".env").write_text(
+                "SECRET=synthetic", encoding="utf-8"
+            )
+            (source / "credentials.json").write_text(
+                '{"secret": "synthetic"}', encoding="utf-8"
+            )
+            (source / "private.pem").write_text(
+                "synthetic-key", encoding="utf-8"
+            )
+            (source / ".hidden.txt").write_text(
+                "hidden", encoding="utf-8"
+            )
+            (source / "asset.png").write_bytes(b"synthetic-image")
+
+            result = _copy_skill(source, destination)
+
+            self.assertTrue((destination / "SKILL.md").is_file())
+            self.assertTrue((destination / "asset.png").is_file())
+            self.assertFalse((destination / ".env").exists())
+            self.assertFalse((destination / "credentials.json").exists())
+            self.assertFalse((destination / "private.pem").exists())
+            self.assertFalse((destination / ".hidden.txt").exists())
+            self.assertEqual(result["files"], 2)
+
+    def test_symlink_inside_skill_is_rejected(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            destination = root / "destination"
+            source.mkdir()
+
+            (source / "SKILL.md").write_text(
+                "# Synthetic skill", encoding="utf-8"
+            )
+            external = root / "external.txt"
+            external.write_text("synthetic", encoding="utf-8")
+            (source / "linked.txt").symlink_to(external)
+
+            with self.assertRaises(ValueError):
+                _copy_skill(source, destination)
+
+
+    def test_hidden_directory_is_not_copied(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            destination = root / "destination"
+            source.mkdir()
+
+            (source / "SKILL.md").write_text(
+                "# Synthetic skill", encoding="utf-8"
+            )
+            hidden = source / ".private"
+            hidden.mkdir()
+            (hidden / "data.txt").write_text(
+                "synthetic", encoding="utf-8"
+            )
+
+            _copy_skill(source, destination)
+
+            self.assertFalse((destination / ".private").exists())
+            self.assertTrue((destination / "SKILL.md").is_file())
+
+
+
+    def test_skill_directory_symlink_is_rejected(self):
+        from unittest.mock import patch
+        from engine.runtime import skill_workspace as sw
+        import uuid
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            skills = root / "skills"
+            workspaces = root / "workspaces"
+            external = root / "external"
+
+            skills.mkdir()
+            external.mkdir()
+            (external / "SKILL.md").write_text(
+                "# Synthetic skill", encoding="utf-8"
+            )
+
+            (skills / "linked").symlink_to(external)
+
+            with patch.object(sw, "SKILLS", skills), \
+                 patch.object(sw, "WORKSPACES", workspaces):
+                with self.assertRaises(ValueError):
+                    sw.prepare_workspace("linked", str(uuid.uuid4()))
+
+
+    def test_attached_skill_is_copied_without_installation(self):
+        from unittest.mock import patch
+        from engine.runtime import skill_workspace as sw
+        import uuid
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            attachment_id = uuid.uuid4().hex
+            skill_id = "synthetic-skill"
+            source = root / "pending" / attachment_id / skill_id
+            source.mkdir(parents=True)
+            (source / "SKILL.md").write_text("# Synthetic", encoding="utf-8")
+
+            with patch.object(sw, "ROOT", root):
+                with patch.object(sw, "PENDING_SKILLS", root / "pending"):
+                    with patch.object(sw, "WORKSPACES", root / "workspaces"):
+                        result = sw.prepare_workspace(
+                            skill_id,
+                            uuid.uuid4().hex,
+                            skill_attachment_id=attachment_id,
+                        )
+    
+            copied = root / result["workspace"] / "skill" / "SKILL.md"
+            self.assertTrue(copied.is_file())
+            self.assertEqual(result["skill_source"], "attached")
+
+    def test_attached_skill_rejects_mismatched_skill_id(self):
+        from unittest.mock import patch
+        from engine.runtime import skill_workspace as sw
+        import uuid
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            attachment_id = uuid.uuid4().hex
+            source = root / attachment_id / "actual-skill"
+            source.mkdir(parents=True)
+            (source / "SKILL.md").write_text("# Synthetic", encoding="utf-8")
+
+            with patch.object(sw, "PENDING_SKILLS", root):
+                with self.assertRaises(ValueError):
+                    sw._resolve_skill_source("different-skill", attachment_id)
+
+    def test_attached_skill_rejects_symlinked_skill_directory(self):
+        from unittest.mock import patch
+        from engine.runtime import skill_workspace as sw
+        import uuid
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            pending = root / "pending"
+            external = root / "external"
+            external.mkdir()
+            (external / "SKILL.md").write_text("# Synthetic", encoding="utf-8")
+
+            attachment_id = uuid.uuid4().hex
+            pending_dir = pending / attachment_id
+            pending_dir.mkdir(parents=True)
+            (pending_dir / "linked-skill").symlink_to(external)
+
+            with patch.object(sw, "PENDING_SKILLS", pending):
+                with self.assertRaises(ValueError):
+                    sw._resolve_skill_source("linked-skill", attachment_id)
+
+    def test_attached_skill_rejects_invalid_attachment_id(self):
+        from unittest.mock import patch
+        from engine.runtime import skill_workspace as sw
+
+        with TemporaryDirectory() as directory:
+            with patch.object(sw, "PENDING_SKILLS", Path(directory) / "pending"):
+                with self.assertRaises(ValueError):
+                    sw._resolve_skill_source("synthetic", "not-a-uuid")
+
+if __name__ == "__main__":
+    unittest.main()

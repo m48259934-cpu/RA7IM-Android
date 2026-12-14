@@ -1,0 +1,227 @@
+"""Per-task workspaces for installed RA7IM skills."""
+
+import re
+import shutil
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SKILLS = (ROOT / "storage" / "skills").resolve()
+PENDING_SKILLS = ROOT / "storage" / "pending_skills"
+AUDIO = (ROOT / "storage" / "audio").resolve()
+WORKSPACES = (ROOT / "storage" / "workspaces").resolve()
+
+MAX_FILES = 500
+MAX_TOTAL_BYTES = 100 * 1024 * 1024
+
+IGNORED_DIRS = {
+    ".git", ".venv", "venv", "node_modules",
+    "__pycache__", ".pytest_cache"
+}
+SENSITIVE_NAMES = {
+    ".env", ".env.local", "credentials.json",
+    "secrets.json", "id_rsa", "id_ed25519"
+}
+SENSITIVE_SUFFIXES = {
+    ".pem", ".key", ".p12", ".pfx", ".keystore"
+}
+
+
+
+def _valid_id(value):
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", value)
+    )
+
+
+def _copy_skill(source, destination):
+    count = 0
+    total = 0
+
+    for item in sorted(source.rglob("*")):
+        relative = item.relative_to(source)
+        parts = relative.parts
+
+        if item.is_symlink():
+            raise ValueError("المهارة تحتوي على رابط رمزي غير مسموح")
+
+        if any(
+            part in IGNORED_DIRS or part.startswith(".")
+            for part in parts
+        ):
+            continue
+
+        if (
+            item.name.casefold() in SENSITIVE_NAMES
+            or item.suffix.casefold() in SENSITIVE_SUFFIXES
+        ):
+            continue
+
+        target = destination / relative
+
+        if item.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+            continue
+
+        if not item.is_file():
+            continue
+
+        count += 1
+        total += item.stat().st_size
+
+        if count > MAX_FILES or total > MAX_TOTAL_BYTES:
+            raise ValueError("حجم المهارة أو عدد ملفاتها يتجاوز الحد")
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(item, target)
+
+    if not (destination / "SKILL.md").is_file():
+        raise ValueError("ملف SKILL.md غير موجود في جذر المهارة")
+
+    return {"files": count, "bytes": total}
+
+
+def _resolve_skill_source(skill_id, skill_attachment_id=None):
+    if not _valid_id(skill_id):
+        raise ValueError("معرّف المهارة غير صالح")
+
+    if skill_attachment_id is None:
+        raw_source = SKILLS / skill_id
+        if raw_source.is_symlink():
+            raise ValueError("مجلد المهارة لا يجوز أن يكون رابطًا رمزيًا")
+        source = raw_source.resolve()
+        if source.parent != SKILLS or not source.is_dir():
+            raise ValueError("المهارة المثبتة غير موجودة")
+        return source, "installed"
+
+    try:
+        attachment_uuid = uuid.UUID(str(skill_attachment_id))
+        if attachment_uuid.hex != skill_attachment_id:
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("معرّف مرفق المهارة غير صالح")
+
+    pending_root = Path(PENDING_SKILLS)
+    if pending_root.is_symlink():
+        raise ValueError("مجلد المهارات المؤقتة غير آمن")
+
+    pending_root = pending_root.resolve(strict=True)
+    raw_pending = pending_root / attachment_uuid.hex
+
+    if raw_pending.is_symlink():
+        raise ValueError("مجلد المرفق لا يجوز أن يكون رابطًا رمزيًا")
+
+    pending_dir = raw_pending.resolve(strict=True)
+    if pending_dir.parent != pending_root or not pending_dir.is_dir():
+        raise ValueError("مجلد المهارة المرفقة غير صالح")
+
+    children = list(pending_dir.iterdir())
+    if (
+        len(children) != 1
+        or children[0].is_symlink()
+        or not children[0].is_dir()
+    ):
+        raise ValueError("بنية مجلد المهارة المرفقة غير صالحة")
+
+    source = children[0].resolve(strict=True)
+    if (
+        source.parent != pending_dir
+        or source.name != skill_id
+        or not source.is_dir()
+    ):
+        raise ValueError("المهارة لا تطابق معرّف المرفق")
+
+    return source, "attached"
+
+
+def prepare_workspace(
+    skill_id, task_id, attachments=None, skill_attachment_id=None
+):
+    source, source_type = _resolve_skill_source(
+        skill_id, skill_attachment_id
+    )
+
+    try:
+        task_id = uuid.UUID(str(task_id)).hex
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("معرّف المهمة غير صالح")
+
+    WORKSPACES.mkdir(parents=True, exist_ok=True)
+    workspace = WORKSPACES / task_id
+
+    if workspace.exists():
+        return {
+            "ok": True,
+            "created": False,
+            "workspace": str(workspace.relative_to(ROOT)),
+            "message": "مساحة العمل موجودة مسبقًا",
+        }
+
+    workspace.mkdir()
+    try:
+        skill_copy = workspace / "skill"
+        stats = _copy_skill(source, skill_copy)
+
+        inputs = workspace / "inputs"
+        inputs.mkdir()
+
+        copied_attachments = []
+        for attachment in attachments or []:
+            if not isinstance(attachment, dict):
+                raise ValueError("مرفق غير صالح")
+
+            if attachment.get("type") != "audio":
+                raise ValueError("نوع المرفق غير مدعوم")
+
+            attachment_id = attachment.get("attachment_id")
+            try:
+                audio_id = uuid.UUID(str(attachment_id)).hex
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("معرّف المرفق الصوتي غير صالح")
+
+            matches = [
+                p for p in AUDIO.glob(audio_id + ".*")
+                if p.is_file() and not p.is_symlink()
+            ]
+            if len(matches) != 1:
+                raise ValueError("تعذر تحديد المرفق الصوتي")
+
+            target = inputs / matches[0].name
+            shutil.copy2(matches[0], target)
+            copied_attachments.append({
+                "name": target.name,
+                "path": str(target.relative_to(workspace)),
+                "size": target.stat().st_size,
+            })
+
+        return {
+            "ok": True,
+            "created": True,
+            "task_id": task_id,
+            "skill_id": skill_id,
+            "skill_source": source_type,
+            "workspace": str(workspace.relative_to(ROOT)),
+            "skill_directory": "skill",
+            "input_directory": "inputs",
+            "output_directory": "outputs",
+            "skill_copy": stats,
+            "attachments": copied_attachments,
+        }
+
+    except Exception:
+        shutil.rmtree(workspace, ignore_errors=True)
+        raise
+
+
+def get_workspace(task_id):
+    try:
+        task_id = uuid.UUID(str(task_id)).hex
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("معرّف المهمة غير صالح")
+
+    workspace = (WORKSPACES / task_id).resolve()
+    if workspace.parent != WORKSPACES or not workspace.is_dir():
+        raise ValueError("مساحة العمل غير موجودة")
+
+    return workspace
