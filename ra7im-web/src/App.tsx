@@ -321,10 +321,17 @@ export default function App() {
           const block = buffer.slice(0, boundary);
           buffer = buffer.slice(boundary + 2);
           parseSseBlock(block, handle);
+          if (gotDone) break;
+        }
+        if (gotDone) {
+          try { await reader.cancel(); } catch {}
+          break;
         }
       }
-      buffer += decoder.decode();
-      if (buffer.trim()) parseSseBlock(buffer, handle);
+      if (!gotDone) {
+        buffer += decoder.decode();
+        if (buffer.trim()) parseSseBlock(buffer, handle);
+      }
       if (streamError) {
         const msg = (assistantText ? assistantText + '\n\n' : '') + 'تعذر إكمال الرد: ' + streamError;
         updateMessages(id, [...history, { role: 'assistant', text: msg }]);
