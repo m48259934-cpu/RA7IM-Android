@@ -13,6 +13,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ra7im-web/package-lock.json
+
+      - name: Build React interface
+        working-directory: ra7im-web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install web assets into Android
+        run: |
+          rm -rf app/src/main/assets/web
+          mkdir -p app/src/main/assets/web
+          cp -r ra7im-web/dist/. app/src/main/assets/web/
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
