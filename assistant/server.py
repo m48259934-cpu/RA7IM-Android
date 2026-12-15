@@ -439,6 +439,67 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.send_json(500, {"ok": False, "error": "تعذر حفظ الملف الصوتي"})
 
+    def upload_image(self):
+        try:
+            length = self.get_content_length()
+            if length is None or length < 1 or length > 9 * 1024 * 1024:
+                return self.send_json(400, {"ok": False, "error": "حجم الطلب غير صالح أو يتجاوز 8MB"})
+
+            content_type = self.headers.get("Content-Type", "")
+            if not content_type.lower().startswith("multipart/form-data"):
+                return self.send_json(400, {"ok": False, "error": "صيغة رفع الصورة غير صحيحة"})
+
+            raw = self.rfile.read(length)
+            message = BytesParser(policy=default).parsebytes(
+                b"Content-Type: " + content_type.encode("latin-1")
+                + b"\r\nMIME-Version: 1.0\r\n\r\n" + raw
+            )
+
+            uploaded = None
+            for part in message.iter_parts():
+                if part.get_param("name", header="content-disposition") == "file":
+                    uploaded = part
+                    break
+            if uploaded is None:
+                return self.send_json(400, {"ok": False, "error": "لم يتم العثور على الصورة"})
+
+            filename = Path(uploaded.get_filename() or "image").name
+            extension = Path(filename).suffix.lower()
+            if extension not in {".jpg", ".jpeg", ".png", ".webp"}:
+                return self.send_json(400, {"ok": False, "error": "الصيغ المقبولة: JPG وPNG وWebP"})
+
+            data = uploaded.get_payload(decode=True)
+            if not data or len(data) > 8 * 1024 * 1024:
+                return self.send_json(400, {"ok": False, "error": "الصورة فارغة أو تتجاوز 8MB"})
+
+            signatures = {
+                ".jpg": data.startswith(bytes.fromhex("ffd8ff")),
+                ".jpeg": data.startswith(bytes.fromhex("ffd8ff")),
+                ".png": data.startswith(bytes.fromhex("89504e470d0a1a0a")),
+                ".webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
+            }
+            if not signatures.get(extension, False):
+                return self.send_json(400, {"ok": False, "error": "محتوى الصورة لا يطابق امتداد الملف"})
+
+            image_id = uuid.uuid4().hex
+            image_dir = ROOT / "storage" / "images"
+            image_dir.mkdir(parents=True, exist_ok=True)
+            destination = image_dir / (image_id + extension)
+            with destination.open("xb") as output:
+                output.write(data)
+
+            mime_type = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}[extension]
+            return self.send_json(200, {
+                "ok": True, "attachment_id": image_id, "name": filename,
+                "size": len(data), "format": extension[1:],
+                "mime_type": mime_type, "status": "uploaded"
+            })
+        except (ValueError, OSError) as exc:
+            return self.send_json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:
+            print("[RA7IM] Image upload error:", repr(exc), flush=True)
+            return self.send_json(500, {"ok": False, "error": "تعذر حفظ الصورة"})
+
     def agent_list_installed_skills(self):
         return {"skills": self.list_skills()}
 
@@ -1004,6 +1065,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.upload_skill()
         if route == "/api/audio/upload":
             return self.upload_audio()
+        if route == "/api/images/upload":
+            return self.upload_image()
         if route not in ("/api/chat", "/api/chat/stream"):
             return self.send_json(404, {"error": "Not found"})
         stream_mode = route == "/api/chat/stream"
@@ -1027,28 +1090,62 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(500, {"error": "AI configuration is incomplete"})
 
             audio_attachments = []
+            image_attachments = []
             audio_dir = ROOT / "storage" / "audio"
+            image_dir = ROOT / "storage" / "images"
+            total_user_image_bytes = 0
+
             for message in messages:
                 if not isinstance(message, dict) or not message.get("attachment_id"):
                     continue
+
                 attachment_id = str(message["attachment_id"])
                 try:
                     valid_id = uuid.UUID(attachment_id).hex == attachment_id
-                except ValueError:
+                except (ValueError, AttributeError):
                     valid_id = False
-                if not valid_id or message.get("attachment_type") != "audio":
-                    return self.send_json(400, {"error": "معرّف المرفق الصوتي غير صالح"})
-                matches = [
-                    p for p in audio_dir.glob(attachment_id + ".*")
-                    if p.suffix.lower() in {".mp3", ".wav", ".m4a"} and p.is_file()
-                ]
-                if len(matches) != 1:
-                    return self.send_json(404, {"error": "الملف الصوتي غير موجود على الخادم"})
-                audio_attachments.append({
-                    "id": attachment_id,
-                    "name": Path(str(message.get("attachment_name", "audio"))).name,
-                    "path": matches[0]
-                })
+                if not valid_id:
+                    return self.send_json(400, {"error": "معرّف المرفق غير صالح"})
+
+                attachment_type = message.get("attachment_type")
+                if attachment_type == "audio":
+                    matches = [
+                        p for p in audio_dir.glob(attachment_id + ".*")
+                        if p.suffix.lower() in {".mp3", ".wav", ".m4a"} and p.is_file()
+                    ]
+                    if len(matches) != 1:
+                        return self.send_json(404, {"error": "الملف الصوتي غير موجود على الخادم"})
+                    audio_attachments.append({
+                        "id": attachment_id,
+                        "name": Path(str(message.get("attachment_name", "audio"))).name,
+                        "path": matches[0]
+                    })
+                elif attachment_type == "image":
+                    matches = [
+                        p for p in image_dir.glob(attachment_id + ".*")
+                        if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+                        and p.is_file() and not p.is_symlink()
+                    ]
+                    if len(matches) != 1:
+                        return self.send_json(404, {"error": "الصورة المرفقة غير موجودة على الخادم"})
+                    image_path = matches[0].resolve(strict=True)
+                    try:
+                        image_path.relative_to(image_dir.resolve())
+                    except ValueError:
+                        return self.send_json(400, {"error": "مسار الصورة المرفقة غير آمن"})
+                    image_size = image_path.stat().st_size
+                    total_user_image_bytes += image_size
+                    if image_size <= 0 or image_size > 8 * 1024 * 1024:
+                        return self.send_json(400, {"error": "حجم الصورة المرفقة غير صالح"})
+                    if len(image_attachments) >= 8 or total_user_image_bytes > 8 * 1024 * 1024:
+                        return self.send_json(400, {"error": "الحد الأقصى 8 صور وبحجم إجمالي 8MB"})
+                    image_attachments.append({
+                        "id": attachment_id,
+                        "name": Path(str(message.get("attachment_name", "image"))).name,
+                        "path": image_path
+                    })
+                else:
+                    return self.send_json(400, {"error": "نوع المرفق غير مدعوم"})
 
             skill_attachments = []
             pending_root_raw = ROOT / "storage" / "pending_skills"
@@ -1235,6 +1332,45 @@ class Handler(BaseHTTPRequestHandler):
                     })
                     content_parts.extend(image_parts)
                     target_message["content"] = content_parts
+
+            image_by_id = {item["id"]: item for item in image_attachments}
+            if image_attachments:
+                for message in request_messages[1:]:
+                    if not isinstance(message, dict):
+                        continue
+                    attachment_id = message.get("attachment_id")
+                    if message.get("attachment_type") != "image" or attachment_id not in image_by_id:
+                        continue
+
+                    image_path = image_by_id[attachment_id]["path"]
+                    image_bytes = image_path.read_bytes()
+                    extension = image_path.suffix.lower()
+                    image_mime = {
+                        ".jpg": "image/jpeg",
+                        ".jpeg": "image/jpeg",
+                        ".png": "image/png",
+                        ".webp": "image/webp",
+                    }[extension]
+
+                    original_content = message.get("content", "")
+                    if isinstance(original_content, str):
+                        content_parts = []
+                        if original_content.strip():
+                            content_parts.append({"type": "text", "text": original_content})
+                    elif isinstance(original_content, list):
+                        content_parts = list(original_content)
+                    else:
+                        content_parts = [{"type": "text", "text": str(original_content)}]
+
+                    encoded_image = base64.b64encode(image_bytes).decode("ascii")
+                    content_parts.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{image_mime};base64,{encoded_image}"}
+                    })
+                    message["content"] = content_parts
+                    message.pop("attachment_id", None)
+                    message.pop("attachment_type", None)
+                    message.pop("attachment_name", None)
 
             if audio_attachments:
                 audio_by_id = {item["id"]: item for item in audio_attachments}
