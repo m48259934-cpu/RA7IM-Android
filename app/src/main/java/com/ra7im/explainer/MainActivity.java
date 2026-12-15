@@ -2,6 +2,8 @@ package com.ra7im.explainer;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.AssetManager;
+import android.net.Uri;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -9,6 +11,12 @@ import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 
 public class MainActivity extends Activity {
     private WebView webView;
@@ -40,7 +48,53 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
 
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            private WebResourceResponse serve(String url) {
+                Uri uri = Uri.parse(url);
+                if (!"appassets.androidplatform.net".equals(uri.getHost())) return null;
+
+                String path = uri.getPath();
+                if (path == null || path.equals("/")) path = "/index.html";
+                if (path.contains("..")) return null;
+
+                String assetPath = "web" + path;
+                String lower = assetPath.toLowerCase(Locale.ROOT);
+                String mime = "application/octet-stream";
+                if (lower.endsWith(".html")) mime = "text/html";
+                else if (lower.endsWith(".js")) mime = "text/javascript";
+                else if (lower.endsWith(".css")) mime = "text/css";
+                else if (lower.endsWith(".json")) mime = "application/json";
+                else if (lower.endsWith(".svg")) mime = "image/svg+xml";
+                else if (lower.endsWith(".png")) mime = "image/png";
+                else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) mime = "image/jpeg";
+                else if (lower.endsWith(".webp")) mime = "image/webp";
+                else if (lower.endsWith(".woff2")) mime = "font/woff2";
+                else if (lower.endsWith(".woff")) mime = "font/woff";
+                else if (lower.endsWith(".ttf")) mime = "font/ttf";
+
+                try {
+                    InputStream stream = getAssets().open(assetPath);
+                    Map<String, String> headers = new HashMap<>();
+                    headers.put("Access-Control-Allow-Origin", "*");
+                    headers.put("Cache-Control", "no-cache");
+                    return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, stream);
+                } catch (Exception e) {
+                    return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
+                            new HashMap<String, String>(),
+                            new java.io.ByteArrayInputStream("Asset not found".getBytes()));
+                }
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return serve(request.getUrl().toString());
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                return serve(url);
+            }
+        });
         fileChooser = new FileChooserClient(this);
         webView.setWebChromeClient(fileChooser);
         setContentView(webView);
@@ -48,7 +102,7 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
-            webView.loadUrl("file:///android_asset/web/index.html");
+            webView.loadUrl("https://appassets.androidplatform.net/");
         }
     }
 
