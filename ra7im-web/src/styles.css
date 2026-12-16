@@ -431,3 +431,8 @@ body{background:radial-gradient(ellipse at 50% -30%,rgba(190,157,112,.09),transp
 .document-preview-content mark{padding:0 2px;border-radius:3px;background:#e6cf88;color:#302817;box-shadow:0 0 0 1px rgba(160,126,55,.15)}
 
 .message-group{display:flex;flex-direction:column;gap:9px;width:100%;min-width:0}
+
+.ra7im-mark-svg{display:block;width:72%;height:72%;overflow:visible}
+.top-brand-mark .ra7im-mark-svg{width:22px;height:22px}
+.assistant-avatar .ra7im-mark-svg{width:25px;height:25px}
+.welcome-symbol .ra7im-mark-svg{width:58px;height:58px}
