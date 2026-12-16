@@ -92,6 +92,49 @@ class StageExecutionTests(unittest.TestCase):
             )
         self.assertEqual(called, [])
 
+    def test_runner_exception_is_recorded_as_stage_failure(self):
+        controller = FakeController()
+        def runner(*args, **kwargs):
+            raise OSError("simulated process launch failure")
+        result = execute_manifest_by_stage(
+            "task", make_plan(), controller, runner,
+            "/synthetic/workspace", lambda _: {"ok": True},
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["commands_run"], 1)
+        self.assertTrue(any(
+            event[0] == "command_result" and event[2] is False
+            for event in controller.events
+        ))
+        self.assertIn(("stage_result", "stage_001", False), controller.events)
+        self.assertNotIn(("stage_started", "stage_002"), controller.events)
+
+    def test_failed_single_stage_does_not_attempt_verification_of_failed_stage(self):
+        controller = FakeController()
+        result = execute_single_stage(
+            "task", make_plan(), "stage_001", controller,
+            lambda *a, **k: {"ok": False, "returncode": 1},
+            "/synthetic/workspace", lambda _: {"ok": True},
+        )
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["verification"]["passed"])
+        self.assertEqual(result["verification"]["summary"],
+                         "Stage execution failed; verification was not run")
+        self.assertIn(("stage_result", "stage_001", False), controller.events)
+        self.assertNotIn(("stage_verified", "stage_001", False), controller.events)
+
+    def test_single_stage_verification_exception_fails_closed(self):
+        controller = FakeController()
+        result = execute_single_stage(
+            "task", make_plan(), "stage_001", controller,
+            lambda *a, **k: {"ok": True, "returncode": 0},
+            "/synthetic/workspace",
+            lambda _: (_ for _ in ()).throw(OSError("snapshot failed")),
+        )
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["verification"]["passed"])
+        self.assertIn(("stage_verified", "stage_001", False), controller.events)
+
     def test_workspace_scan_failure_blocks_stage_verification(self):
         controller = FakeController()
         result = execute_manifest_by_stage(
