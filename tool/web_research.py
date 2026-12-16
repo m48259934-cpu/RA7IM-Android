@@ -4,7 +4,9 @@ Fetched web content is untrusted reference data. Requests are HTTPS-only,
 redirects are rejected, and private/non-global destinations are blocked.
 """
 import html
+import http.client
 import ipaddress
+import ssl
 import re
 import socket
 from html.parser import HTMLParser
@@ -15,6 +17,39 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_PAGE_CHARS = 12000
 USER_AGENT = "RA7IM-Research/1.0 (+https://github.com/m48259934-cpu/RA7IM-Android)"
+
+
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection pinned to an already validated public IP address."""
+    def __init__(self, host, address, **kwargs):
+        self._pinned_address = address
+        super().__init__(host, **kwargs)
+
+    def connect(self):
+        sock = socket.create_connection(
+            (self._pinned_address, self.port), self.timeout, self.source_address
+        )
+        if self._tunnel_host:
+            self.sock = sock
+            self._tunnel()
+            sock = self.sock
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PinnedHTTPSHandler(HTTPSHandler):
+    def __init__(self, address):
+        self.address = address
+        super().__init__(context=ssl.create_default_context())
+
+    def https_open(self, request):
+        return self.do_open(
+            lambda host, **kwargs: _PinnedHTTPSConnection(
+                host, self.address, **kwargs
+            ),
+            request,
+        )
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -44,26 +79,44 @@ def _validate_public_https_url(url, resolve=True):
     if literal is not None and not literal.is_global:
         raise ValueError("لا يسمح بالوصول إلى عنوان IP غير عام")
     if resolve and literal is None:
-        try:
-            addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-        except OSError as exc:
-            raise ValueError("تعذر التحقق من عنوان مضيف الويب") from exc
-        if not addresses:
-            raise ValueError("تعذر تحديد عنوان مضيف الويب")
-        for address in addresses:
-            ip = ipaddress.ip_address(address[4][0].split("%", 1)[0])
-            if not ip.is_global:
-                raise ValueError("يرتبط مضيف الويب بعنوان غير عام")
+        _resolve_public_address(host)
     return parsed
 
 
+def _resolve_public_address(host):
+    try:
+        addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValueError("تعذر التحقق من عنوان مضيف الويب") from exc
+    if not addresses:
+        raise ValueError("تعذر تحديد عنوان مضيف الويب")
+    public_addresses = []
+    for address in addresses:
+        ip_text = address[4][0].split("%", 1)[0]
+        ip = ipaddress.ip_address(ip_text)
+        if not ip.is_global:
+            raise ValueError("يرتبط مضيف الويب بعنوان غير عام")
+        if ip_text not in public_addresses:
+            public_addresses.append(ip_text)
+    return public_addresses[0]
+
+
 def _fetch_bytes(url, timeout=15):
-    _validate_public_https_url(url)
+    parsed = _validate_public_https_url(url, resolve=False)
+    try:
+        literal = ipaddress.ip_address(parsed.hostname)
+        if not literal.is_global:
+            raise ValueError("لا يسمح بالوصول إلى عنوان IP غير عام")
+        pinned_address = parsed.hostname
+    except ValueError as exc:
+        if str(exc) == "لا يسمح بالوصول إلى عنوان IP غير عام":
+            raise
+        pinned_address = _resolve_public_address(parsed.hostname)
     request = Request(url, headers={
         "User-Agent": USER_AGENT,
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1",
     })
-    opener = build_opener(_NoRedirect())
+    opener = build_opener(_NoRedirect(), _PinnedHTTPSHandler(pinned_address))
     try:
         with opener.open(request, timeout=timeout) as response:
             status = getattr(response, "status", 200)
