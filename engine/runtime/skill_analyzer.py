@@ -160,8 +160,8 @@ def _extract_section_labeled(skill_lines):
 
             text = following["text"].strip()
 
-            next_heading = re.match(r"^(#{1,6})\s+", text)
-            if next_heading and len(next_heading.group(1)) <= heading_level:
+            next_heading = re.match(r"^#{1,6}\\s+", text)
+            if next_heading:
                 break
 
             if not text or text.startswith("```"):
