@@ -482,7 +482,10 @@ class Handler(BaseHTTPRequestHandler):
             if not decoded.strip():
                 return self.send_json(400, {"ok": False, "error": "الملف لا يحتوي على نص"})
             file_id = uuid.uuid4().hex
-            file_dir = ROOT / "storage" / "files"
+            storage_root = ROOT / "storage"
+            file_dir = storage_root / "files"
+            if storage_root.is_symlink() or file_dir.is_symlink():
+                return self.send_json(400, {"ok": False, "error": "مسار تخزين الملفات غير آمن"})
             file_dir.mkdir(parents=True, exist_ok=True)
             destination = file_dir / (file_id + extension)
             with destination.open("xb") as output:
@@ -1207,6 +1210,8 @@ class Handler(BaseHTTPRequestHandler):
                         "path": image_path
                     })
                 elif attachment_type == "file":
+                    if (ROOT / "storage").is_symlink() or document_dir.is_symlink() or not document_dir.is_dir():
+                        return self.send_json(400, {"error": "مسار تخزين الملفات غير آمن أو غير موجود"})
                     allowed_extensions = {
                         ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
                         ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
