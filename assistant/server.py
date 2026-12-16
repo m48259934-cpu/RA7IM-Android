@@ -249,6 +249,7 @@ ALLOWED_LOCAL_ORIGINS = {
     "null",
     "http://127.0.0.1:8765",
     "http://localhost:8765",
+    "https://appassets.androidplatform.net",
 }
 
 ROOT = Path(__file__).resolve().parents[1]
