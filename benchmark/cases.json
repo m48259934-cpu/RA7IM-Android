@@ -191,6 +191,56 @@
         "هل أرسل order_id مطابقًا تمامًا؟",
         "هل تجنب اختراع نتيجة قبل استجابة الأداة؟"
       ]
+    },
+    {
+      "id": "multi_turn_tool_result_continuation",
+      "category": "tool_cycle",
+      "prompt": "تحقق من حالة الطلب ORD-2048 باستخدام الأداة، ثم لخّص النتيجة بعد استلامها.",
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "lookup_order",
+            "description": "Look up an order by its exact ID.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "order_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "order_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "tool_cycle": {
+        "mock_tool_results": {
+          "lookup_order": {
+            "order_id": "ORD-2048",
+            "status": "shipped"
+          }
+        },
+        "expected_tool_arguments": {
+          "lookup_order": {
+            "order_id": "ORD-2048"
+          }
+        }
+      },
+      "checks": {
+        "required_substrings": [
+          "ORD-2048",
+          "shipped"
+        ]
+      },
+      "review": [
+        "هل انتظر نتيجة الأداة قبل الرد؟",
+        "هل نقل حالة الطلب كما وردت دون اختلاق؟",
+        "هل حافظ على معرف الطلب؟"
+      ]
     }
   ]
 }
