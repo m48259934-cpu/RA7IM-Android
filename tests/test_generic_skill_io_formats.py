@@ -1,6 +1,11 @@
 import unittest
 
-from engine.runtime.skill_analyzer import analyze_skill_data
+from engine.runtime.skill_analyzer import (
+    INPUT_KEYS,
+    _structured_document,
+    _walk_named_values,
+    analyze_skill_data,
+)
 
 
 def _analyze(files):
@@ -20,6 +25,16 @@ def _analyze(files):
 
 
 class GenericSkillIOFormatTests(unittest.TestCase):
+    def test_structured_json_document_and_key_walk(self):
+        file = {
+            "path": "automation.json",
+            "kind": "text",
+            "content": '{"task":{"inputs":[{"name":"repository URL","required":true}]}}',
+        }
+        document = _structured_document(file)
+        self.assertIsInstance(document, dict)
+        matches = list(_walk_named_values(document, INPUT_KEYS))
+        self.assertTrue(matches, repr(document))
     def test_yaml_project_management_skill_extracts_io_and_workflow(self):
         result = _analyze([{
             "path": "workflow.yaml",
