@@ -436,3 +436,13 @@ body{background:radial-gradient(ellipse at 50% -30%,rgba(190,157,112,.09),transp
 .top-brand-mark .ra7im-mark-svg{width:22px;height:22px}
 .assistant-avatar .ra7im-mark-svg{width:25px;height:25px}
 .welcome-symbol .ra7im-mark-svg{width:58px;height:58px}
+
+.project-change-review{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px;border:1px solid var(--line-strong);border-radius:12px;background:rgba(155,131,255,.07)}
+.project-change-review b,.project-change-review small{display:block}
+.project-change-review small{margin-top:4px;color:var(--muted);overflow-wrap:anywhere}
+.project-change-review p{margin:7px 0 0;color:var(--muted);font-size:11px;line-height:1.7}
+.project-change-review button{flex-shrink:0;padding:9px 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--text);font-size:11px;cursor:pointer}
+.project-change-review button:disabled{opacity:.5}
+.project-change-success{color:#78c99b!important}
+.project-change-error{color:#e58b8b!important}
+@media(max-width:600px){.project-change-review{align-items:stretch;flex-direction:column}.project-change-review button{width:100%;min-height:40px}}
