@@ -94,6 +94,10 @@ class AttachedSkillAssessmentTests(unittest.TestCase):
             self.handler.agent_assess_skill_for_task(
                 "synthetic-skill",
                 attachments=attachments,
+                skill_attachment={
+                    "id": uuid.uuid4().hex,
+                    "skill_id": "synthetic-skill",
+                },
             )
 
         payload = json.loads(mocked.call_args.args[0].data.decode("utf-8"))
