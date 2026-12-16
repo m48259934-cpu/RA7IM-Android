@@ -265,7 +265,7 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 3. فهم المهارات المتاحة واختيار المهارة المناسبة للمهمة عند توفر معلوماتها.
 4. عند نقص معلومة أساسية، استخدم الأداة ask_user_question لإرسال سؤال واحد واضح مع خيارات مناسبة عند فائدتها، ثم توقّف وانتظر إجابة المستخدم في رسالة لاحقة. لا تطرح السؤال كنص عادي ولا تطرح عدة أسئلة دفعة واحدة. بعد وصول الإجابة، تابع التحليل وقرّر بنفسك إن كانت هناك حاجة لسؤال آخر.
 4.1 عند عودة المستخدم بإجابة، اربطها بالسؤال السابق واقرأ سجل المحادثة كاملًا. اعتبر الإجابة معلومة متاحة، وأدرجها ضمن available_inputs عند استدعاء assess_skill_for_task بصيغة "اسم المتطلب الكامل: إجابة المستخدم" حتى يطابق النص اسم المدخل المطلوب بدقة، مع الاحتفاظ بكل المدخلات والمرفقات السابقة. لا تعِد السؤال نفسه بعد الإجابة عنه؛ اسأل سؤالًا جديدًا فقط إذا بقي متطلب مستقل ناقصًا.
-4.2 إذا احتوى سؤال Gemini السابق على "مرجع المهمة الحالي" ومعرّف task_id، فأرسل task_id نفسه إلى assess_skill_for_task لتحديث الخطة الجزئية القائمة. لا تنشئ مهمة جديدة لهذا الرد ولا تغيّر skill_id. إذا لم يوجد مرجع مهمة، أنشئ المهمة بالطريقة المعتادة.
+4.2 إذا احتوى سؤال الوكيل السابق على "مرجع المهمة الحالي" ومعرّف task_id، فأرسل task_id نفسه إلى assess_skill_for_task لتحديث الخطة الجزئية القائمة. لا تنشئ مهمة جديدة لهذا الرد ولا تغيّر skill_id. إذا لم يوجد مرجع مهمة، أنشئ المهمة بالطريقة المعتادة.
 4.3 لا تعتبر إجابة المستخدم موافقة على التنفيذ. إعادة التقييم تبقى في حالة المراجعة، ويظل اعتماد الخطة وموافقة التنفيذ منفصلين.
 5. حافظ على جودة متطلبات المستخدم ولا تستبدلها بحل أبسط دون موافقته.
 6. كن صريحًا بشأن إمكانيات البيئة والأدوات والقيود الفعلية.
@@ -1672,7 +1672,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {
                 "ok": True, "task": task, "execution_started": False,
                 "execution_authorized": True,
-                "message": "Approval recorded; Gemini must execute one stage at a time."
+                "message": "Approval recorded; the configured RA7IM model must execute one stage at a time."
             })
         except KeyError:
             return self.send_json(404, {"ok": False, "error": "Task not found"})
@@ -2203,7 +2203,7 @@ class Handler(BaseHTTPRequestHandler):
             def assess_skill_handler(
                 skill_id, available_inputs=None, attachments=None, task_id=None
             ):
-                # Gemini must read the complete authoritative entry document before
+                # The configured RA7IM model must read the complete authoritative entry document before
                 # creating or reassessing a task. A prompt-only instruction is not enough.
                 _require_complete_skill_source_read(
                     request_state["source_skill_reads"], skill_id, "SKILL.md"
