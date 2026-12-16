@@ -289,8 +289,7 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - list_task_outputs: عرض المخرجات الفعلية لمهمة محددة مع روابط تنزيلها وبصماتها.
 - read_task_output: قراءة أجزاء الملفات النصية التي أنتجتها المهمة من مجلد outputs فقط.
 - read_uploaded_document: قراءة مستندات أرفقها المستخدم في الطلب الحالي على أجزاء متتابعة حتى نهاية الملف.
-- list_installed_skills: عرض المهارات المثبتة.
-- read_skill_source_file: قراءة ملفات المهارة المثبتة أو المرفقة قبل إنشاء المهمة، قراءة فقط.
+- read_skill_source_file: قراءة ملفات المهارة المرفقة في رسالة المحادثة الحالية فقط، قراءة فقط.
 - assess_skill_for_task: تقييم مهارة وبناء خطة دون تشغيل كودها.
 - list_engine_files: استعراض ملفات المحرك داخل assistant وengine وtool وtests.
 - read_engine_file: قراءة ملفات المحرك المصدرية.
@@ -345,7 +344,7 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 
 قواعد المهارات:
 - عند إنشاء مهمة لمهارة، اقرأ ملف SKILL.md كاملًا قبل تقييم المهمة أو التخطيط لها.
-- قبل إنشاء المهمة استخدم read_skill_source_file مع skill_id وpath="SKILL.md" وoffset=0، سواء كانت المهارة مثبتة أو مرفقة.
+- لا تستخدم المهارات المثبتة أو المدمجة. يجب أن تأتي كل مهارة من ملف ZIP أرفقه المستخدم في المحادثة الحالية. قبل إنشاء المهمة اقرأ SKILL.md كاملًا من ذلك المرفق.
 - إذا كانت النتيجة eof=false، تابع باستخدام next_offset حتى eof=true.
 - بعد إنشاء المهمة استخدم read_task_skill_file لقراءة أي ملفات إضافية من نسخة مساحة المهمة.
 - إذا كانت النتيجة eof=false، استدعِ الأداة مجددًا باستخدام next_offset الذي أعادته النتيجة، وواصل القراءة حتى eof=true.
@@ -689,18 +688,12 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, KeyError):
                 return self.send_json(404, {"ok": False, "error": "Task not found"})
 
-        if self.path == "/api/skills":
-            return self.send_json(200, {
-                "ok": True,
-                "skills": self.list_skills()
-            })
         if self.path == "/api/health":
             return self.send_json(200, {
                 "ok": True,
                 "assistant": "ready" if load_model_config().configured else "not_configured",
                 "provider": load_model_config().provider,
                 "model": load_model_config().model,
-                "skills_count": len(self.list_skills())
             })
         return self.send_json(404, {"error": "Not found"})
 
@@ -827,87 +820,6 @@ class Handler(BaseHTTPRequestHandler):
             if pending_dir and pending_dir.exists():
                 shutil.rmtree(pending_dir, ignore_errors=True)
             return self.send_json(500, {"ok": False, "error": "تعذر فحص ملف المهارة"})
-
-    def approve_skill_installation(self):
-        route = urlsplit(self.path).path
-        parts = route.strip("/").split("/")
-
-        if len(parts) != 4 or parts[:2] != ["api", "skills"] or parts[3] != "approve":
-            return self.send_json(404, {"ok": False, "error": "Not found"})
-
-        scan_id = parts[2]
-        try:
-            if uuid.UUID(scan_id).hex != scan_id:
-                return self.send_json(404, {"ok": False, "error": "Scan not found"})
-
-            if not is_trusted_local_request(
-                self.headers.get("Host", ""), self.headers.get("Origin")
-            ):
-                return self.send_json(403, {
-                    "ok": False,
-                    "error": "Approval is only accepted from the local application"
-                })
-
-            length = self.get_content_length()
-            if length is None or length > 10000:
-                return self.send_json(400, {"ok": False, "error": "Invalid request size"})
-
-            payload = json.loads(self.rfile.read(length))
-            if not isinstance(payload, dict) or payload.get("approved") is not True:
-                return self.send_json(400, {
-                    "ok": False,
-                    "error": "Explicit approval is required"
-                })
-
-            pending_root = (ROOT / "storage" / "pending_skills").resolve()
-            pending_dir = (pending_root / scan_id).resolve(strict=True)
-
-            if pending_dir.parent != pending_root or not pending_dir.is_dir():
-                return self.send_json(404, {"ok": False, "error": "Pending scan not found"})
-
-            children = list(pending_dir.iterdir())
-            if len(children) != 1 or children[0].is_symlink() or not children[0].is_dir():
-                return self.send_json(409, {"ok": False, "error": "Pending skill structure is invalid"})
-
-            skill_dir = children[0].resolve(strict=True)
-            if skill_dir.parent != pending_dir or not (skill_dir / "SKILL.md").is_file():
-                return self.send_json(409, {"ok": False, "error": "Pending skill failed validation"})
-
-            skill_id = skill_dir.name
-            if not __import__("re").fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", skill_id):
-                return self.send_json(409, {"ok": False, "error": "Invalid skill identifier"})
-
-            skills_root = ROOT / "storage" / "skills"
-            skills_root.mkdir(parents=True, exist_ok=True)
-            destination = skills_root / skill_id
-
-            if destination.exists():
-                return self.send_json(409, {
-                    "ok": False,
-                    "error": "توجد مهارة مثبتة بهذا الاسم مسبقًا"
-                })
-
-            # Atomic move into the permanent library after explicit approval.
-            skill_dir.rename(destination)
-            shutil.rmtree(pending_dir, ignore_errors=True)
-
-            return self.send_json(200, {
-                "ok": True,
-                "status": "installed",
-                "skill": {
-                    "id": skill_id,
-                    "path": str(destination.relative_to(ROOT))
-                },
-                "execution_started": False
-            })
-
-        except FileNotFoundError:
-            return self.send_json(404, {"ok": False, "error": "Pending scan not found"})
-        except (ValueError, TypeError) as exc:
-            return self.send_json(400, {"ok": False, "error": str(exc)})
-        except Exception as exc:
-            print("[RA7IM] Skill approval error:", repr(exc))
-            return self.send_json(500, {"ok": False, "error": "تعذر تثبيت المهارة"})
 
     def upload_audio(self):
         try:
@@ -1087,9 +999,6 @@ class Handler(BaseHTTPRequestHandler):
             print("[RA7IM] Image upload error:", repr(exc), flush=True)
             return self.send_json(500, {"ok": False, "error": "تعذر حفظ الصورة"})
 
-    def agent_list_installed_skills(self):
-        return {"skills": self.list_skills()}
-
     def agent_read_skill_source_file(self, skill_id, path, skill_attachment=None, offset=0, limit=8000):
         """Read a bounded text file from an installed or request-attached skill without creating a task."""
         from pathlib import PurePosixPath
@@ -1117,21 +1026,13 @@ class Handler(BaseHTTPRequestHandler):
                for part in relative_path.parts):
             raise ValueError("Sensitive skill file access is not allowed")
 
-        if skill_attachment is not None:
-            if not isinstance(skill_attachment, dict) or skill_attachment.get("skill_id") != skill_id:
-                raise ValueError("Skill attachment does not match requested skill")
-            raw_root = Path(skill_attachment.get("skill_root", ""))
-            root = raw_root.resolve(strict=True)
-            pending_root = (ROOT / "storage" / "pending_skills").resolve(strict=True)
-            if root.parent.parent != pending_root:
-                raise ValueError("Attached skill source is outside pending storage")
-        else:
-            root_base = (ROOT / "storage" / "skills").resolve(strict=True)
-            root = (root_base / skill_id).resolve(strict=True)
-            try:
-                root.relative_to(root_base)
-            except ValueError:
-                raise ValueError("Skill source escapes installed skills")
+        if not isinstance(skill_attachment, dict) or skill_attachment.get("skill_id") != skill_id:
+            raise ValueError("يجب إرفاق ملف المهارة في المحادثة الحالية")
+        raw_root = Path(skill_attachment.get("skill_root", ""))
+        root = raw_root.resolve(strict=True)
+        pending_root = (ROOT / "storage" / "pending_skills").resolve(strict=True)
+        if root.parent.parent != pending_root:
+            raise ValueError("Attached skill source is outside pending storage")
 
         target = (root / relative).resolve(strict=True)
         try:
@@ -1872,8 +1773,6 @@ class Handler(BaseHTTPRequestHandler):
         if route.startswith("/api/tasks/") and route.endswith("/approve"):
             return self.approve_execution_task()
 
-        if route.startswith("/api/skills/") and route.endswith("/approve"):
-            return self.approve_skill_installation()
         if route == "/api/skills/upload":
             return self.upload_skill()
         if route == "/api/audio/upload":
