@@ -140,6 +140,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('جارٍ الاتصال...');
   const [sidebar, setSidebar] = useState(true);
+  const [mobileTab, setMobileTab] = useState<'chat' | 'projects' | 'skills' | 'settings'>('chat');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [notice, setNotice] = useState('');
   const [question, setQuestion] = useState<Question | null>(null);
@@ -1414,6 +1415,20 @@ export default function App() {
           </div>
           <div className="composer-hint">Enter للإرسال · Shift + Enter لسطر جديد</div>
         </footer>
+        <nav className="mobile-tab-bar" aria-label="التنقل الرئيسي">
+          <button className={mobileTab === 'chat' ? 'active' : ''} onClick={() => { setMobileTab('chat'); setSidebar(false); promptRef.current?.focus(); }} aria-label="المحادثة">
+            <MessageSquare size={20} /><span>محادثة</span>
+          </button>
+          <button className={mobileTab === 'projects' ? 'active' : ''} onClick={() => { setMobileTab('projects'); setSidebar(true); }} aria-label="المشاريع">
+            <FileText size={20} /><span>المشاريع</span>
+          </button>
+          <button className={mobileTab === 'skills' ? 'active' : ''} onClick={() => { setMobileTab('skills'); setAttachMenu(true); setSidebar(false); }} aria-label="المهارات">
+            <FileArchive size={20} /><span>المهارات</span>
+          </button>
+          <button className={mobileTab === 'settings' ? 'active' : ''} onClick={() => { setMobileTab('settings'); setApiDraft(apiBase); setSettingsOpen(true); }} aria-label="الإعدادات">
+            <Settings size={20} /><span>الإعدادات</span>
+          </button>
+        </nav>
       </main>
     </div>
   );
