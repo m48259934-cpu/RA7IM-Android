@@ -552,7 +552,7 @@ export default function App() {
         };
         const toolName = String(event.name || 'local_tool');
         const label = toolLabels[toolName] || ('استخدام أداة: ' + toolName);
-        setToolActivity(old => [...old, { id: makeId(), name: toolName, label, state: 'running' }].slice(-12));
+        setToolActivity(old => [...old, { id: makeId(), name: toolName, label, state: 'running' as const }].slice(-12));
         setStatus(label + '...');
       } else if (event.type === 'tool_end') {
         setToolActivity(old => {
