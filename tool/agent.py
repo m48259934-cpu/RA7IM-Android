@@ -264,7 +264,7 @@ def _extract_skill_document_references(content, source_path):
 
     # Markdown reference-style links keep their target in a separate definition.
     for match in re.finditer(
-        r"(?m)^\\s{0,3}\\[[^\\]]+\\]:\\s*(?:<([^>]+)>|(\\S+))",
+        r"(?m)^\s{0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))",
         content,
     ):
         target = (match.group(1) or match.group(2) or "").strip()
