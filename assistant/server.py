@@ -14,6 +14,7 @@ from tool.conversation_store import save_conversation, list_conversations, get_c
 from tool.conversation_memory import search_conversation_memory, format_memory_context
 from tool.conversation_facts import sync_conversation_facts, search_facts, format_fact_context
 from tool.semantic_memory import index_semantic_memories, search_semantic_memory, format_semantic_memory_context
+from tool.local_model_files import resolve_model_file
 from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
@@ -540,6 +541,29 @@ class Handler(BaseHTTPRequestHandler):
         if self.reject_untrusted_request():
             return
         route = unquote(urlsplit(self.path).path)
+
+        model_prefix = "/api/models/multilingual-e5-small/"
+        if route.startswith(model_prefix):
+            relative_path = route[len(model_prefix):]
+            try:
+                target = resolve_model_file(relative_path)
+                content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(target.stat().st_size))
+                self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+                origin = self.headers.get("Origin")
+                if origin in ALLOWED_LOCAL_ORIGINS:
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Vary", "Origin")
+                self.end_headers()
+                with target.open("rb") as stream:
+                    shutil.copyfileobj(stream, self.wfile, length=64 * 1024)
+                return
+            except FileNotFoundError:
+                return self.send_json(404, {"ok": False, "error": "ملف النموذج المحلي غير موجود"})
+            except (ValueError, OSError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:200]})
 
         if route == "/api/model/config":
             return self.send_json(200, public_model_config(load_model_config()))
