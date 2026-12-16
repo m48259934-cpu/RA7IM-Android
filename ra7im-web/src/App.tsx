@@ -39,7 +39,6 @@ type Message = {
 };
 type Chat = { id: string; title: string; messages: Message[]; project_id?: string; updated_at?: number };
 type Project = { id: string; name: string; created_at: number };
-type InstalledSkill = { id: string; name: string; description?: string; file_count?: number; path?: string };
 type Attachment = {
   name: string;
   type: 'skill' | 'audio' | 'image' | 'file';
@@ -122,10 +121,6 @@ export default function App() {
   });
   const [apiDraft, setApiDraft] = useState(apiBase);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [skillsOpen, setSkillsOpen] = useState(false);
-  const [installedSkills, setInstalledSkills] = useState<InstalledSkill[]>([]);
-  const [skillsLoading, setSkillsLoading] = useState(false);
-  const [skillsError, setSkillsError] = useState('');
   const [settingsError, setSettingsError] = useState('');
   const [modelTest, setModelTest] = useState<{ state: 'idle' | 'testing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
   const [localEmbeddingTest, setLocalEmbeddingTest] = useState<{ state: 'idle' | 'testing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
@@ -145,7 +140,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('جارٍ الاتصال...');
   const [sidebar, setSidebar] = useState(true);
-  const [mobileTab, setMobileTab] = useState<'chat' | 'projects' | 'skills' | 'settings'>('chat');
+
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [notice, setNotice] = useState('');
   const [question, setQuestion] = useState<Question | null>(null);
@@ -305,37 +300,6 @@ export default function App() {
       setStatus('الخادم غير متصل');
     }
   }, [apiBase]);
-
-  async function loadInstalledSkills() {
-    setSkillsLoading(true);
-    setSkillsError('');
-    try {
-      const response = await fetch(apiBase + '/api/skills');
-      const data = await response.json();
-      if (!response.ok || data?.ok !== true || !Array.isArray(data.skills)) {
-        throw new Error(data?.error || 'تعذر تحميل مكتبة المهارات');
-      }
-      setInstalledSkills(data.skills.filter((item: any) => item && typeof item.id === 'string').map((item: any) => ({
-        id: item.id,
-        name: typeof item.name === 'string' ? item.name : item.id,
-        description: typeof item.description === 'string' ? item.description : '',
-        file_count: Number.isFinite(Number(item.file_count)) ? Number(item.file_count) : 0,
-        path: typeof item.path === 'string' ? item.path : ''
-      })));
-    } catch (error) {
-      setSkillsError(error instanceof Error ? error.message : 'تعذر تحميل مكتبة المهارات');
-    } finally {
-      setSkillsLoading(false);
-    }
-  }
-
-  function openSkillsLibrary() {
-    setMobileTab('skills');
-    setSidebar(false);
-    setAttachMenu(false);
-    setSkillsOpen(true);
-    void loadInstalledSkills();
-  }
 
   const loadTasks = useCallback(async () => {
     try {
@@ -1226,41 +1190,10 @@ export default function App() {
                 setModelKeyConfigured(data.api_key_configured === true);
               } catch (error) { setSettingsError(error instanceof Error ? error.message : 'تعذر تحميل إعدادات النموذج'); }
             }}><Settings size={15} /> إعدادات الاتصال</button>
-            <button onClick={openSkillsLibrary}><FileArchive size={15} /> مكتبة المهارات</button>
             <button onClick={() => { checkHealth(); loadTasks(); }}><RefreshCw size={15} /> تحديث الاتصال والمهام</button>
           </div>
         </motion.aside>}
       </AnimatePresence>
-
-      {skillsOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setSkillsOpen(false); }}>
-        <section className="skills-modal" role="dialog" aria-modal="true" aria-labelledby="skills-title">
-          <div className="settings-head">
-            <div><span className="settings-kicker">RA7IM SKILL LIBRARY</span><h2 id="skills-title">مكتبة المهارات المثبتة</h2></div>
-            <div className="skills-modal-actions">
-              <button className="icon-btn" onClick={() => void loadInstalledSkills()} disabled={skillsLoading} aria-label="تحديث المهارات" title="تحديث المهارات"><RefreshCw size={16} /></button>
-              <button className="icon-btn" onClick={() => setSkillsOpen(false)} aria-label="إغلاق"><X size={18} /></button>
-            </div>
-          </div>
-          <p>هذه المهارات موجودة في مكتبة RA7IM المحلية. عرضها لا يشغّل ملفاتها ولا ينفّذ أوامرها.</p>
-          {skillsLoading && <div className="skills-state"><LoaderCircle className="spin" size={18} /> جارٍ تحميل المهارات المثبتة...</div>}
-          {skillsError && <div className="settings-error" role="alert">{skillsError}</div>}
-          {!skillsLoading && !skillsError && installedSkills.length === 0 && <div className="skills-state">لا توجد مهارات مثبتة حاليًا. يمكنك إرفاق ملف ZIP لتحليله داخل محادثة.</div>}
-          <div className="skills-list">
-            {installedSkills.map(skill => <article className="installed-skill" key={skill.id}>
-              <div className="installed-skill-icon"><FileArchive size={18} /></div>
-              <div className="installed-skill-copy">
-                <strong>{skill.name}</strong>
-                <span>{skill.description || 'لا يوجد وصف لهذه المهارة.'}</span>
-                <small dir="ltr">{skill.id} · {skill.file_count} ملف</small>
-              </div>
-            </article>)}
-          </div>
-          <div className="skills-modal-footer">
-            <button className="settings-secondary" onClick={() => { setSkillsOpen(false); skillRef.current?.click(); }}><Plus size={15} /> إرفاق مهارة ZIP جديدة</button>
-            <button className="settings-secondary" onClick={() => setSkillsOpen(false)}>إغلاق</button>
-          </div>
-        </section>
-      </div>}
 
       {settingsOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setSettingsOpen(false); }}>
         <section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -1497,7 +1430,7 @@ export default function App() {
           {attachments.length > 0 && <div className="attached-list">
             {attachments.map((file, index) => <div className="attached" key={file.attachment_id || file.skill_attachment_id || index}>
               {file.type === 'skill' ? <FileArchive size={17} /> : file.type === 'audio' ? <AudioLines size={17} /> : file.type === 'image' ? <ImageIcon size={17} /> : <FileText size={17} />}
-              <span><b>{file.name}</b><small>{file.type === 'skill' ? 'مهارة مرفقة — لم تثبّت' : file.type === 'audio' ? (/\.(mp3|wav|flac)$/i.test(file.name) ? 'صوت مرفق — التفريغ المحلي متاح' : 'صوت مرفق — التفريغ المحلي لا يدعم هذه الصيغة') : file.type === 'image' ? 'صورة مرفقة' : 'مستند مرفق'}</small></span>
+              <span><b>{file.name}</b><small>{file.type === 'skill' ? 'مهارة مرفقة — تُقرأ لهذه المحادثة فقط' : file.type === 'audio' ? (/\.(mp3|wav|flac)$/i.test(file.name) ? 'صوت مرفق — التفريغ المحلي متاح' : 'صوت مرفق — التفريغ المحلي لا يدعم هذه الصيغة') : file.type === 'image' ? 'صورة مرفقة' : 'مستند مرفق'}</small></span>
               {file.type === 'audio' && /\.(mp3|wav|flac)$/i.test(file.name) && <button
                 className="transcribe-audio-btn"
                 title="تفريغ الصوت محليًا على الجهاز"
@@ -1553,9 +1486,6 @@ export default function App() {
           </button>
           <button className={mobileTab === 'projects' ? 'active' : ''} onClick={() => { setMobileTab('projects'); setSidebar(true); }} aria-label="المشاريع">
             <FileText size={20} /><span>المشاريع</span>
-          </button>
-          <button className={mobileTab === 'skills' ? 'active' : ''} onClick={openSkillsLibrary} aria-label="المهارات">
-            <FileArchive size={20} /><span>المهارات</span>
           </button>
           <button className={mobileTab === 'settings' ? 'active' : ''} onClick={() => { setMobileTab('settings'); setApiDraft(apiBase); setSettingsOpen(true); }} aria-label="الإعدادات">
             <Settings size={20} /><span>الإعدادات</span>
