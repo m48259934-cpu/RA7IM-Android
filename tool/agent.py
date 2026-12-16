@@ -607,6 +607,12 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     ):
                         raise ValueError("Uploaded document chunks are incomplete, inconsistent, or out of order")
                     if state["total_chars"] is None:
+                        declared_total = sum(
+                            item["total_chars"] or 0
+                            for item in required_document_reads.values()
+                        ) + total_chars
+                        if declared_total > MAX_REQUIRED_DOCUMENT_CHARS:
+                            raise ValueError("Combined attached-document text exceeds the request read limit")
                         state["total_chars"] = total_chars
                     elif state["total_chars"] != total_chars:
                         raise ValueError("Uploaded document changed during reading")

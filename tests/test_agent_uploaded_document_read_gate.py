@@ -71,6 +71,32 @@ class UploadedDocumentReadGateTests(unittest.TestCase):
         ))
 
 
+    def test_combined_documents_cannot_exceed_request_read_limit(self):
+        responses = [self.make_call("read-a", 0)]
+        def reader(attachment_id, offset=0, limit=8000):
+            return {
+                "ok": True,
+                "attachment_id": attachment_id,
+                "content": "abcd",
+                "offset": 0,
+                "next_offset": 4,
+                "total_chars": 300000,
+                "eof": False,
+            }
+        with patch("tool.agent._call_model_stream", side_effect=responses):
+            with self.assertRaisesRegex(ValueError, "Combined attached-document text"):
+                run_agent(
+                    endpoint="https://example.invalid",
+                    key="",
+                    model="test",
+                    messages=[
+                        {"role": "system", "content": "test"},
+                        {"role": "user", "content": "حلل الملفين"},
+                    ],
+                    extra_handlers={"read_uploaded_document": reader},
+                    required_document_ids=["a" * 32, "b" * 32],
+                )
+
     def test_rejects_out_of_order_document_chunks(self):
         responses = [
             self.make_call("read-bad", 4),
