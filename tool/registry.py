@@ -280,6 +280,12 @@ def _validate_schema_value(value, schema, path):
     if "enum" in schema and value not in schema["enum"]:
         raise ValueError(f"قيمة غير مسموحة للمعامل: {path}")
 
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if value < schema.get("minimum", float("-inf")):
+            raise ValueError(f"قيمة أقل من الحد للمعامل: {path}")
+        if value > schema.get("maximum", float("inf")):
+            raise ValueError(f"قيمة تتجاوز الحد للمعامل: {path}")
+
     if isinstance(value, str):
         if len(value) < schema.get("minLength", 0):
             raise ValueError(f"قيمة قصيرة جدًا للمعامل: {path}")
