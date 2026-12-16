@@ -34,3 +34,8 @@ class DynamicQuestionUiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_task_reference_survives_question_and_answer_turn(self):
+        self.assertIn("task_id:typeof event.task_id==='string'?event.task_id:null", self.source)
+        self.assertIn("مرجع المهمة الحالي: task_id=", self.source)
+        self.assertIn("skill_id='+String(item.skill_id||'')", self.source)
