@@ -20,6 +20,7 @@ type Message = {
   attachment_type?: string;
   skill_attachment_id?: string;
   skill_id?: string;
+  attachments?: Attachment[];
 };
 type Chat = { id: string; title: string; messages: Message[]; project_id?: string };
 type Project = { id: string; name: string; created_at: number };
@@ -90,7 +91,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('جارٍ الاتصال...');
   const [sidebar, setSidebar] = useState(true);
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [notice, setNotice] = useState('');
   const [question, setQuestion] = useState<Question | null>(null);
   const [answer, setAnswer] = useState('');
@@ -197,7 +198,7 @@ export default function App() {
     setChatId(id);
     setQuestion(null);
     setAnswer('');
-    setAttachment(null);
+    setAttachments([]);
     setNotice('');
     setAttachMenu(false);
     if (window.innerWidth < 760) setSidebar(false);
@@ -230,7 +231,7 @@ export default function App() {
     setChatId(id);
     setQuestion(null);
     setAnswer('');
-    setAttachment(null);
+    setAttachments([]);
     setNotice('');
     if (window.innerWidth < 760) setSidebar(false);
   }
@@ -251,9 +252,11 @@ export default function App() {
       });
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || 'فشل رفع الملف');
-      setAttachment(kind === 'skill'
+      const nextAttachment: Attachment = kind === 'skill'
         ? { name: file.name, type: 'skill', skill_attachment_id: d.scan_id, skill_id: d.skill?.id || '' }
-        : { name: d.name || file.name, type: kind, attachment_id: d.attachment_id });
+        : { name: d.name || file.name, type: kind, attachment_id: d.attachment_id };
+      setAttachments(old => old.length >= 10 ? old : [...old, nextAttachment]);
+      if (attachments.length >= 10) setNotice('وصلت إلى الحد الأقصى: 10 مرفقات.');
       setNotice(kind === 'skill'
         ? 'أُرفقت المهارة للمحادثة. لم يتم تثبيتها أو تشغيل كودها.'
         : kind === 'audio' ? 'تم رفع الصوت وإرفاقه بالمحادثة.' : kind === 'image' ? 'تم رفع الصورة وإرفاقها بالمحادثة.' : 'تم رفع الملف النصي وإرفاقه بالمحادثة.');
@@ -273,27 +276,14 @@ export default function App() {
 
   async function send(text = prompt) {
     const content = text.trim();
-    if ((!content && !attachment) || busy) return;
+    if ((!content && attachments.length === 0) || busy) return;
     let id = chatId;
     if (!id) {
       id = makeId();
       setChats(old => [{ id, title: safeTitle(content), messages: [], ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
       setChatId(id);
     }
-    const userMessage: Message = {
-      role: 'user', text: content,
-      ...(attachment?.attachment_id ? {
-        attachment_id: attachment.attachment_id,
-        attachment_name: attachment.name,
-        attachment_type: attachment.type
-      } : {}),
-      ...(attachment?.skill_attachment_id ? {
-        skill_attachment_id: attachment.skill_attachment_id,
-        skill_id: attachment.skill_id,
-        attachment_name: attachment.name,
-        attachment_type: 'skill'
-      } : {})
-    };
+    const userMessage: Message = { role: 'user', text: content, attachments: [...attachments] };
     let history = [...(chats.find(c => c.id === id)?.messages || []), userMessage];
     updateMessages(id, history);
     setPrompt('');
@@ -380,7 +370,8 @@ export default function App() {
               skill_id: m.skill_id,
               attachment_name: m.attachment_name,
               attachment_type: 'skill'
-            } : {})
+            } : {}),
+            ...(m.attachments?.length ? { attachments: m.attachments } : {})
           }))
         }),
         signal: abort.signal
@@ -571,9 +562,11 @@ export default function App() {
                 {m.role === 'assistant'
                   ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
                   : <div className="user-bubble">{m.text || 'مرفق'}</div>}
-                {m.attachment_name && <div className="message-file">
-                  {m.attachment_type === 'skill' ? <FileArchive size={16} /> : m.attachment_type === 'audio' ? <AudioLines size={16} /> : m.attachment_type === 'image' ? <ImageIcon size={16} /> : <FileText size={16} />}
-                  <span>{m.attachment_name}</span><small>{m.attachment_type === 'skill' ? 'مهارة مرفقة' : m.attachment_type === 'audio' ? 'صوت مرفق' : m.attachment_type === 'image' ? 'صورة مرفقة' : 'ملف نصي مرفق'}</small>
+                {(m.attachments?.length || m.attachment_name) && <div className="message-file-list">
+                  {(m.attachments || [{ name: m.attachment_name || '', type: (m.attachment_type || 'file') as Attachment['type'] }]).map((file, fileIndex) => <div className="message-file" key={fileIndex}>
+                    {file.type === 'skill' ? <FileArchive size={16} /> : file.type === 'audio' ? <AudioLines size={16} /> : file.type === 'image' ? <ImageIcon size={16} /> : <FileText size={16} />}
+                    <span>{file.name}</span><small>{file.type === 'skill' ? 'مهارة' : file.type === 'audio' ? 'صوت' : file.type === 'image' ? 'صورة' : 'مستند'}</small>
+                  </div>)}
                 </div>}
                 {m.role === 'assistant' && m.text && <div className="message-actions">
                   <button onClick={() => copyMessage(m.text, i)}>{copied === i ? <Check size={14} /> : <Copy size={14} />}{copied === i ? 'نُسخ' : 'نسخ'}</button>
@@ -621,10 +614,12 @@ export default function App() {
         </section>
 
         <footer className="composer-wrap">
-          {attachment && <div className="attached">
-            {attachment.type === 'skill' ? <FileArchive size={17} /> : attachment.type === 'audio' ? <AudioLines size={17} /> : attachment.type === 'image' ? <ImageIcon size={17} /> : <FileText size={17} />}
-            <span><b>{attachment.name}</b><small>{attachment.type === 'skill' ? 'مهارة مرفقة — لم تثبّت' : 'ملف صوتي جاهز للإرسال'}</small></span>
-            <button onClick={() => setAttachment(null)} aria-label="إزالة المرفق"><X size={16} /></button>
+          {attachments.length > 0 && <div className="attached-list">
+            {attachments.map((file, index) => <div className="attached" key={file.attachment_id || file.skill_attachment_id || index}>
+              {file.type === 'skill' ? <FileArchive size={17} /> : file.type === 'audio' ? <AudioLines size={17} /> : file.type === 'image' ? <ImageIcon size={17} /> : <FileText size={17} />}
+              <span><b>{file.name}</b><small>{file.type === 'skill' ? 'مهارة مرفقة — لم تثبّت' : file.type === 'audio' ? 'صوت مرفق' : file.type === 'image' ? 'صورة مرفقة' : 'مستند مرفق'}</small></span>
+              <button onClick={() => setAttachments(old => old.filter((_, i) => i !== index))} aria-label="إزالة المرفق"><X size={16} /></button>
+            </div>)}
           </div>}
           {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice('')}><X size={14} /></button></div>}
           <div className="composer">
@@ -655,7 +650,7 @@ export default function App() {
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); busy ? null : send(); } }}
               placeholder="اكتب رسالتك إلى RA7IM..." rows={1} />
             <button className="icon-btn mic-btn" title="إرفاق تسجيل صوتي" aria-label="إرفاق تسجيل صوتي" onClick={() => audioRef.current?.click()}><AudioLines /></button>
-            <button className="send-btn" disabled={!busy && !prompt.trim() && !attachment} onClick={() => busy ? controller.current?.abort() : send()}>
+            <button className="send-btn" disabled={!busy && !prompt.trim() && attachments.length === 0} onClick={() => busy ? controller.current?.abort() : send()}>
               {busy ? <Square size={16} /> : <Send size={18} />}
             </button>
           </div>
