@@ -499,7 +499,7 @@ def analyze_skill_data(data):
         "dependency_assessment": dependency_assessment,
         "stages": stages,
         "stage_documentation": stage_documentation,
-        "commands": _extract_commands(skill_file_lines),
+        "commands": _extract_commands(documentation_lines),
         "user_gates": gates,
         "quality_checks": quality_checks,
         "file_count": data.get("file_count", len(files)),
