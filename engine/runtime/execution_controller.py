@@ -1047,19 +1047,25 @@ class ExecutionController:
             if not isinstance(commands, list):
                 raise PermissionError("Command progress is invalid")
 
-            unsafe_stages = [
-                item.get("stage_id")
-                for item in stages
-                if not isinstance(item, dict)
-                or item.get("status") not in {"queued", "verified"}
-            ]
-            unsafe_commands = [
-                item.get("order")
-                for item in commands
-                if not isinstance(item, dict)
-                or item.get("status") not in {"completed"}
-                or item.get("ok") is not True
-            ]
+            unsafe_stages = []
+            for item in stages:
+                if (
+                    not isinstance(item, dict)
+                    or item.get("status") not in {"queued", "verified"}
+                ):
+                    unsafe_stages.append(
+                        item.get("stage_id") if isinstance(item, dict) else None
+                    )
+            unsafe_commands = []
+            for item in commands:
+                if (
+                    not isinstance(item, dict)
+                    or item.get("status") != "completed"
+                    or item.get("ok") is not True
+                ):
+                    unsafe_commands.append(
+                        item.get("order") if isinstance(item, dict) else None
+                    )
             # Completed commands are safe only when their entire stage is verified.
             verified_stage_ids = {
                 item.get("stage_id") for item in stages
