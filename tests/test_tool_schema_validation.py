@@ -37,6 +37,22 @@ class ToolSchemaValidationTests(unittest.TestCase):
                 },
             )
 
+    def test_accepts_audio_image_and_document_input_attachments(self):
+        import uuid
+
+        for attachment_type in ("audio", "image", "file"):
+            result = validate_tool_arguments(
+                "assess_skill_for_task",
+                {
+                    "skill_id": "demo",
+                    "attachments": [{
+                        "type": attachment_type,
+                        "attachment_id": uuid.uuid4().hex,
+                    }],
+                },
+            )
+            self.assertEqual(result["attachments"][0]["type"], attachment_type)
+
     def test_enforces_numeric_minimum_and_maximum(self):
         with self.assertRaises(ValueError):
             validate_tool_arguments(
