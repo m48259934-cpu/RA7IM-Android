@@ -61,7 +61,7 @@ def extract_document_text(data, extension):
                                 if value.strip():
                                     paragraphs.append(value.strip())
                         if paragraphs:
-                            output.append('[الشريحة ' + str(index) + ']\\n' + '\\n'.join(paragraphs))
+                            output.append('[الشريحة ' + str(index) + ']\n' + '\\n'.join(paragraphs))
                     return '\\n\\n'.join(output)
                 if extension == '.ods':
                     tables = [node for node in root.iter() if node.tag.endswith('}table')]
@@ -75,7 +75,7 @@ def extract_document_text(data, extension):
                                 value = ''.join(node.text or '' for node in cell.iter()
                                                 if node.tag.endswith('}p') or node.tag.endswith('}span'))
                                 cells.append(value.strip())
-                            output.append('\\t'.join(cells))
+                            output.append('\t'.join(cells))
                     return '\\n'.join(output)
                 paragraphs = []
                 for paragraph in root.iter():
@@ -144,7 +144,8 @@ def extract_document_text(data, extension):
 DOCUMENT_EXTENSIONS = {
     ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
     ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
-    ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx", ".pptx",\n    ".odt", ".ods", ".odp",
+    ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx", ".pptx",
+    ".odt", ".ods", ".odp",
 }
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 MAX_DOCUMENT_CHARS = 500_000
