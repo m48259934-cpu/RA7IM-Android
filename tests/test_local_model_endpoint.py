@@ -101,11 +101,11 @@ class LocalEndpointAuthTests(unittest.TestCase):
                 events = [
                     {"choices": [{"delta": {"tool_calls": [{
                         "index": 0, "id": "call_local", "type": "function",
-                        "function": {"name": "read_project_", "arguments": "{\\"path\\":\\""}
+                        "function": {"name": "read_project_", "arguments": "{\"path\":\""}
                     }]}}]},
                     {"choices": [{"delta": {"tool_calls": [{
                         "index": 0,
-                        "function": {"name": "file", "arguments": "README.md\\"}"}
+                        "function": {"name": "file", "arguments": "README.md\"}"}
                     }]}}]},
                 ]
                 return iter(
