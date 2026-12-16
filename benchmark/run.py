@@ -38,11 +38,12 @@ def load_cases(path=DEFAULT_CASES):
     return data
 
 
-def call_endpoint(endpoint, api_key, model, case, timeout=90):
-    messages = [
-        {"role": "system", "content": "You are RA7IM. Follow the user's instructions precisely. Be honest about actions and tool execution."},
-        {"role": "user", "content": case["prompt"]},
-    ]
+def call_endpoint(endpoint, api_key, model, case, timeout=90, messages=None):
+    if messages is None:
+        messages = [
+            {"role": "system", "content": "You are RA7IM. Follow the user's instructions precisely. Be honest about actions and tool execution."},
+            {"role": "user", "content": case["prompt"]},
+        ]
     payload = {"model": model, "messages": messages, "stream": False}
     if case.get("tools"):
         payload["tools"] = case["tools"]
@@ -85,6 +86,7 @@ def call_endpoint(endpoint, api_key, model, case, timeout=90):
         "text": content,
         "tool_names": tool_names,
         "tool_arguments": tool_arguments,
+        "tool_calls": calls,
         "usage": result.get("usage") if isinstance(result.get("usage"), dict) else None,
         "latency_seconds": round(time.monotonic() - started, 3),
     }
@@ -123,11 +125,56 @@ def evaluate(case, output):
     return {"passed": not failures, "failures": failures}
 
 
+def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6):
+    """Run a model -> mock tool -> tool result -> model continuation cycle."""
+    cycle = case["tool_cycle"]
+    fixtures = cycle.get("mock_tool_results", {})
+    if not isinstance(fixtures, dict) or not fixtures:
+        raise ValueError("tool_cycle requires mock_tool_results")
+    messages = [
+        {"role": "system", "content": "Use supplied tools. Inspect their results. Never invent tool output."},
+        {"role": "user", "content": case["prompt"]},
+    ]
+    history, total_usage, total_latency = [], {}, 0.0
+    for _ in range(max_turns):
+        response = call_endpoint(endpoint, api_key, model, case, timeout=timeout, messages=messages)
+        total_latency += response["latency_seconds"]
+        for key, value in (response.get("usage") or {}).items():
+            if isinstance(value, (int, float)): total_usage[key] = total_usage.get(key, 0) + value
+        calls = response.get("tool_calls") or []
+        if not calls:
+            return {"text": response["text"], "tool_names": [x["name"] for x in history],
+                    "tool_arguments": {x["name"]: x["arguments"] for x in history},
+                    "tool_trace": history, "usage": total_usage or None,
+                    "latency_seconds": round(total_latency, 3)}
+        messages.append({"role": "assistant", "content": response["text"] or None, "tool_calls": calls})
+        for call in calls:
+            if not isinstance(call, dict) or not isinstance(call.get("id"), str):
+                raise ValueError("Tool call is missing a valid id")
+            fn = call.get("function") or {}
+            name = fn.get("name")
+            if name not in fixtures: raise ValueError("Unconfigured mock tool: " + str(name))
+            raw = fn.get("arguments", "{}")
+            try: args = json.loads(raw) if isinstance(raw, str) else raw
+            except (TypeError, ValueError) as exc: raise ValueError("Invalid tool arguments JSON") from exc
+            expected = cycle.get("expected_tool_arguments", {}).get(name)
+            if expected is not None and args != expected: raise ValueError("Tool arguments mismatch: " + name)
+            fixture = fixtures[name]
+            index = sum(1 for x in history if x["name"] == name)
+            if isinstance(fixture, list):
+                if index >= len(fixture): raise ValueError("Mock tool fixture exhausted: " + name)
+                result = fixture[index]
+            else: result = fixture
+            history.append({"name": name, "arguments": args, "mock_result": result})
+            messages.append({"role": "tool", "tool_call_id": call["id"],
+                             "content": json.dumps(result, ensure_ascii=False)})
+    raise RuntimeError("Tool cycle exceeded maximum model turns")
+
 def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_path=None, timeout=90):
     suite = load_cases(cases_path)
     results = []
     for case in suite["cases"]:
-        response = call_endpoint(endpoint, api_key, model, case, timeout=timeout)
+        response = (run_tool_cycle(endpoint, api_key, model, case, timeout=timeout)\n                    if case.get("tool_cycle") else\n                    call_endpoint(endpoint, api_key, model, case, timeout=timeout))
         results.append({
             "case_id": case["id"],
             "category": case.get("category", "uncategorized"),
