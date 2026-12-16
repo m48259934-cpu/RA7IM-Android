@@ -827,6 +827,7 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          conversation_id: id,
           messages: history.map(m => ({
             role: m.role,
             content: m.role === 'assistant' && m.question_task_id
