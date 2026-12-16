@@ -1082,7 +1082,7 @@ export default function App() {
           exit={{ x: 24, opacity: 0 }} transition={{ duration: .18 }}>
           <div className="brand">
             <div className="brand-mark"><Ra7imMark /></div>
-            <div className="brand-copy"><strong>RA7IM</strong><small>مساعدك الذكي</small></div>
+            <div className="brand-copy"><strong>RA7IM</strong><small>RA7IM</small></div>
             <button className="icon-btn close-side" onClick={() => setSidebar(false)} aria-label="إغلاق القائمة"><X /></button>
           </div>
           <button className="new-chat" onClick={newChat}><Plus size={19} /> محادثة جديدة</button>
@@ -1269,7 +1269,7 @@ export default function App() {
       <main className="main-panel">
         <header className="topbar">
           <button className="icon-btn" onClick={() => setSidebar(v => !v)} aria-label="القائمة" aria-expanded={sidebar}><Menu /></button>
-          <div className="top-brand"><span className="top-brand-mark"><Ra7imMark /></span><strong>RA7IM</strong><small>AI WORKSPACE</small></div>
+          <div className="top-brand"><span className="top-brand-mark"><Ra7imMark /></span><strong>RA7IM</strong></div>
           {messages.length > 0 && <button className="icon-btn share-chat" onClick={shareConversation} aria-label="مشاركة المحادثة" title="مشاركة المحادثة"><Share2 size={17} /></button>}
           <button className="icon-btn top-settings" onClick={() => { setApiDraft(apiBase); setSettingsOpen(true); }} aria-label="إعدادات الاتصال" title="إعدادات الاتصال"><Settings size={18} /></button>
           {!busy && <div className="top-status"><span className={'connection-dot ' + health} />{status}</div>}
@@ -1280,7 +1280,6 @@ export default function App() {
             {messages.map((m, i) => (
               <div key={i} className="message-group">
                 <article className={'message ' + m.role}>
-                  {m.role === 'assistant' && <div className="assistant-avatar"><Ra7imMark /></div>}
                   <div className="message-content">
                     {m.role === 'assistant'
                       ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
