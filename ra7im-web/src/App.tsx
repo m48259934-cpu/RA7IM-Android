@@ -883,7 +883,7 @@ export default function App() {
                 <span className="suggestion-icon"><FileArchive size={18} /></span><span><b>استخدام مهارة</b><small>أرفق ملف ZIP واطلب ما تريد</small></span>
               </button>
               <button onClick={() => documentRef.current?.click()}>
-                <span className="suggestion-icon"><FileText size={18} /></span><span><b>تحليل مستندات</b><small>اقرأ ملفات PDF وWord وExcel معًا</small></span>
+                <span className="suggestion-icon"><FileText size={18} /></span><span><b>تحليل مستندات</b><small>اقرأ ملفات PDF وWord وExcel وPowerPoint معًا</small></span>
               </button>
               <button onClick={() => setPrompt('ساعدني في تخطيط مشروع برمجي، وافهم المتطلبات أولًا ثم اقترح مراحل التنفيذ.')}>
                 <span className="suggestion-icon"><ListTodo size={18} /></span><span><b>تخطيط مشروع</b><small>حوّل الفكرة إلى خطة عمل قابلة للمتابعة</small></span>
@@ -972,7 +972,7 @@ export default function App() {
                   <button onClick={() => skillRef.current?.click()}><FileArchive size={18} /><span><b>مهارة ZIP</b><small>إرفاق تعليمات مهارة</small></span></button>
                   <button onClick={() => audioRef.current?.click()}><AudioLines size={18} /><span><b>ملف صوتي</b><small>MP3 أو WAV أو M4A</small></span></button>
                   <button onClick={() => imageRef.current?.click()}><ImageIcon size={17} /><span><b>صورة</b><small>JPG أو PNG أو WebP - حتى 8MB</small></span></button>
-                  <button onClick={() => documentRef.current?.click()}><FileText size={17} /><span><b>ملف نصي أو مستند</b><small>TXT وMD وPDF وDOCX وXLSX وCSV وملفات الشيفرة — حتى 10MB</small></span></button>
+                  <button onClick={() => documentRef.current?.click()}><FileText size={17} /><span><b>ملف نصي أو مستند</b><small>TXT وMD وPDF وDOCX وXLSX وPPTX وCSV وملفات الشيفرة — حتى 10MB</small></span></button>
                 </motion.div>}
               </AnimatePresence>
             </div>
@@ -985,7 +985,7 @@ export default function App() {
             <input ref={imageRef} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => {
               Array.from(e.currentTarget.files || []).forEach(file => uploadFile(file, 'image')); e.currentTarget.value = '';
             }} />
-            <input ref={documentRef} type="file" hidden multiple accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,.pdf,.docx,.xlsx,text/*,application/json" onChange={e => {
+            <input ref={documentRef} type="file" hidden multiple accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,.pdf,.docx,.xlsx,.pptx,text/*,application/json" onChange={e => {
               Array.from(e.currentTarget.files || []).forEach(file => uploadFile(file, 'file')); e.currentTarget.value = '';
             }} />
             <textarea ref={promptRef} value={prompt} onChange={e => setPrompt(e.target.value)}
