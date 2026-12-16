@@ -9,6 +9,7 @@ from .registry import TOOL_SCHEMAS, dispatch_tool, validate_tool_arguments
 MAX_ROUNDS = 40
 MAX_TOOL_CALLS = 64
 MAX_RESULT_CHARS = 24000
+MAX_REQUIRED_DOCUMENT_CHARS = 512000
 
 
 def _open_request(request, timeout):
@@ -406,11 +407,25 @@ def _read_skill_document_bundle(reader, skill_id):
     return documents
 
 
-def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None, question_task_reference=None):
+def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None,
+              question_task_reference=None, required_document_ids=None):
     history = list(messages)
     tool_calls_used = 0
     task_cards = []
     handlers = extra_handlers or {}
+    if required_document_ids is None:
+        required_document_ids = []
+    if (
+        not isinstance(required_document_ids, list)
+        or len(required_document_ids) > 5
+        or any(not isinstance(item, str) or not item for item in required_document_ids)
+        or len(required_document_ids) != len(set(required_document_ids))
+    ):
+        raise ValueError("Invalid required document attachment IDs")
+    required_document_reads = {
+        item: {"next_offset": 0, "total_chars": None, "eof": False}
+        for item in required_document_ids
+    }
 
     def emit(event):
         if on_event:
@@ -429,6 +444,30 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         calls = message.get("tool_calls") or []
 
         if not calls:
+            unread_documents = [
+                attachment_id for attachment_id, state in required_document_reads.items()
+                if not state["eof"]
+            ]
+            if unread_documents:
+                offsets = {
+                    attachment_id: required_document_reads[attachment_id]["next_offset"]
+                    for attachment_id in unread_documents
+                }
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "لا تجب عن طلب المستخدم بعد؛ لم تكتمل قراءة كل المرفقات. "
+                        "استخدم read_uploaded_document لكل معرّف متبقٍ، وابدأ/تابع "
+                        "من offset المحدد، ثم تابع next_offset حتى eof=true. "
+                        "لا تلخص ولا تستنتج من معاينة جزئية. المرفقات المتبقية: "
+                        + json.dumps(offsets, ensure_ascii=False)
+                    ),
+                })
+                continue
             answer = _message_text(message.get("content"))
             if not answer.strip():
                 raise ValueError("AI returned an empty response")
@@ -541,6 +580,38 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     return {"reply": "", "task_cards": task_cards, "awaiting_user": True}
 
                 result = dispatch_tool(name, arguments, handlers)
+                if name == "read_uploaded_document" and required_document_reads:
+                    if not isinstance(result, dict) or result.get("ok") is not True:
+                        raise RuntimeError("Uploaded document reader returned an invalid result")
+                    attachment_id = result.get("attachment_id")
+                    state = required_document_reads.get(attachment_id)
+                    if state is None:
+                        raise ValueError("Document was not attached to this request")
+                    offset = result.get("offset")
+                    next_offset = result.get("next_offset")
+                    total_chars = result.get("total_chars")
+                    chunk = result.get("content")
+                    eof = result.get("eof")
+                    if (
+                        isinstance(offset, bool) or not isinstance(offset, int)
+                        or offset != state["next_offset"]
+                        or isinstance(next_offset, bool) or not isinstance(next_offset, int)
+                        or not isinstance(total_chars, int) or isinstance(total_chars, bool)
+                        or total_chars <= 0 or total_chars > MAX_REQUIRED_DOCUMENT_CHARS
+                        or not isinstance(chunk, str)
+                        or next_offset != offset + len(chunk)
+                        or next_offset > total_chars
+                        or not isinstance(eof, bool)
+                        or (eof and next_offset != total_chars)
+                        or (not eof and (not chunk or next_offset >= total_chars))
+                    ):
+                        raise ValueError("Uploaded document chunks are incomplete, inconsistent, or out of order")
+                    if state["total_chars"] is None:
+                        state["total_chars"] = total_chars
+                    elif state["total_chars"] != total_chars:
+                        raise ValueError("Uploaded document changed during reading")
+                    state["next_offset"] = next_offset
+                    state["eof"] = eof
                 if name == "propose_project_file_change" and isinstance(result, dict):
                     emit({"type": "project_change_review", "draft_id": result.get("draft_id"),
                           "path": result.get("path"), "reason": result.get("reason"),
