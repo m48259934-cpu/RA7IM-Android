@@ -7,6 +7,7 @@ from tool.semantic_memory import (
     EMBEDDING_DIMENSION,
     format_semantic_memory_context,
     index_semantic_memories,
+    delete_semantic_conversation,
     search_semantic_memory,
     validate_embedding,
 )
@@ -83,6 +84,16 @@ class SemanticMemoryTests(unittest.TestCase):
             index_semantic_memories([{"conversation_id": "bad"}], db_path=self.db_path)
         with self.assertRaises(ValueError):
             index_semantic_memories([{}] * 101, db_path=self.db_path)
+
+    def test_deleting_conversation_removes_its_semantic_vectors(self):
+        index_semantic_memories([{
+            "conversation_id": self.old_id, "message_index": 0,
+            "role": "user", "text": "محادثة سيتم حذفها",
+            "embedding": vector(3),
+        }], db_path=self.db_path)
+        deleted = delete_semantic_conversation(self.old_id, db_path=self.db_path)
+        self.assertEqual(deleted, 1)
+        self.assertEqual(search_semantic_memory(vector(3), db_path=self.db_path), [])
 
     def test_context_marks_retrieved_text_as_untrusted(self):
         context = format_semantic_memory_context([{
