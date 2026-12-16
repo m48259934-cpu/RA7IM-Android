@@ -186,6 +186,8 @@ def prepare_workspace(
             target = inputs / source_audio.name
             if target.is_symlink():
                 raise ValueError("ملف الإدخال الموجود غير آمن")
+            if target.exists() and not target.is_file():
+                raise ValueError("مسار ملف الإدخال الموجود غير صالح")
             if not target.exists():
                 shutil.copy2(source_audio, target)
             copied_attachments.append({
