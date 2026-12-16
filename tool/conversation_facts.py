@@ -102,7 +102,7 @@ def sync_conversation_facts(db_path=None):
     return inserted
 
 
-def search_facts(query, limit=5, db_path=None):
+def search_facts(query, limit=5, db_path=None, exclude_conversation_id=None):
     if not isinstance(query, str) or not query.strip():
         return []
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
@@ -119,6 +119,8 @@ def search_facts(query, limit=5, db_path=None):
         db.close()
     ranked = []
     for row in rows:
+        if row["conversation_id"] == exclude_conversation_id:
+            continue
         value_terms = set(re.findall(r"[\w\u0600-\u06ff]{2,}", row["fact_text"].casefold()))
         overlap = terms & value_terms
         if not overlap:
