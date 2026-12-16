@@ -44,6 +44,25 @@ class DocumentExtractionTests(unittest.TestCase):
         )
         self.assertIn('.pptx', DOCUMENT_EXTENSIONS)
 
+    def test_opendocument_text_spreadsheet_and_presentation_are_extracted(self):
+        text_xml = ('<office:document-content xmlns:office="urn:office" xmlns:text="urn:text">'
+                    '<office:body><office:text><text:h>عنوان</text:h><text:p>محتوى المستند</text:p>'
+                    '</office:text></office:body></office:document-content>')
+        sheet_xml = ('<office:document-content xmlns:office="urn:office" xmlns:table="urn:table" '
+                     'xmlns:text="urn:text"><office:body><office:spreadsheet><table:table>'
+                     '<table:table-row><table:table-cell><text:p>اسم</text:p></table:table-cell>'
+                     '<table:table-cell><text:p>قيمة</text:p></table:table-cell></table:table-row>'
+                     '</table:table></office:spreadsheet></office:body></office:document-content>')
+        presentation_xml = ('<office:document-content xmlns:office="urn:office" xmlns:draw="urn:draw" '
+                            'xmlns:text="urn:text"><office:body><office:presentation>'
+                            '<draw:page><text:p>شريحة أولى</text:p></draw:page>'
+                            '</office:presentation></office:body></office:document-content>')
+        self.assertIn('محتوى المستند', extract_document_text(self._archive({'content.xml': text_xml}), '.odt'))
+        self.assertIn('اسم\\tقيمة', extract_document_text(self._archive({'content.xml': sheet_xml}), '.ods'))
+        self.assertIn('شريحة أولى', extract_document_text(self._archive({'content.xml': presentation_xml}), '.odp'))
+        for extension in ('.odt', '.ods', '.odp'):
+            self.assertIn(extension, DOCUMENT_EXTENSIONS)
+
     def test_plain_utf8_text_remains_supported(self):
         self.assertEqual(extract_document_text('مرحبا RA7IM'.encode('utf-8'), '.txt'), 'مرحبا RA7IM')
 
