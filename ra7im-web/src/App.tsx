@@ -1346,6 +1346,11 @@ export default function App() {
               </div>
             ))}
 
+            {busy && messages.length > 0 && messages[messages.length - 1].role === 'user' && (
+              <div className="assistant-pending" role="status" aria-label="RA7IM يكتب">
+                <span /><span /><span />
+              </div>
+            )}
             <div ref={bottomRef} />
           </div>
           {question && <div className="question-card">
