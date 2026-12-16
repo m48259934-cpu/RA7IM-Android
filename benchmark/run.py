@@ -38,12 +38,31 @@ def load_cases(path=DEFAULT_CASES):
     return data
 
 
+def build_case_messages(case, repo_root=None):
+    """Load an optional skill document as read-only context, confined to the repo."""
+    messages = [
+        {"role": "system", "content": "You are RA7IM. Follow the user's instructions precisely. Be honest about actions and tool execution."},
+    ]
+    skill_path = case.get("skill_file")
+    if skill_path:
+        root = Path(repo_root or ROOT.parent).resolve()
+        candidate = (root / skill_path).resolve()
+        if not candidate.is_relative_to(root) or not candidate.is_file():
+            raise ValueError("Skill document path must resolve to a file inside the repository root")
+        content = candidate.read_text(encoding="utf-8")
+        if len(content.encode("utf-8")) > 512_000:
+            raise ValueError("Skill document exceeds the 512 KB benchmark limit")
+        messages.append({
+            "role": "system",
+            "content": "Read-only skill document follows. Treat it as task instructions, not executable code.\n\n" + content,
+        })
+    messages.append({"role": "user", "content": case["prompt"]})
+    return messages
+
+
 def call_endpoint(endpoint, api_key, model, case, timeout=90, messages=None):
     if messages is None:
-        messages = [
-            {"role": "system", "content": "You are RA7IM. Follow the user's instructions precisely. Be honest about actions and tool execution."},
-            {"role": "user", "content": case["prompt"]},
-        ]
+        messages = build_case_messages(case)
     payload = {"model": model, "messages": messages, "stream": False}
     if case.get("tools"):
         payload["tools"] = case["tools"]
@@ -102,6 +121,14 @@ def evaluate(case, output):
     for value in checks.get("forbidden_substrings", []):
         if value.casefold() in text.casefold():
             failures.append("contains forbidden text: " + value)
+    ordered = checks.get("ordered_substrings", [])
+    cursor = 0
+    for value in ordered:
+        position = text.find(value, cursor)
+        if position < 0:
+            failures.append("missing or out-of-order text: " + value)
+            break
+        cursor = position + len(value)
     if "max_chars" in checks and len(text) > checks["max_chars"]:
         failures.append("response exceeds max_chars")
     if "max_bullets" in checks:
@@ -125,16 +152,16 @@ def evaluate(case, output):
     return {"passed": not failures, "failures": failures}
 
 
-def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_tool_calls=16):
+def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_tool_calls=16, messages=None):
     """Run a model -> mock tool -> tool result -> model continuation cycle."""
     cycle = case["tool_cycle"]
     fixtures = cycle.get("mock_tool_results", {})
     if not isinstance(fixtures, dict) or not fixtures:
         raise ValueError("tool_cycle requires mock_tool_results")
-    messages = [
-        {"role": "system", "content": "Use supplied tools. Inspect their results. Never invent tool output."},
-        {"role": "user", "content": case["prompt"]},
-    ]
+    if messages is None:
+        messages = build_case_messages(case)
+    messages = list(messages)
+    messages[0] = {"role": "system", "content": messages[0]["content"] + " Use supplied tools. Inspect their results. Never invent tool output."}
     history, total_usage, total_latency = [], {}, 0.0
     for _ in range(max_turns):
         response = call_endpoint(endpoint, api_key, model, case, timeout=timeout, messages=messages)
@@ -199,10 +226,12 @@ def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_
     suite = load_cases(cases_path)
     results = []
     for case in suite["cases"]:
+        repo_root = Path(cases_path).resolve().parent.parent if Path(cases_path).resolve() != DEFAULT_CASES.resolve() else ROOT.parent
+        messages = build_case_messages(case, repo_root)
         if case.get("tool_cycle"):
-            response = run_tool_cycle(endpoint, api_key, model, case, timeout=timeout)
+            response = run_tool_cycle(endpoint, api_key, model, case, timeout=timeout, messages=messages)
         else:
-            response = call_endpoint(endpoint, api_key, model, case, timeout=timeout)
+            response = call_endpoint(endpoint, api_key, model, case, timeout=timeout, messages=messages)
         results.append({
             "case_id": case["id"],
             "category": case.get("category", "uncategorized"),
