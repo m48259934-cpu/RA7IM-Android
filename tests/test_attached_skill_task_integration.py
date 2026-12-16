@@ -152,6 +152,7 @@ class AttachedSkillTaskIntegrationTests(unittest.TestCase):
 
                 self.assertEqual(task["state"], "blocked")
                 self.assertEqual(plan["workspace"]["skill_source"], "attached")
+                self.assertEqual(plan["workspace"]["skill_attachment_id"], attachment_id)
                 self.assertFalse(task["execution_authorized"])
                 self.assertFalse(task["executed_skill_code"])
                 self.assertFalse(task["installed_anything"])
@@ -216,6 +217,7 @@ class AttachedSkillTaskIntegrationTests(unittest.TestCase):
                 "workspace": {
                     "workspace": str(workspace.relative_to(root)),
                     "skill_source": "attached",
+                    "skill_attachment_id": attachment_id,
                     "skill_directory": "skill",
                     "input_directory": "inputs",
                     "output_directory": "outputs",
@@ -227,7 +229,8 @@ class AttachedSkillTaskIntegrationTests(unittest.TestCase):
             handler = Handler.__new__(Handler)
             payload = {
                 "skill_id": skill_id,
-                "skill_attachment_id": attachment_id,
+                # The follow-up message does not re-upload the skill ZIP.
+                # The server must recover its attachment identity from task state.
                 "task_id": task_id,
                 "available_inputs": ["Narration audio file supplied after clarification"],
                 "attachments": [],
