@@ -109,7 +109,7 @@ def build_execution_plan(
         # Match the complete normalized label as a phrase in supplied data.
         matches = bool(base_label) and any(
             re.search(
-                r"(?<!\\w)" + re.escape(base_label) + r"(?!\\w)",
+                r"(?<!\w)" + re.escape(base_label) + r"(?!\w)",
                 token,
             )
             is not None
