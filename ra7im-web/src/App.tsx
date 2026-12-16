@@ -1278,30 +1278,10 @@ export default function App() {
         </header>
 
         <section className="conversation">
-          {messages.length === 0 ? <div className="welcome">
-            <div className="welcome-symbol"><Ra7imMark /></div>
-            <div className="eyebrow">مساحة عمل ذكية</div>
-            <h1>ماذا ننجز <span>اليوم؟</span></h1>
-            <p>اكتب ما تريد إنجازه، أو أرفق مهارة ليحلل RA7IM تعليماتها ويقود تنفيذها معك.</p>
-            <div className="suggestions">
-              <button onClick={() => setPrompt('حلّل طلبي وحدد خطوات تنفيذه، واسألني عن المعلومات الناقصة عند الحاجة.')}>
-                <span className="suggestion-icon"><Sparkles size={18} /></span><span><b>تنفيذ مهمة</b><small>حوّل فكرتك إلى خطوات عمل واضحة</small></span>
-              </button>
-              <button onClick={() => skillRef.current?.click()}>
-                <span className="suggestion-icon"><FileArchive size={18} /></span><span><b>استخدام مهارة</b><small>أرفق ملف ZIP واطلب ما تريد</small></span>
-              </button>
-              <button onClick={() => documentRef.current?.click()}>
-                <span className="suggestion-icon"><FileText size={18} /></span><span><b>تحليل مستندات</b><small>اقرأ ملفات PDF وWord وExcel وPowerPoint معًا</small></span>
-              </button>
-              <button onClick={() => setPrompt('ساعدني في تخطيط مشروع برمجي، وافهم المتطلبات أولًا ثم اقترح مراحل التنفيذ.')}>
-                <span className="suggestion-icon"><ListTodo size={18} /></span><span><b>تخطيط مشروع</b><small>حوّل الفكرة إلى خطة عمل قابلة للمتابعة</small></span>
-              </button>
-            </div>
-          </div> : <div className="message-list">
+          <div className="message-list">
             {messages.map((m, i) => (
               <div key={i} className="message-group">
-                <motion.article initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }}
-                  className={'message ' + m.role}>
+                <article className={'message ' + m.role}>
                   {m.role === 'assistant' && <div className="assistant-avatar"><Ra7imMark /></div>}
                   <div className="message-content">
                     {m.role === 'assistant'
@@ -1321,20 +1301,9 @@ export default function App() {
                       <button onClick={() => editUserMessage(i)} disabled={busy} aria-label="تعديل الرسالة" title="تعديل الرسالة"><Pencil size={14} /> تعديل</button>
                     </div>}
                   </div>
-                </motion.article>
+                </article>
                 {i === latestUserMessageIndex && (
-                  (busy || toolActivity.length > 0 || tasks.length > 0 || projectChanges.some(change => change.chat_id === chatId)) && <section className={`agent-activity ${busy ? 'is-busy' : ''}`} aria-label="تدفق عمل RA7IM">
-                    <div className="agent-activity-head">
-                      <span className="agent-activity-mark"><Sparkles size={15} /></span>
-                      <span><b>{busy ? 'RA7IM يعمل على طلبك' : 'ملخص العمل'}</b><small>{busy ? status : 'تسلسل الأدوات والعمليات التي نُفذت في هذه المحادثة'}</small></span>
-                      {busy && <span className="agent-live"><i /> مباشر</span>}
-                    </div>
-                    {toolActivity.length > 0 && <ol className="agent-activity-list">
-                      {toolActivity.slice(-6).map(item => <li key={item.id} className={item.state}>
-                        <span className="agent-step-icon">{item.state === 'completed' ? <Check size={12} /> : <LoaderCircle className="spin" size={12} />}</span>
-                        <span>{item.label}</span><small>{item.state === 'completed' ? 'اكتملت' : 'جارٍ العمل'}</small>
-                      </li>)}
-                    </ol>}
+                  (tasks.length > 0 || projectChanges.some(change => change.chat_id === chatId)) && <section className="agent-activity" aria-label="مراجعة المهمة">
                     {tasks.slice(0, 1).map(task => {
                       const stages = Array.isArray(task.stages) ? task.stages : [];
                       const progress = Array.isArray(task.stage_progress) ? task.stage_progress : [];
@@ -1385,7 +1354,7 @@ export default function App() {
             ))}
 
             <div ref={bottomRef} />
-          </div>}
+          </div>
           {question && <div className="question-card">
             <div className="question-label">يحتاج RA7IM إلى إجابتك</div>
             <strong>{question.text}</strong>
