@@ -36,6 +36,16 @@ class ReferencedSkillDocumentationTests(unittest.TestCase):
             ],
         )
 
+    def test_extracts_markdown_reference_style_links(self):
+        content = (
+            "[Workflow][workflow]\n"
+            "[workflow]: <references/workflow.md> \"Workflow details\"\n"
+        )
+        self.assertEqual(
+            _extract_skill_document_references(content, "SKILL.md"),
+            ["references/workflow.md"],
+        )
+
     def test_resolves_nested_links_without_escaping_skill_root(self):
         content = "[Details](details.md) [Root](../overview.md) [Escape](../../outside.md)"
         self.assertEqual(
