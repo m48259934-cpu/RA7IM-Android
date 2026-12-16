@@ -252,3 +252,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline:2px 
 
 .share-chat { border-color:var(--line); }
 .share-chat:hover { color:#dce9de; background:rgba(131,173,141,.1); }
+
+
+/* Project workspace controls */
+.project-tools { display:flex; align-items:center; gap:5px; margin:0 2px 9px; }
+.project-tools select { flex:1; min-width:0; height:37px; padding:0 9px; border:1px solid var(--line); border-radius:9px; background:#1c241e; color:#dce7dd; font-size:11px; }
+.project-tools button { width:34px; height:34px; display:grid; place-items:center; border:1px solid var(--line); border-radius:9px; background:rgba(255,255,255,.035); color:#aebcaf; cursor:pointer; }
+.project-tools button:hover { background:rgba(131,173,141,.13); color:#e6f0e7; border-color:rgba(184,214,189,.3); }
