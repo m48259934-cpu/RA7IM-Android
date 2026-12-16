@@ -613,6 +613,8 @@ def analyze_skill_data(data):
         ))
 
     labeled.extend(_extract_section_labeled(documentation_lines))
+    structured_labeled, structured_stages = _extract_structured_io_and_stages(files)
+    labeled.extend(structured_labeled)
 
     deduplicated = []
     seen_labels = set()
@@ -731,6 +733,18 @@ def analyze_skill_data(data):
         )
 
     stages = _extract_stages(documentation_lines)
+    stages.extend(structured_stages)
+    unique_stages = []
+    seen_stages = set()
+    for stage in stages:
+        key = (
+            str(stage.get("source", "")),
+            str(stage.get("title", "")).strip().casefold(),
+        )
+        if key not in seen_stages:
+            seen_stages.add(key)
+            unique_stages.append(stage)
+    stages = unique_stages
     stage_documentation = []
 
     for index, stage in enumerate(stages[:100]):
