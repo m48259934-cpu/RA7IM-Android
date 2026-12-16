@@ -32,6 +32,9 @@ type Message = {
   attachments?: Attachment[];
   question_task_id?: string;
   question_skill_id?: string;
+  is_question?: boolean;
+  question_text?: string;
+  question_options?: string[];
 };
 type Chat = { id: string; title: string; messages: Message[]; project_id?: string };
 type Project = { id: string; name: string; created_at: number };
@@ -194,6 +197,21 @@ export default function App() {
     const timer = window.setInterval(() => { loadTasks(); }, 2500);
     return () => window.clearInterval(timer);
   }, [busy, tasks, loadTasks]);
+
+  useEffect(() => {
+    const lastMessage = active?.messages?.[active.messages.length - 1];
+    if (lastMessage?.is_question && typeof lastMessage.question_text === 'string') {
+      setQuestion({
+        text: lastMessage.question_text,
+        options: Array.isArray(lastMessage.question_options) ? lastMessage.question_options : [],
+        ...(lastMessage.question_task_id ? { task_id: lastMessage.question_task_id } : {}),
+        ...(lastMessage.question_skill_id ? { skill_id: lastMessage.question_skill_id } : {})
+      });
+    } else {
+      setQuestion(null);
+      setAnswer('');
+    }
+  }, [chatId, active?.messages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -405,6 +423,9 @@ export default function App() {
           const questionMessage: Message = {
             role: 'assistant',
             text: questionText + optionLines,
+            is_question: true,
+            question_text: questionText,
+            question_options: Array.isArray(event.options) ? event.options.map(String) : [],
             ...(typeof event.task_id === 'string' && /^[a-f0-9]{32}$/i.test(event.task_id)
               ? { question_task_id: event.task_id } : {}),
             ...(typeof event.skill_id === 'string' && event.skill_id.trim()

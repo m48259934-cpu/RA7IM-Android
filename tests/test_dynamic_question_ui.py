@@ -27,6 +27,14 @@ class DynamicQuestionUiTests(unittest.TestCase):
         self.assertIn("m.question_task_id", self.source)
         self.assertIn("m.question_skill_id", self.source)
 
+    def test_pending_question_and_options_are_saved_for_chat_restore(self):
+        self.assertIn("is_question?: boolean", self.source)
+        self.assertIn("question_text?: string", self.source)
+        self.assertIn("question_options?: string[]", self.source)
+        self.assertIn("is_question: true", self.source)
+        self.assertIn("lastMessage?.is_question", self.source)
+        self.assertIn("lastMessage.question_options", self.source)
+
     def test_answer_is_sent_as_a_new_user_turn(self):
         self.assertIn("function answerQuestion()", self.source)
         self.assertIn("send(value);", self.source)
