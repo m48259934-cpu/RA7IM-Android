@@ -156,7 +156,7 @@ DOCUMENT_EXTRACTION_EXTENSIONS = {
 }
 
 
-def read_uploaded_document(attachment_id, offset=0, limit=8000):
+def read_uploaded_document(attachment_id, offset=0, limit=8000, cache=None):
     """Safely retrieve extracted text from a previously uploaded document."""
     try:
         valid_id = (
@@ -192,14 +192,33 @@ def read_uploaded_document(attachment_id, offset=0, limit=8000):
     if size <= 0 or size > MAX_DOCUMENT_BYTES:
         raise ValueError("حجم الملف المرفق غير صالح")
 
-    raw_data = target.read_bytes()
-    if target.suffix.lower() not in DOCUMENT_EXTRACTION_EXTENSIONS and bytes([0]) in raw_data:
-        raise ValueError("هذا الملف ليس ملفًا نصيًا")
-    content = extract_document_text(raw_data, target.suffix.lower())
-    if not isinstance(content, str) or not content.strip():
-        raise ValueError("تعذر استخراج نص من الملف")
-    if len(content) > MAX_DOCUMENT_CHARS:
-        raise ValueError("النص المستخرج يتجاوز حد المعاينة الآمنة")
+    cached = cache.get(attachment_id) if isinstance(cache, dict) else None
+    if cached is not None:
+        # The request-scoped cache is an immutable snapshot: every chunk in this
+        # request comes from the same extraction, even if the upload changes later.
+        content = cached["content"]
+        cached_name = cached["name"]
+        cached_format = cached["format"]
+        cached_size = cached["size"]
+    else:
+        raw_data = target.read_bytes()
+        if target.suffix.lower() not in DOCUMENT_EXTRACTION_EXTENSIONS and bytes([0]) in raw_data:
+            raise ValueError("هذا الملف ليس ملفًا نصيًا")
+        content = extract_document_text(raw_data, target.suffix.lower())
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("تعذر استخراج نص من الملف")
+        if len(content) > MAX_DOCUMENT_CHARS:
+            raise ValueError("النص المستخرج يتجاوز حد المعاينة الآمنة")
+        cached_name = target.name
+        cached_format = target.suffix.lower().lstrip(".")
+        cached_size = size
+        if isinstance(cache, dict):
+            cache[attachment_id] = {
+                "content": content,
+                "name": cached_name,
+                "format": cached_format,
+                "size": cached_size,
+            }
     if offset > len(content):
         raise ValueError("موضع القراءة يتجاوز نهاية الملف")
     chunk = content[offset:offset + limit]
@@ -207,9 +226,9 @@ def read_uploaded_document(attachment_id, offset=0, limit=8000):
     return {
         "ok": True,
         "attachment_id": attachment_id,
-        "name": target.name,
-        "format": target.suffix.lower().lstrip("."),
-        "size": size,
+        "name": cached_name,
+        "format": cached_format,
+        "size": cached_size,
         "offset": offset,
         "next_offset": next_offset,
         "total_chars": len(content),
@@ -2361,12 +2380,19 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                     raise
 
+            # Cache extracted text only for this request. This avoids reopening and
+            # reparsing large PDF/DOCX/XLSX files for every 8k-character chunk.
+            attached_document_cache = {}
+
             def read_attached_document_handler(attachment_id, offset=0, limit=8000):
                 # The model may read only documents actually attached in this request.
                 if attachment_id not in document_by_id:
                     raise ValueError("معرّف المستند ليس ضمن مرفقات هذه المحادثة")
                 return read_uploaded_document(
-                    attachment_id, offset=offset, limit=limit
+                    attachment_id,
+                    offset=offset,
+                    limit=limit,
+                    cache=attached_document_cache,
                 )
 
             def propose_project_change_handler(path, content, reason):

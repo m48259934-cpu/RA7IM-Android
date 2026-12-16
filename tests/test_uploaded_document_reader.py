@@ -38,6 +38,30 @@ class UploadedDocumentReaderTests(unittest.TestCase):
         self.assertTrue(third["eof"])
         self.assertEqual(third["total_chars"], 10)
 
+    def test_request_cache_extracts_once_and_returns_consistent_chunks(self):
+        cache = {}
+        with patch.object(server, "extract_document_text", wraps=server.extract_document_text) as extract:
+            first = server.read_uploaded_document(self.attachment_id, 0, 4, cache=cache)
+            # Simulate an upload file changing while the agent is reading it.
+            self.path.write_text("XXXXXXXXXX", encoding="utf-8")
+            second = server.read_uploaded_document(self.attachment_id, 4, 4, cache=cache)
+            third = server.read_uploaded_document(self.attachment_id, 8, 4, cache=cache)
+
+        self.assertEqual(first["content"], "abcd")
+        self.assertEqual(second["content"], "efgh")
+        self.assertEqual(third["content"], "ij")
+        self.assertEqual(third["total_chars"], 10)
+        self.assertEqual(extract.call_count, 1)
+
+    def test_cache_is_isolated_between_requests(self):
+        first_cache = {}
+        second_cache = {}
+        first = server.read_uploaded_document(self.attachment_id, 0, 4, cache=first_cache)
+        self.path.write_text("klmnopqrst", encoding="utf-8")
+        second = server.read_uploaded_document(self.attachment_id, 0, 4, cache=second_cache)
+        self.assertEqual(first["content"], "abcd")
+        self.assertEqual(second["content"], "klmn")
+
     def test_extracts_powerpoint_slides_in_order(self):
         package = BytesIO()
         with zipfile.ZipFile(package, "w") as archive:
