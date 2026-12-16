@@ -508,35 +508,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(403, {"ok": False, "error": "الطلب غير صادر من التطبيق المحلي"})
         return True
 
-    def list_skills(self):
-        root = ROOT / "storage" / "skills"
-        skills = []
-        if root.is_dir():
-            for folder in sorted(root.iterdir()):
-                skill_file = folder / "SKILL.md"
-                if not folder.is_dir() or not skill_file.is_file():
-                    continue
-                try:
-                    content = skill_file.read_text(encoding="utf-8")
-                    name = folder.name
-                    description = ""
-                    for line in content.splitlines():
-                        if line.startswith("name:"):
-                            name = line.split(":", 1)[1].strip().strip("\\\"'")
-                        elif line.startswith("description:"):
-                            description = line.split(":", 1)[1].strip().strip("\\\"'")
-                    file_count = sum(1 for item in folder.rglob("*") if item.is_file())
-                    skills.append({
-                        "id": folder.name,
-                        "name": name,
-                        "description": description,
-                        "file_count": file_count,
-                        "path": str(folder.relative_to(ROOT))
-                    })
-                except (OSError, UnicodeError):
-                    continue
-        return skills
-
     def do_GET(self):
         if self.reject_untrusted_request():
             return
@@ -1000,7 +971,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(500, {"ok": False, "error": "تعذر حفظ الصورة"})
 
     def agent_read_skill_source_file(self, skill_id, path, skill_attachment=None, offset=0, limit=8000):
-        """Read a bounded text file from an installed or request-attached skill without creating a task."""
+        """Read a bounded text file from a skill attached to this conversation only."""
         from pathlib import PurePosixPath
 
         if not isinstance(skill_id, str) or not skill_id.strip() or len(skill_id) > 200:
@@ -1228,15 +1199,9 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Task ID is missing")
 
         skill_id = skill_id.strip()
-        skill = (
-            skill_attachment
-            if skill_attachment is not None
-            else next(
-                (item for item in self.list_skills()
-                 if item.get("id") == skill_id),
-                {},
-            )
-        )
+        if not isinstance(skill_attachment, dict) or skill_attachment.get("skill_id") != skill_id:
+            raise ValueError("يجب إرفاق المهارة في المحادثة الحالية")
+        skill = skill_attachment
         status = plan.get("status", "unknown")
         state = task.get("state", "unknown")
 
@@ -2520,7 +2485,6 @@ class Handler(BaseHTTPRequestHandler):
                 "list_task_outputs": list_task_outputs,
                 "read_uploaded_document": read_attached_document_handler,
                 "read_task_output": read_task_output,
-                "list_installed_skills": self.agent_list_installed_skills,
                 "assess_skill_for_task": assess_skill_handler,
                 "read_skill_source_file": read_skill_source_handler,
                 "read_task_skill_file": read_skill_handler,
