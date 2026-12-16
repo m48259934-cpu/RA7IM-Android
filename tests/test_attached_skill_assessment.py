@@ -56,6 +56,7 @@ class AttachedSkillAssessmentTests(unittest.TestCase):
                 available_inputs=["audio"],
                 attachments=[],
                 skill_attachment=attachment,
+                task_id="a" * 32,
             )
 
         request = mocked.call_args.args[0]
@@ -67,9 +68,19 @@ class AttachedSkillAssessmentTests(unittest.TestCase):
         )
         self.assertEqual(payload["skill_id"], "synthetic-skill")
         self.assertEqual(payload["available_inputs"], ["audio"])
+        self.assertEqual(payload["task_id"], "a" * 32)
         self.assertEqual(result["task_card"]["task_id"], task_id)
         self.assertFalse(result["executed_skill_code"])
         self.assertFalse(result["installed_anything"])
+
+    def test_invalid_resume_task_id_is_rejected_before_http(self):
+        with patch("assistant.server.urlopen") as mocked:
+            with self.assertRaises(ValueError):
+                self.handler.agent_assess_skill_for_task(
+                    "synthetic-skill",
+                    task_id="not-a-uuid",
+                )
+        mocked.assert_not_called()
 
     def test_invalid_attachment_id_is_rejected_before_http(self):
         attachment = {
