@@ -51,7 +51,7 @@ def format_memory_context(results):
             "- محادثة: {title} | الدور: {role} | المقتطف: {text}".format(
                 title=item["title"][:120],
                 role=item["role"],
-                text=item["text"].replace("\\x00", " "),
+                text=item["text"].replace("\x00", " "),
             )
         )
-    return "\\n".join(lines)[:7000]
+    return "\n".join(lines)[:7000]
