@@ -1323,7 +1323,7 @@ export default function App() {
                   </div>
                 </motion.article>
                 {i === latestUserMessageIndex && (
-                  (busy || toolActivity.length > 0 || tasks.length > 0 || projectChanges.some(change => change.chat_id === chatId)) && <section className="agent-activity" aria-label="تدفق عمل RA7IM">
+                  (busy || toolActivity.length > 0 || tasks.length > 0 || projectChanges.some(change => change.chat_id === chatId)) && <section className={`agent-activity ${busy ? 'is-busy' : ''}`} aria-label="تدفق عمل RA7IM">
                     <div className="agent-activity-head">
                       <span className="agent-activity-mark"><Sparkles size={15} /></span>
                       <span><b>{busy ? 'RA7IM يعمل على طلبك' : 'ملخص العمل'}</b><small>{busy ? status : 'تسلسل الأدوات والعمليات التي نُفذت في هذه المحادثة'}</small></span>
