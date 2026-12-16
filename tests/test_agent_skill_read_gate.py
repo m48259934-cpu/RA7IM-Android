@@ -3,6 +3,7 @@ import unittest
 from assistant.server import (
     _record_skill_source_read,
     _require_complete_skill_source_read,
+    _require_complete_task_skill_read,
 )
 
 
@@ -18,6 +19,36 @@ def chunk(offset, content, total, eof):
 
 
 class AgentSkillReadGateTests(unittest.TestCase):
+    def test_stage_execution_requires_complete_current_turn_task_document(self):
+        reads = {}
+        _record_skill_source_read(
+            reads, "task-123", "references/guide.md", 0,
+            chunk(0, "first", 10, False),
+        )
+        with self.assertRaises(PermissionError):
+            _require_complete_task_skill_read(
+                reads, "task-123", "references/guide.md"
+            )
+
+        _record_skill_source_read(
+            reads, "task-123", "references/guide.md", 5,
+            chunk(5, "last", 9, True),
+        )
+        self.assertTrue(_require_complete_task_skill_read(
+            reads, "task-123", "references/guide.md"
+        ))
+
+    def test_stage_document_read_for_another_task_does_not_unlock_execution(self):
+        reads = {}
+        _record_skill_source_read(
+            reads, "task-other", "SKILL.md", 0,
+            chunk(0, "complete", 8, True),
+        )
+        with self.assertRaises(PermissionError):
+            _require_complete_task_skill_read(
+                reads, "task-current", "SKILL.md"
+            )
+
     def test_partial_skill_document_cannot_authorize_assessment(self):
         reads = {}
         _record_skill_source_read(
