@@ -43,6 +43,15 @@ def _android_release():
         return None
 
 
+def evaluate_model_storage(free_gb, model_size_gb=2.58, headroom_gb=0.5):
+    required_gb = model_size_gb + headroom_gb
+    return {
+        "model_file_gb": model_size_gb,
+        "recommended_free_gb": round(required_gb, 2),
+        "sufficient": free_gb is not None and free_gb >= required_gb,
+    }
+
+
 def collect_diagnostics(model_dir=None):
     root = Path(model_dir or Path.home()).expanduser()
     try:
@@ -62,6 +71,7 @@ def collect_diagnostics(model_dir=None):
         "android_release": _android_release(),
         "memory": _memory_kib(),
         "storage": disk_info,
+        "local_model_storage_check": evaluate_model_storage(disk_info["free_gb"]),
     }
 
 
