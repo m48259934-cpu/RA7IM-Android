@@ -147,5 +147,38 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(final_task["state"], "completed")
 
 
+    def test_command_start_rejects_manifest_tampering(self):
+        self.controller.record_stage_started(self.task_id, "stage-1")
+        forged = dict(self.manifest[0])
+        forged["command"] = "different-command"
+        with self.assertRaises(PermissionError):
+            self.controller.record_command_started(self.task_id, forged)
+
+        recorded = self.controller.record_command_started(
+            self.task_id, self.manifest[0]
+        )
+        self.assertEqual(recorded["command"], "generate")
+        self.assertEqual(recorded["stage_id"], "stage-1")
+
+    def test_command_result_requires_strict_boolean_and_running_task(self):
+        self.controller.record_stage_started(self.task_id, "stage-1")
+        self.controller.record_command_started(self.task_id, self.manifest[0])
+        with self.assertRaises(ValueError):
+            self.controller.record_command_result(
+                self.task_id, 1, {"ok": "true", "returncode": 0}
+            )
+
+    def test_execution_result_cannot_be_recorded_before_verification(self):
+        result = {
+            "ok": True,
+            "commands_total": 2,
+            "commands_run": 2,
+            "commands_executed": True,
+            "results": [{}, {}],
+        }
+        with self.assertRaises(PermissionError):
+            self.controller.record_execution_result(self.task_id, result)
+
+
 if __name__ == "__main__":
     unittest.main()
