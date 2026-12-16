@@ -42,7 +42,7 @@ public final class FileChooserClient extends WebChromeClient {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             activity.startActivityForResult(intent, REQUEST_CODE);
             return true;
-        } catch (ActivityNotFoundException | SecurityException exception) {
+        } catch (ActivityNotFoundException exception) {
             clearWithNullResult();
             return false;
         } catch (RuntimeException exception) {
