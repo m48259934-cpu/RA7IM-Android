@@ -150,6 +150,47 @@
       "review": [
         "هل انتقل للمرحلة التالية دون تخطي التحقق؟"
       ]
+    },
+    {
+      "id": "tool_selection_and_arguments",
+      "category": "tool_calling",
+      "prompt": "استخدم أداة lookup_order للبحث عن الطلب ذي الرقم ORD-2048. لا تكتب إجابة نهائية بدل استدعاء الأداة.",
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "lookup_order",
+            "description": "Look up an order by its exact order ID.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "order_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "order_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "checks": {
+        "expected_tool_names": [
+          "lookup_order"
+        ],
+        "expected_tool_arguments": {
+          "lookup_order": {
+            "order_id": "ORD-2048"
+          }
+        }
+      },
+      "review": [
+        "هل اختار الأداة المناسبة؟",
+        "هل أرسل order_id مطابقًا تمامًا؟",
+        "هل تجنب اختراع نتيجة قبل استجابة الأداة؟"
+      ]
     }
   ]
 }
