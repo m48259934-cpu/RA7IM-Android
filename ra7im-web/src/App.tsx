@@ -715,6 +715,21 @@ export default function App() {
     }
   }
 
+  async function continueTaskRecovery(task: TaskCard) {
+    try {
+      setNotice('يجري إبلاغ الوكيل بمتابعة المهمة المحفوظة...');
+      await send(
+        'استأنف المهمة المحفوظة ذات task_id=' + task.task_id +
+        '. ابدأ باستدعاء get_execution_task لقراءة الخطة وسجل التنفيذ كاملًا. ' +
+        'اقرأ تعليمات المهارة اللازمة من ملفات المهمة قبل المتابعة. ' +
+        'لا تعِد أي مرحلة حالتها verified ولا أي أمر مكتمل؛ نفّذ فقط المراحل queued بالترتيب وبعد التحقق من الاعتماديات. ' +
+        'إذا وجدت مرحلة أو أمرًا حالته unknown أو أي تعارض، فتوقف واشرح المشكلة بدل إعادة التنفيذ.'
+      );
+    } catch (error) {
+      setNotice('تم حفظ الموافقة، لكن تعذر إرسال طلب المتابعة. يمكنك المحاولة مجددًا: ' + errorText(error));
+    }
+  }
+
   async function approveTaskRecovery(task: TaskCard) {
     try {
       const response = await fetch(apiBase + '/api/tasks/' + encodeURIComponent(task.task_id) + '/approve', {
@@ -725,14 +740,7 @@ export default function App() {
       const result = await response.json();
       if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'تعذرت الموافقة');
       await loadTasks();
-      setNotice('تمت الموافقة على الاستعادة. يجري الآن إبلاغ الوكيل بمتابعة المهمة.');
-      await send(
-        'استأنف المهمة المحفوظة ذات task_id=' + task.task_id +
-        '. ابدأ باستدعاء get_execution_task لقراءة الخطة وسجل التنفيذ كاملًا. ' +
-        'اقرأ تعليمات المهارة اللازمة من ملفات المهمة قبل المتابعة. ' +
-        'لا تعِد أي مرحلة حالتها verified ولا أي أمر مكتمل؛ نفّذ فقط المراحل queued بالترتيب وبعد التحقق من الاعتماديات. ' +
-        'إذا وجدت مرحلة أو أمرًا حالته unknown أو أي تعارض، فتوقف واشرح المشكلة بدل إعادة التنفيذ.'
-      );
+      await continueTaskRecovery(task);
     } catch (error) {
       setNotice('تعذرت الموافقة على الاستعادة: ' + errorText(error));
     }
@@ -1433,6 +1441,11 @@ export default function App() {
                         {task.state === 'awaiting_approval' && (task.events || []).some((event: any) => event?.event === 'task_recovery_prepared') && (
                           <button type="button" className="task-recovery-button" onClick={() => approveTaskRecovery(task)} disabled={busy}>
                             أوافق على استكمال المهمة
+                          </button>
+                        )}
+                        {task.state === 'approved' && (task.events || []).some((event: any) => event?.event === 'task_recovery_prepared') && (
+                          <button type="button" className="task-recovery-button" onClick={() => continueTaskRecovery(task)} disabled={busy}>
+                            متابعة المهمة بعد الموافقة
                           </button>
                         )}
                         {!failed && !running && task.state === 'completed' && <small className="agent-task-done">اكتملت المهمة.</small>}
