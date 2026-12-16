@@ -2031,8 +2031,10 @@ class Handler(BaseHTTPRequestHandler):
                     message.pop("attachment_type", None)
                     message.pop("attachment_name", None)
 
+            document_by_id = {
+                item["id"]: item for item in document_attachments
+            }
             if document_attachments:
-                document_by_id = {item["id"]: item for item in document_attachments}
                 total_document_chars = 0
                 for message in request_messages[1:]:
                     if not isinstance(message, dict):
