@@ -497,7 +497,7 @@ def _extract_stages(skill_lines):
     plain_section_heading_pattern = re.compile(r"^()(.{2,80}?)\s*[:：]\s*$")
     numbered_heading = re.compile(
         r"^(?:\d+[\).:]?\s+|step\s+\d+\b|phase\s+\d+\b|"
-        r"étape\s+\d+\b|paso\s+\d+\b|schritt\s+\d+\b|"
+        r"étape\s+\d+\b|etape\s+\d+\b|paso\s+\d+\b|etapa\s+\d+\b|schritt\s+\d+\b|stage\s+\d+\b|"
         r"مرحلة\s*\d+\b|خطوة\s*\d+\b)",
         re.I,
     )
@@ -512,7 +512,7 @@ def _extract_stages(skill_lines):
 
         text = item["text"].strip()
         if re.match(
-            r"^(?:step|phase|étape|paso|schritt|مرحلة|خطوة)\s+\d+\b",
+            r"^(?:step|stage|phase|étape|etape|paso|etapa|schritt|مرحلة|خطوة)\s+\d+\b",
             text, re.I
         ):
             stages.append({
@@ -526,6 +526,18 @@ def _extract_stages(skill_lines):
         heading = markdown_heading_pattern.match(text)
         if heading is None and not re.match(r"^\d+[.)]\s+", text):
             heading = plain_section_heading_pattern.match(text)
+        if heading is None:
+            for kind, pattern in section_patterns:
+                if re.match(pattern, text, re.I):
+                    heading = re.match(r"^()(.+)$", text)
+                    break
+        if heading is None and index + 1 < len(skill_lines):
+            following = skill_lines[index + 1]
+            if (
+                following["source"] == item["source"]
+                and re.fullmatch(r"[-=~^]{3,}", following["text"].strip())
+            ):
+                heading = re.match(r"^()(.+)$", text)
 
         if heading:
             level = len(heading.group(1) or "")
@@ -549,7 +561,7 @@ def _extract_stages(skill_lines):
 
             if numbered_heading.match(title) and (
                 section_kind or re.match(
-                    r"^(?:step|phase|étape|paso|schritt|مرحلة|خطوة)\b",
+                    r"^(?:step|stage|phase|étape|etape|paso|etapa|schritt|مرحلة|خطوة)\b",
                     title, re.I
                 )
             ):
