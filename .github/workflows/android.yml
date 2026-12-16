@@ -71,11 +71,19 @@ jobs:
       - name: Build APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Report APK size
+      - name: Enforce APK size and report exact bytes
         run: |
           APK=$(find app/build/outputs/apk/debug -name '*.apk' -type f | head -n 1)
           test -n "$APK"
-          ls -lh "$APK"
+          APK_BYTES=$(stat -c%s "$APK")
+          MIN_BYTES=$((60 * 1024 * 1024))
+          echo "APK: $APK"
+          echo "APK_BYTES=$APK_BYTES"
+          echo "APK_MIB=$(awk -v n="$APK_BYTES" 'BEGIN { printf "%.2f", n / 1048576 }')"
+          if [ "$APK_BYTES" -lt "$MIN_BYTES" ]; then
+            echo "::error::APK is below the required 60 MiB minimum."
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
