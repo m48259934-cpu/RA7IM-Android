@@ -1,5 +1,5 @@
 import unittest
-from engine.runtime.stage_execution import execute_manifest_by_stage
+from engine.runtime.stage_execution import execute_manifest_by_stage, execute_single_stage
 
 
 class FakeController:
