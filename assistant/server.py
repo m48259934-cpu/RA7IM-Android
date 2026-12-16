@@ -38,12 +38,53 @@ def extract_document_text(data, extension):
         reader = PdfReader(BytesIO(data))
         if len(reader.pages) > 100: raise ValueError('ملف PDF يتجاوز حد 100 صفحة')
         return '\n'.join((page.extract_text() or '') for page in reader.pages)
-    if extension not in {'.docx', '.xlsx', '.pptx'}: return data.decode('utf-8-sig')
+    if extension not in {'.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp'}: return data.decode('utf-8-sig')
     try:
         with zipfile.ZipFile(BytesIO(data)) as archive:
             infos = archive.infolist()
             if len(infos) > 2000 or sum(item.file_size for item in infos) > 30 * 1024 * 1024:
                 raise ValueError('المستند المضغوط يتجاوز حدود الاستخراج الآمنة')
+            if extension in {'.odt', '.ods', '.odp'}:
+                root = ET.fromstring(archive.read('content.xml'))
+                output = []
+                if extension == '.odp':
+                    pages = [node for node in root.iter() if node.tag.endswith('}page')]
+                    for index, page in enumerate(pages[:200], 1):
+                        paragraphs = []
+                        for paragraph in page.iter():
+                            if paragraph.tag.endswith('}p') or paragraph.tag.endswith('}h'):
+                                value = ''.join(node.text or '' for node in paragraph.iter()
+                                                if node.tag.endswith('}span') or node.tag.endswith('}s'))
+                                if not value:
+                                    value = ''.join(node.text or '' for node in paragraph.iter()
+                                                    if node.text)
+                                if value.strip():
+                                    paragraphs.append(value.strip())
+                        if paragraphs:
+                            output.append('[الشريحة ' + str(index) + ']\\n' + '\\n'.join(paragraphs))
+                    return '\\n\\n'.join(output)
+                if extension == '.ods':
+                    tables = [node for node in root.iter() if node.tag.endswith('}table')]
+                    for table_index, table in enumerate(tables[:50], 1):
+                        output.append('[ورقة ' + str(table_index) + ']')
+                        for row in (node for node in table.iter() if node.tag.endswith('}table-row')):
+                            cells = []
+                            for cell in row:
+                                if not (cell.tag.endswith('}table-cell') or cell.tag.endswith('}covered-table-cell')):
+                                    continue
+                                value = ''.join(node.text or '' for node in cell.iter()
+                                                if node.tag.endswith('}p') or node.tag.endswith('}span'))
+                                cells.append(value.strip())
+                            output.append('\\t'.join(cells))
+                    return '\\n'.join(output)
+                paragraphs = []
+                for paragraph in root.iter():
+                    if paragraph.tag.endswith('}p') or paragraph.tag.endswith('}h'):
+                        value = ''.join(node.text or '' for node in paragraph.iter()
+                                        if node.text)
+                        if value.strip():
+                            paragraphs.append(value.strip())
+                return '\\n'.join(paragraphs)
             if extension == '.docx':
                 root = ET.fromstring(archive.read('word/document.xml'))
                 paragraphs = []
@@ -103,7 +144,7 @@ def extract_document_text(data, extension):
 DOCUMENT_EXTENSIONS = {
     ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
     ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
-    ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx", ".pptx",
+    ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx", ".pptx",\n    ".odt", ".ods", ".odp",
 }
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 MAX_DOCUMENT_CHARS = 500_000
@@ -839,7 +880,7 @@ class Handler(BaseHTTPRequestHandler):
             if extension not in allowed_extensions:
                 return self.send_json(415, {
                     "ok": False,
-                    "error": "الصيغ المدعومة: TXT وMD وCSV وJSON وXML وHTML وملفات الشيفرة وPDF وDOCX وXLSX وPPTX"
+                    "error": "الصيغ المدعومة: TXT وMD وCSV وJSON وXML وHTML وملفات الشيفرة وPDF وDOCX وXLSX وPPTX وODT وODS وODP"
                 })
             data = uploaded.get_payload(decode=True)
             if not data or len(data) > 10 * 1024 * 1024:
