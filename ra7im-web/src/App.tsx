@@ -899,7 +899,7 @@ export default function App() {
             </div>
           </div> : <div className="message-list">
             {messages.map((m, i) => (
-              <React.Fragment key={i}>
+              <div key={i} className="message-group">
                 <motion.article initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }}
                   className={'message ' + m.role}>
                   {m.role === 'assistant' && <div className="assistant-avatar">R</div>}
@@ -946,7 +946,7 @@ export default function App() {
                     })}
                   </section>
                 )}
-              </React.Fragment>
+              </div>
             ))}
 
             <div ref={bottomRef} />
