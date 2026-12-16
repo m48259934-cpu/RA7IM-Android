@@ -3,6 +3,8 @@ name: RA7IM Android Build
 on:
   push:
     branches: [main, claude-grade-rebuild, ra7im-v2-core]
+  pull_request:
+    branches: [main, claude-grade-rebuild]
   workflow_dispatch:
 
 concurrency:
