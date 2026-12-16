@@ -177,24 +177,37 @@ def load_project_context():
     return SYSTEM_PROMPT
 
 def _latest_followup_task_reference(messages):
-    """Return the task reference only when the latest user turn directly answers a prior agent question."""
+    """Resolve the immediately preceding agent question across expanded user attachments."""
     if not isinstance(messages, list) or len(messages) < 2:
         return None
-    latest_user = messages[-1]
-    previous_assistant = messages[-2]
-    if (
-        not isinstance(latest_user, dict)
-        or latest_user.get("role") != "user"
-        or not isinstance(previous_assistant, dict)
-        or previous_assistant.get("role") != "assistant"
-    ):
+
+    # A single user turn may be expanded into several consecutive user messages
+    # when it contains multiple attachments. The assistant question is still the
+    # nearest assistant message before that whole user turn, not necessarily -2.
+    if not isinstance(messages[-1], dict) or messages[-1].get("role") != "user":
         return None
+
+    previous_assistant = None
+    for item in reversed(messages[:-1]):
+        if not isinstance(item, dict):
+            continue
+        role = item.get("role")
+        if role == "user":
+            continue
+        if role == "assistant":
+            previous_assistant = item
+        break
+
+    if previous_assistant is None:
+        return None
+
     content = previous_assistant.get("content")
     if not isinstance(content, str):
         return None
+
     match = re.search(
-        r"(?:\\n|\s)*مرجع المهمة الحالي:\s*task_id=([a-f0-9]{32})"
-        r"\s*;\s*skill_id=([A-Za-z0-9][A-Za-z0-9_-]{0,79})",
+        r"(?:\\n|\\s)*مرجع المهمة الحالي:\\s*task_id=([a-f0-9]{32})"
+        r"\\s*;\\s*skill_id=([A-Za-z0-9][A-Za-z0-9._-]{0,79})",
         content,
         re.IGNORECASE,
     )
