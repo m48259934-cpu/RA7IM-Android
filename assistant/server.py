@@ -187,8 +187,8 @@ def _latest_followup_task_reference(messages):
     if not isinstance(content, str):
         return None
     match = re.search(
-        r"(?:\\\\n|\\s)*مرجع المهمة الحالي:\\s*task_id=([a-f0-9]{32})"
-        r"\\s*;\\s*skill_id=([A-Za-z0-9][A-Za-z0-9_-]{0,79})",
+        r"(?:\\n|\s)*مرجع المهمة الحالي:\s*task_id=([a-f0-9]{32})"
+        r"\s*;\s*skill_id=([A-Za-z0-9][A-Za-z0-9_-]{0,79})",
         content,
         re.IGNORECASE,
     )
