@@ -21,6 +21,8 @@ type Message = {
   skill_attachment_id?: string;
   skill_id?: string;
   attachments?: Attachment[];
+  question_task_id?: string;
+  question_skill_id?: string;
 };
 type Chat = { id: string; title: string; messages: Message[]; project_id?: string };
 type Project = { id: string; name: string; created_at: number };
@@ -42,7 +44,7 @@ type TaskCard = {
   stages?: any[];
   stage_progress?: any[];
 };
-type Question = { text: string; options: string[] };
+type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
 
 function makeId() {
   try {
@@ -323,7 +325,14 @@ export default function App() {
           const optionLines = Array.isArray(event.options) && event.options.length
             ? '\n\nالخيارات: ' + event.options.map(String).join('، ')
             : '';
-          const questionMessage: Message = { role: 'assistant', text: questionText + optionLines };
+          const questionMessage: Message = {
+            role: 'assistant',
+            text: questionText + optionLines,
+            ...(typeof event.task_id === 'string' && /^[a-f0-9]{32}$/i.test(event.task_id)
+              ? { question_task_id: event.task_id } : {}),
+            ...(typeof event.skill_id === 'string' && event.skill_id.trim()
+              ? { question_skill_id: event.skill_id.trim() } : {})
+          };
           // Preserve the exact question in the transcript for the next model turn.
           const transcript = [...history];
           if (assistantText.trim()) transcript.push({ role: 'assistant', text: assistantText.trim() });
@@ -333,7 +342,9 @@ export default function App() {
           updateMessages(id, transcript);
           setQuestion({
             text: questionText,
-            options: Array.isArray(event.options) ? event.options.map(String) : []
+            options: Array.isArray(event.options) ? event.options.map(String) : [],
+            ...(questionMessage.question_task_id ? { task_id: questionMessage.question_task_id } : {}),
+            ...(questionMessage.question_skill_id ? { skill_id: questionMessage.question_skill_id } : {})
           });
           setAnswer('');
           setStatus('ينتظر إجابتك');
@@ -366,7 +377,11 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: history.map(m => ({
-            role: m.role, content: m.text,
+            role: m.role,
+            content: m.role === 'assistant' && m.question_task_id
+              ? m.text + '\\nمرجع المهمة الحالي: task_id=' + m.question_task_id
+                + '; skill_id=' + String(m.question_skill_id || '')
+              : m.text,
             ...(m.attachment_id ? {
               attachment_id: m.attachment_id,
               attachment_name: m.attachment_name,
