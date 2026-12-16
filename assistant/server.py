@@ -21,6 +21,62 @@ from engine.runtime.execution_controller import controller
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
+from io import BytesIO
+import zipfile
+import xml.etree.ElementTree as ET
+
+def extract_document_text(data, extension):
+    if extension == '.pdf':
+        try:
+            from pypdf import PdfReader
+        except ImportError as exc:
+            raise ValueError('قراءة PDF تتطلب تثبيت مكتبة pypdf في بيئة Termux') from exc
+        reader = PdfReader(BytesIO(data))
+        if len(reader.pages) > 100: raise ValueError('ملف PDF يتجاوز حد 100 صفحة')
+        return '\n'.join((page.extract_text() or '') for page in reader.pages)
+    if extension not in {'.docx', '.xlsx'}: return data.decode('utf-8-sig')
+    try:
+        with zipfile.ZipFile(BytesIO(data)) as archive:
+            infos = archive.infolist()
+            if len(infos) > 2000 or sum(item.file_size for item in infos) > 30 * 1024 * 1024:
+                raise ValueError('المستند المضغوط يتجاوز حدود الاستخراج الآمنة')
+            if extension == '.docx':
+                root = ET.fromstring(archive.read('word/document.xml'))
+                paragraphs = []
+                for paragraph in root.iter():
+                    if paragraph.tag.endswith('}p'):
+                        parts = [node.text or '' for node in paragraph.iter() if node.tag.endswith('}t')]
+                        if parts: paragraphs.append(''.join(parts))
+                return '\n'.join(paragraphs)
+            shared = []
+            if 'xl/sharedStrings.xml' in archive.namelist():
+                root = ET.fromstring(archive.read('xl/sharedStrings.xml'))
+                shared = [''.join(node.text or '' for node in item.iter() if node.tag.endswith('}t')) for item in root if item.tag.endswith('}si')]
+            output = []
+            sheets = sorted(name for name in archive.namelist() if name.startswith('xl/worksheets/sheet') and name.endswith('.xml'))
+            for sheet_name in sheets[:50]:
+                root = ET.fromstring(archive.read(sheet_name))
+                output.append('[ورقة: ' + sheet_name.rsplit('/', 1)[-1] + ']')
+                for row in root.iter():
+                    if not row.tag.endswith('}row'): continue
+                    cells = []
+                    for cell in row:
+                        if not cell.tag.endswith('}c'): continue
+                        value = ''; cell_type = cell.attrib.get('t')
+                        if cell_type == 'inlineStr': value = ''.join(node.text or '' for node in cell.iter() if node.tag.endswith('}t'))
+                        else:
+                            value_node = next((node for node in cell if node.tag.endswith('}v')), None)
+                            if value_node is not None and value_node.text:
+                                value = value_node.text
+                                if cell_type == 's':
+                                    try: value = shared[int(value)]
+                                    except (ValueError, IndexError): value = ''
+                        cells.append(value)
+                    output.append('\t'.join(cells))
+            return '\n'.join(output)
+    except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
+        raise ValueError('بنية المستند غير صالحة أو تالفة') from exc
+
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -443,7 +499,7 @@ class Handler(BaseHTTPRequestHandler):
         allowed_extensions = {
             ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
             ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
-            ".yml", ".log", ".sql", ".toml", ".ini"
+            ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx"
         }
         try:
             length = self.get_content_length()
@@ -473,14 +529,19 @@ class Handler(BaseHTTPRequestHandler):
             data = uploaded.get_payload(decode=True)
             if not data or len(data) > 10 * 1024 * 1024:
                 return self.send_json(400, {"ok": False, "error": "الملف فارغ أو يتجاوز 10MB"})
-            if b"\x00" in data:
-                return self.send_json(415, {"ok": False, "error": "هذا الملف ليس ملفًا نصيًا"})
             try:
-                decoded = data.decode("utf-8-sig")
+                if extension in {".pdf", ".docx", ".xlsx"}:
+                    decoded = extract_document_text(data, extension)
+                else:
+                    if b"\x00" in data:
+                        return self.send_json(415, {"ok": False, "error": "هذا الملف ليس ملفًا نصيًا"})
+                    decoded = data.decode("utf-8-sig")
             except UnicodeDecodeError:
                 return self.send_json(415, {"ok": False, "error": "الملف النصي يجب أن يكون بترميز UTF-8"})
+            except ValueError as exc:
+                return self.send_json(415, {"ok": False, "error": str(exc)})
             if not decoded.strip():
-                return self.send_json(400, {"ok": False, "error": "الملف لا يحتوي على نص"})
+                return self.send_json(400, {"ok": False, "error": "تعذر استخراج نص من الملف"})
             file_id = uuid.uuid4().hex
             storage_root = ROOT / "storage"
             file_dir = storage_root / "files"
@@ -1254,7 +1315,7 @@ class Handler(BaseHTTPRequestHandler):
                     allowed_extensions = {
                         ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
                         ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
-                        ".yml", ".log", ".sql", ".toml", ".ini"
+                        ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx"
                     }
                     matches = [
                         p for p in document_dir.glob(attachment_id + ".*")
@@ -1568,12 +1629,12 @@ class Handler(BaseHTTPRequestHandler):
                         continue
                     document = document_by_id[attachment_id]
                     raw_document = document["path"].read_bytes()
-                    if b"\x00" in raw_document:
-                        return self.send_json(415, {"error": "الملف المرفق ليس ملفًا نصيًا صالحًا"})
                     try:
-                        document_text = raw_document.decode("utf-8-sig")
+                        document_text = extract_document_text(raw_document, document["path"].suffix.lower())
                     except UnicodeDecodeError:
                         return self.send_json(415, {"error": "تعذر قراءة الملف النصي؛ يجب أن يكون UTF-8"})
+                    except ValueError as exc:
+                        return self.send_json(415, {"error": str(exc)})
                     remaining = max(0, 120000 - total_document_chars)
                     if remaining <= 0:
                         return self.send_json(413, {"error": "تجاوزت المرفقات حد النص الإجمالي"})
