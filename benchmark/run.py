@@ -168,7 +168,7 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
     for index, checkpoint in enumerate(cycle.get("resume_completed", [])):
         if not isinstance(checkpoint, dict) or not isinstance(checkpoint.get("name"), str):
             raise ValueError("Invalid resume checkpoint")
-        if checkpoint["name"] not in fixtures or "arguments" not in checkpoint or "mock_result" not in checkpoint:
+        if "arguments" not in checkpoint or "mock_result" not in checkpoint:
             raise ValueError("Incomplete resume checkpoint")
         if checkpoint["mock_result"].get("ok") is False or checkpoint["mock_result"].get("success") is False:
             raise ValueError("Resume checkpoints must represent successful stages")
