@@ -290,6 +290,30 @@ class BenchmarkRunnerTests(unittest.TestCase):
             thread.join(timeout=2)
             server.server_close()
 
+    def test_resume_rejects_failed_status_checkpoint(self):
+        case = {
+            "prompt": "استأنف المهمة.",
+            "tools": [{"type": "function", "function": {"name": "stage_one", "parameters": {"type": "object"}}}],
+            "tool_cycle": {
+                "resume_completed": [{"name": "stage_one", "arguments": {}, "mock_result": {"status": "failed"}}],
+                "mock_tool_results": {"stage_one": {"ok": True}}
+            }
+        }
+        with self.assertRaisesRegex(ValueError, "successful stages"):
+            run_tool_cycle("http://127.0.0.1:1/v1/chat/completions", "", "fake", case)
+
+    def test_resume_rejects_non_object_checkpoint_result(self):
+        case = {
+            "prompt": "استأنف المهمة.",
+            "tools": [{"type": "function", "function": {"name": "stage_one", "parameters": {"type": "object"}}}],
+            "tool_cycle": {
+                "resume_completed": [{"name": "stage_one", "arguments": {}, "mock_result": "failed"}],
+                "mock_tool_results": {"stage_one": {"ok": True}}
+            }
+        }
+        with self.assertRaisesRegex(ValueError, "must be an object"):
+            run_tool_cycle("http://127.0.0.1:1/v1/chat/completions", "", "fake", case)
+
     def test_resume_uses_completed_checkpoint_without_repeating_it(self):
         RetryResumeHandler.requests = []
         server = HTTPServer(("127.0.0.1", 0), RetryResumeHandler)
