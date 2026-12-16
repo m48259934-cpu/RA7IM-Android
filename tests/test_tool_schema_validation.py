@@ -37,6 +37,23 @@ class ToolSchemaValidationTests(unittest.TestCase):
                 },
             )
 
+    def test_enforces_numeric_minimum_and_maximum(self):
+        with self.assertRaises(ValueError):
+            validate_tool_arguments(
+                "read_task_skill_file",
+                {"path": "SKILL.md", "offset": -1},
+            )
+        with self.assertRaises(ValueError):
+            validate_tool_arguments(
+                "read_task_skill_file",
+                {"path": "SKILL.md", "limit": 8001},
+            )
+        with self.assertRaises(ValueError):
+            validate_tool_arguments(
+                "read_task_skill_file",
+                {"path": "SKILL.md", "offset": True},
+            )
+
     def test_accepts_valid_nullable_and_nested_arguments(self):
         result = validate_tool_arguments(
             "assess_skill_for_task",
