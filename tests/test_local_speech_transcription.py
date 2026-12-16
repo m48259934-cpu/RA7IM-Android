@@ -47,6 +47,9 @@ class LocalSpeechTranscriptionTests(unittest.TestCase):
         self.assertIn("window.RA7IMNative!.transcribeAudio", self.ui)
         self.assertIn("تفريغ الصوت محليًا", self.ui)
         self.assertIn("يمكنك إرفاق M4A", self.ui)
+        self.assertIn(r"/\.(mp3|wav|flac)$/i", self.ui)
+        self.assertIn("التفريغ المحلي لا يدعم هذه الصيغة", self.ui)
+        self.assertNotIn('"m4a"', self.bridge)
 
 
 if __name__ == "__main__":

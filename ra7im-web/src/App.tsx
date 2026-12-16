@@ -297,7 +297,7 @@ export default function App() {
       setNotice('أعد إرفاق الملف الصوتي لاستخدام التفريغ المحلي.');
       return;
     }
-    if (!/\\.(mp3|wav|flac)$/i.test(file.name)) {
+    if (!/\.(mp3|wav|flac)$/i.test(file.name)) {
       setNotice('التفريغ المحلي يدعم MP3 وWAV وFLAC. يمكنك إرفاق M4A وإرساله إلى RA7IM دون تفريغ محلي.');
       return;
     }
@@ -730,8 +730,8 @@ export default function App() {
           {attachments.length > 0 && <div className="attached-list">
             {attachments.map((file, index) => <div className="attached" key={file.attachment_id || file.skill_attachment_id || index}>
               {file.type === 'skill' ? <FileArchive size={17} /> : file.type === 'audio' ? <AudioLines size={17} /> : file.type === 'image' ? <ImageIcon size={17} /> : <FileText size={17} />}
-              <span><b>{file.name}</b><small>{file.type === 'skill' ? 'مهارة مرفقة — لم تثبّت' : file.type === 'audio' ? 'صوت مرفق' : file.type === 'image' ? 'صورة مرفقة' : 'مستند مرفق'}</small></span>
-              {file.type === 'audio' && /\\.(mp3|wav|flac)$/i.test(file.name) && <button
+              <span><b>{file.name}</b><small>{file.type === 'skill' ? 'مهارة مرفقة — لم تثبّت' : file.type === 'audio' ? (/\.(mp3|wav|flac)$/i.test(file.name) ? 'صوت مرفق — التفريغ المحلي متاح' : 'صوت مرفق — التفريغ المحلي لا يدعم هذه الصيغة') : file.type === 'image' ? 'صورة مرفقة' : 'مستند مرفق'}</small></span>
+              {file.type === 'audio' && /\.(mp3|wav|flac)$/i.test(file.name) && <button
                 className="transcribe-audio-btn"
                 title="تفريغ الصوت محليًا على الجهاز"
                 disabled={transcribingId === file.attachment_id}

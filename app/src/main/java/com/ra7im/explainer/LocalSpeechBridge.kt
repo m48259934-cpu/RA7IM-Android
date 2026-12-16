@@ -46,9 +46,10 @@ class LocalSpeechBridge(
                     throw IllegalArgumentException("حجم ملف الصوت غير صالح أو يتجاوز 24 ميغابايت")
                 }
 
-                val extension = fileName.substringAfterLast('.', "mp3")
-                    .lowercase(Locale.ROOT)
-                    .takeIf { it in setOf("mp3", "wav", "flac") } ?: "mp3"
+                val extension = fileName.substringAfterLast('.', "mp3").lowercase(Locale.ROOT)
+                if (extension !in setOf("mp3", "wav", "flac")) {
+                    throw IllegalArgumentException("صيغة الصوت غير مدعومة للتفريغ المحلي؛ استخدم MP3 أو WAV أو FLAC")
+                }
                 val currentAudioFile = File.createTempFile("ra7im-audio-", ".$extension", appContext.cacheDir)
                 audioFile = currentAudioFile
                 currentAudioFile.writeBytes(audioBytes)
