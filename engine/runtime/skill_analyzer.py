@@ -295,10 +295,7 @@ def _extract_labeled(text, source, line):
         if not value:
             continue
 
-        is_input = label in {
-            "input", "inputs", "required input", "user input",
-            "المدخل", "المدخلات",
-        }
+        is_input = label in INPUT_KEYS
 
         found.append({
             "value": value,
