@@ -287,7 +287,7 @@ export default function App() {
     let history = [...(chats.find(c => c.id === id)?.messages || []), userMessage];
     updateMessages(id, history);
     setPrompt('');
-    setAttachment(null);
+    setAttachments([]);
     setNotice('');
     setBusy(true);
     setStatus('RA7IM يفكر...');
@@ -630,7 +630,7 @@ export default function App() {
                   <button onClick={() => skillRef.current?.click()}><FileArchive size={18} /><span><b>مهارة ZIP</b><small>إرفاق تعليمات مهارة</small></span></button>
                   <button onClick={() => audioRef.current?.click()}><AudioLines size={18} /><span><b>ملف صوتي</b><small>MP3 أو WAV أو M4A</small></span></button>
                   <button onClick={() => imageRef.current?.click()}><ImageIcon size={17} /><span><b>صورة</b><small>JPG أو PNG أو WebP - حتى 8MB</small></span></button>
-                  <button onClick={() => documentRef.current?.click()}><FileText size={17} /><span><b>ملف نصي أو مستند</b><small>TXT وMD وCSV وJSON وملفات الشيفرة — حتى 10MB</small></span></button>
+                  <button onClick={() => documentRef.current?.click()}><FileText size={17} /><span><b>ملف نصي أو مستند</b><small>TXT وMD وPDF وDOCX وXLSX وCSV وملفات الشيفرة — حتى 10MB</small></span></button>
                 </motion.div>}
               </AnimatePresence>
             </div>
@@ -643,7 +643,7 @@ export default function App() {
             <input ref={imageRef} type="file" hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => {
               const f = e.target.files?.[0]; if (f) uploadFile(f, 'image'); e.currentTarget.value = '';
             }} />
-            <input ref={documentRef} type="file" hidden accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,text/*,application/json" onChange={e => {
+            <input ref={documentRef} type="file" hidden accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,.pdf,.docx,.xlsx,text/*,application/json" onChange={e => {
               const f = e.target.files?.[0]; if (f) uploadFile(f, 'file'); e.currentTarget.value = '';
             }} />
             <textarea ref={promptRef} value={prompt} onChange={e => setPrompt(e.target.value)}
