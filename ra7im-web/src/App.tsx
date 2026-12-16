@@ -60,7 +60,6 @@ type TaskCard = {
 };
 type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
 type DocumentPreview = { attachment_id: string; name: string; content: string; total_chars: number; next_offset: number; eof: boolean; loading: boolean; error: string };
-type ToolActivity = { id: string; name: string; label: string; state: 'running' | 'completed' };
 type ProjectChange = { draft_id: string; chat_id?: string; path: string; reason: string; status: 'awaiting_explicit_approval' | 'applying' | 'applied' | 'error'; error?: string; preview?: string; preview_loading?: boolean };
 
 function makeId() {
