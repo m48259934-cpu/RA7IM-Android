@@ -1,5 +1,7 @@
 import tempfile
 import unittest
+import zipfile
+from io import BytesIO
 import uuid
 from pathlib import Path
 from unittest.mock import patch
@@ -35,6 +37,25 @@ class UploadedDocumentReaderTests(unittest.TestCase):
         self.assertEqual(third["content"], "ij")
         self.assertTrue(third["eof"])
         self.assertEqual(third["total_chars"], 10)
+
+    def test_extracts_powerpoint_slides_in_order(self):
+        package = BytesIO()
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr(
+                "ppt/slides/slide2.xml",
+                '<p:sld xmlns:p="urn:p" xmlns:a="urn:a"><a:p><a:r><a:t>الثانية</a:t></a:r></a:p></p:sld>',
+            )
+            archive.writestr(
+                "ppt/slides/slide1.xml",
+                '<p:sld xmlns:p="urn:p" xmlns:a="urn:a"><a:p><a:r><a:t>الأولى</a:t></a:r></a:p></p:sld>',
+            )
+        extracted = server.extract_document_text(package.getvalue(), ".pptx")
+        self.assertLess(extracted.index("الأولى"), extracted.index("الثانية"))
+        self.assertIn("[الشريحة 1]", extracted)
+        self.assertIn("[الشريحة 2]", extracted)
+
+    def test_pptx_is_an_allowed_uploaded_document_format(self):
+        self.assertIn(".pptx", server.DOCUMENT_EXTENSIONS)
 
     def test_rejects_noncanonical_or_invalid_attachment_id(self):
         for value in ("../secret", "A" * 32, None, 123):
