@@ -864,3 +864,32 @@ html,body,#root,.app-shell,.main-panel{background:#1b1b1b!important;color:#e8e7e
   .assistant-pending span{animation:none!important;opacity:.85!important}
   .sidebar,.sidebar *{scroll-behavior:auto!important}
 }
+
+/* Android keyboard follows the real WebView visual viewport instead of a fixed screen height. */
+@media(max-width:760px){
+  html,body,#root,.app-shell,.main-panel{
+    height:var(--ra7im-viewport-height,100dvh)!important;
+    min-height:0!important;
+  }
+  .app-shell{max-height:var(--ra7im-viewport-height,100dvh)!important}
+  .main-panel{min-height:0!important}
+  .conversation{
+    min-height:0!important;flex:1 1 0!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+    -webkit-overflow-scrolling:touch!important;
+    overscroll-behavior-y:contain!important;
+    touch-action:pan-y!important;
+  }
+  .composer-wrap{
+    flex:0 0 auto!important;position:relative!important;
+    padding-bottom:max(8px,env(safe-area-inset-bottom))!important;
+    transition:padding-bottom .12s ease-out!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+  .composer{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .sidebar-backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .topbar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .ra7im-keyboard-active .mobile-tab-bar{display:none!important}
+  .ra7im-keyboard-active .composer-wrap{padding-bottom:8px!important}
+  .ra7im-keyboard-active .conversation{scroll-padding-bottom:12px}
+}
