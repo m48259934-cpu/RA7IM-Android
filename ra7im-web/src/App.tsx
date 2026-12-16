@@ -125,7 +125,7 @@ export default function App() {
   const documentRef = useRef<HTMLInputElement>(null);
   const skillRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);\n  const attachWrapRef = useRef<HTMLDivElement>(null);
 
   const active = chats.find(c => c.id === chatId);
   const messages = active?.messages || [];
@@ -219,6 +219,33 @@ export default function App() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, busy, tasks, question]);
+
+  useEffect(() => {
+    const field = promptRef.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    field.style.height = Math.min(field.scrollHeight, 180) + 'px';
+  }, [prompt]);
+
+  useEffect(() => {
+    if (!attachMenu && !sidebar) return;
+    const handlePointer = (event: PointerEvent) => {
+      if (attachMenu && attachWrapRef.current && !attachWrapRef.current.contains(event.target as Node)) {
+        setAttachMenu(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setAttachMenu(false);
+      if (window.innerWidth < 760) setSidebar(false);
+    };
+    document.addEventListener('pointerdown', handlePointer);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointer);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [attachMenu, sidebar]);
 
   function updateMessages(id: string, next: Message[]) {
     setChats(old => old.map(c => c.id === id
@@ -650,7 +677,8 @@ export default function App() {
   return (
     <div className="app-shell" dir="rtl">
       <AnimatePresence>
-        {sidebar && <motion.aside className="sidebar"
+        {sidebar && window.innerWidth < 760 && <motion.button type="button" className="sidebar-backdrop" aria-label="إغلاق القائمة" onClick={() => setSidebar(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
+      {sidebar && <motion.aside className="sidebar"
           initial={{ x: 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }}
           exit={{ x: 24, opacity: 0 }} transition={{ duration: .18 }}>
           <div className="brand">
@@ -747,7 +775,7 @@ export default function App() {
       </div>}
       <main className="main-panel">
         <header className="topbar">
-          <button className="icon-btn" onClick={() => setSidebar(v => !v)} aria-label="القائمة"><Menu /></button>
+          <button className="icon-btn" onClick={() => setSidebar(v => !v)} aria-label="القائمة" aria-expanded={sidebar}><Menu /></button>
           <div className="top-brand"><span className="top-brand-mark">R</span><strong>RA7IM</strong><small>AI WORKSPACE</small></div>
           {messages.length > 0 && <button className="icon-btn share-chat" onClick={shareConversation} aria-label="مشاركة المحادثة" title="مشاركة المحادثة"><Share2 size={17} /></button>}
           <button className="icon-btn top-settings" onClick={() => { setApiDraft(apiBase); setSettingsOpen(true); }} aria-label="إعدادات الاتصال" title="إعدادات الاتصال"><Settings size={18} /></button>
@@ -852,10 +880,10 @@ export default function App() {
           </div>}
           {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice('')}><X size={14} /></button></div>}
           <div className="composer">
-            <div className="attach-wrap">
-              <button className="icon-btn attach-btn" onClick={() => setAttachMenu(v => !v)} title="إضافة مرفق"><Plus /></button>
+            <div className="attach-wrap" ref={attachWrapRef}>
+              <button className="icon-btn attach-btn" onClick={() => setAttachMenu(v => !v)} title="إضافة مرفق" aria-label="إضافة مرفق" aria-haspopup="menu" aria-expanded={attachMenu}><Plus /></button>
               <AnimatePresence>
-                {attachMenu && <motion.div className="attach-menu" initial={{ opacity: 0, y: 8, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }}>
+                {attachMenu && <motion.div className="attach-menu" role="menu" aria-label="أنواع المرفقات" initial={{ opacity: 0, y: 8, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }}>
                   <button onClick={() => skillRef.current?.click()}><FileArchive size={18} /><span><b>مهارة ZIP</b><small>إرفاق تعليمات مهارة</small></span></button>
                   <button onClick={() => audioRef.current?.click()}><AudioLines size={18} /><span><b>ملف صوتي</b><small>MP3 أو WAV أو M4A</small></span></button>
                   <button onClick={() => imageRef.current?.click()}><ImageIcon size={17} /><span><b>صورة</b><small>JPG أو PNG أو WebP - حتى 8MB</small></span></button>
@@ -877,9 +905,9 @@ export default function App() {
             }} />
             <textarea ref={promptRef} value={prompt} onChange={e => setPrompt(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); busy ? null : send(); } }}
-              placeholder="اكتب رسالتك إلى RA7IM..." rows={1} />
+              placeholder="اكتب رسالتك إلى RA7IM..." rows={1} aria-label="رسالتك إلى RA7IM" />
             <button className="icon-btn mic-btn" title="إرفاق تسجيل صوتي" aria-label="إرفاق تسجيل صوتي" onClick={() => audioRef.current?.click()}><AudioLines /></button>
-            <button className="send-btn" disabled={!busy && !prompt.trim() && attachments.length === 0} onClick={() => busy ? controller.current?.abort() : send()}>
+            <button className="send-btn" disabled={!busy && !prompt.trim() && attachments.length === 0} onClick={() => busy ? controller.current?.abort() : send()} aria-label={busy ? 'إيقاف التوليد' : 'إرسال الرسالة'} title={busy ? 'إيقاف التوليد' : 'إرسال الرسالة'}>
               {busy ? <Square size={16} /> : <Send size={18} />}
             </button>
           </div>
