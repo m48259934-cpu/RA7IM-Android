@@ -2441,7 +2441,8 @@ class Handler(BaseHTTPRequestHandler):
                 model=model,
                 messages=request_messages,
                 extra_handlers=extra_handlers,
-                question_task_reference=followup_task_reference
+                question_task_reference=followup_task_reference,
+                required_document_ids=list(document_by_id.keys())
             )
             if isinstance(answer, dict):
                 return self.send_json(200, {
