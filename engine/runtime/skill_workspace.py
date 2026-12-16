@@ -151,11 +151,60 @@ def prepare_workspace(
     workspace = WORKSPACES / task_id
 
     if workspace.exists():
+        if workspace.is_symlink():
+            raise ValueError("مساحة العمل لا يجوز أن تكون رابطًا رمزيًا")
+        resolved_workspace = workspace.resolve(strict=True)
+        if resolved_workspace.parent != WORKSPACES.resolve() or not resolved_workspace.is_dir():
+            raise ValueError("مساحة العمل الموجودة غير صالحة")
+        skill_copy = resolved_workspace / "skill"
+        inputs = resolved_workspace / "inputs"
+        if (
+            skill_copy.is_symlink() or not skill_copy.is_dir()
+            or inputs.is_symlink() or not inputs.is_dir()
+            or (skill_copy / "SKILL.md").is_symlink()
+            or not (skill_copy / "SKILL.md").is_file()
+        ):
+            raise ValueError("بنية مساحة العمل الموجودة غير صالحة")
+
+        copied_attachments = []
+        for attachment in attachments or []:
+            if not isinstance(attachment, dict) or attachment.get("type") != "audio":
+                raise ValueError("نوع المرفق غير مدعوم")
+            try:
+                audio_id = uuid.UUID(str(attachment.get("attachment_id"))).hex
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise ValueError("معرّف المرفق الصوتي غير صالح") from exc
+            matches = [
+                item for item in AUDIO.glob(audio_id + ".*")
+                if item.is_file() and not item.is_symlink()
+            ]
+            if len(matches) != 1:
+                raise ValueError("تعذر تحديد المرفق الصوتي")
+            source_audio = matches[0].resolve(strict=True)
+            if source_audio.parent != AUDIO.resolve():
+                raise ValueError("مسار المرفق الصوتي غير آمن")
+            target = inputs / source_audio.name
+            if target.is_symlink():
+                raise ValueError("ملف الإدخال الموجود غير آمن")
+            if not target.exists():
+                shutil.copy2(source_audio, target)
+            copied_attachments.append({
+                "name": target.name,
+                "path": str(target.relative_to(resolved_workspace)),
+                "size": target.stat().st_size,
+            })
+
         return {
             "ok": True,
             "created": False,
-            "workspace": str(workspace.relative_to(ROOT)),
-            "message": "مساحة العمل موجودة مسبقًا",
+            "task_id": task_id,
+            "skill_id": skill_id,
+            "workspace": str(resolved_workspace.relative_to(ROOT)),
+            "skill_directory": "skill",
+            "input_directory": "inputs",
+            "output_directory": "outputs",
+            "attachments": copied_attachments,
+            "message": "مساحة العمل موجودة مسبقًا وتم تحديث مدخلاتها",
         }
 
     workspace.mkdir()
