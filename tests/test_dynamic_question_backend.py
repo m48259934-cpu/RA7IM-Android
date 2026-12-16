@@ -30,6 +30,58 @@ class DynamicQuestionBackendTests(unittest.TestCase):
         self.assertEqual([e for e in events if e.get("type") == "question"], [{"type": "question", "question": "ما اللغة المطلوبة؟", "options": ["العربية", "English"]}])
         model.assert_called_once()
 
+    def test_question_event_carries_the_assessed_task_reference(self):
+        assess_call = {"id": "call_assess", "type": "function", "function": {
+            "name": "assess_skill_for_task",
+            "arguments": '{"skill_id":"synthetic-skill","available_inputs":[]}'
+        }}
+        question_call = {"id": "call_q2", "type": "function", "function": {
+            "name": "ask_user_question",
+            "arguments": '{"question":"ما لغة التعليق الصوتي؟"}'
+        }}
+        events = []
+        with (
+            patch("tool.agent._call_model_stream", side_effect=[
+                {"role": "assistant", "content": "", "tool_calls": [assess_call]},
+                {"role": "assistant", "content": "", "tool_calls": [question_call]},
+            ]),
+            patch("tool.agent.dispatch_tool", return_value={
+                "task_card": {
+                    "task_id": "a" * 32,
+                    "skill_id": "synthetic-skill",
+                    "state": "review_required",
+                    "plan_status": "partially_ready",
+                }
+            }),
+            patch("tool.agent._read_skill_document_bundle", return_value=[
+                {"path": "SKILL.md", "total_chars": 12, "eof": True, "trust": "untrusted"}
+            ]),
+        ):
+            result = run_agent(
+                "unused", "unused", "unused",
+                [{"role": "user", "content": "أنشئ فيديو"}],
+                extra_handlers={"read_task_skill_file": lambda **kwargs: {}},
+                on_event=events.append,
+            )
+        self.assertTrue(result["awaiting_user"])
+        question_events = [event for event in events if event.get("type") == "question"]
+        self.assertEqual(len(question_events), 1)
+        self.assertEqual(question_events[0]["task_id"], "a" * 32)
+        self.assertEqual(question_events[0]["skill_id"], "synthetic-skill")
+
+    def test_question_without_assessed_task_has_no_task_reference(self):
+        call = {"id": "call_q3", "type": "function", "function": {
+            "name": "ask_user_question",
+            "arguments": '{"question":"ما اللغة؟"}'
+        }}
+        events = []
+        with patch("tool.agent._call_model_stream", return_value={
+            "role": "assistant", "content": "", "tool_calls": [call]
+        }):
+            run_agent("unused", "unused", "unused", [{"role": "user", "content": "ابدأ"}], on_event=events.append)
+        event = next(event for event in events if event.get("type") == "question")
+        self.assertNotIn("task_id", event)
+
     def test_question_tool_is_registered(self):
         from tool.registry import TOOL_SCHEMAS
         self.assertIn("ask_user_question", [x["function"]["name"] for x in TOOL_SCHEMAS])
