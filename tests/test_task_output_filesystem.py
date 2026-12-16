@@ -53,7 +53,7 @@ class TaskOutputFilesystemTests(unittest.TestCase):
         self.assertEqual(item["sha256"], hashlib.sha256(payload).hexdigest())
         self.assertEqual(
             item["download_url"],
-            f"/api/tasks/{self.task_id}/outputs/outputs/final.txt",
+            f"http://127.0.0.1:8765/api/tasks/{self.task_id}/outputs/outputs/final.txt",
         )
 
     def test_lists_nested_unicode_artifacts_and_encodes_download_url(self):
