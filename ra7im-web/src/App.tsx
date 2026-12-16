@@ -77,10 +77,8 @@ function errorText(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
 function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\function errorText(e: unknown) {
-  return e instanceof Error ? e.message : String(e);
-}
-');
+  const special = new Set(['.', '*', '+', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\']);
+  return Array.from(value, char => special.has(char) ? '\\' + char : char).join('');
 }
 
 export default function App() {
