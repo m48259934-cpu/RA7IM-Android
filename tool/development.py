@@ -170,6 +170,34 @@ def _apply_engine_change_locked(draft_id):
     return {"ok": True, "status": "applied", "path": draft["path"]}
 
 
+def read_engine_change_draft(draft_id):
+    if not isinstance(draft_id, str) or len(draft_id) != 32:
+        raise ValueError("معرّف التعديل غير صالح")
+    try:
+        uuid.UUID(hex=draft_id)
+    except ValueError:
+        raise ValueError("معرّف التعديل غير صالح")
+    folder = ROOT / "storage" / "development_drafts"
+    draft_path = folder / (draft_id + ".json")
+    if folder.is_symlink() or draft_path.is_symlink():
+        raise ValueError("مسار مسودة التعديل غير آمن")
+    draft = json.loads(draft_path.read_text(encoding="utf-8"))
+    if draft.get("id") != draft_id:
+        raise ValueError("بيانات مسودة التعديل غير متطابقة")
+    content = draft.get("content")
+    if content is not None and (not isinstance(content, str) or len(content.encode("utf-8")) > MAX_FILE):
+        raise ValueError("محتوى مسودة التعديل غير صالح")
+    return {
+        "ok": True,
+        "draft_id": draft_id,
+        "path": draft.get("path"),
+        "reason": draft.get("reason", ""),
+        "status": draft.get("status"),
+        "content": content,
+        "content_available": isinstance(content, str),
+    }
+
+
 def apply_engine_change(draft_id):
     # The HTTP server is threaded; serialize approvals so two rapid taps cannot
     # apply the same one-time draft concurrently.

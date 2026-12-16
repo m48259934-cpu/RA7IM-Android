@@ -59,7 +59,7 @@ type TaskCard = {
 type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
 type DocumentPreview = { attachment_id: string; name: string; content: string; total_chars: number; next_offset: number; eof: boolean; loading: boolean; error: string };
 type ToolActivity = { id: string; name: string; label: string; state: 'running' | 'completed' };
-type ProjectChange = { draft_id: string; chat_id?: string; path: string; reason: string; status: 'awaiting_explicit_approval' | 'applying' | 'applied' | 'error'; error?: string };
+type ProjectChange = { draft_id: string; chat_id?: string; path: string; reason: string; status: 'awaiting_explicit_approval' | 'applying' | 'applied' | 'error'; error?: string; preview?: string; preview_loading?: boolean };
 
 function makeId() {
   try {
@@ -519,6 +519,23 @@ export default function App() {
       setNotice('تعذر التفريغ المحلي: ' + errorText(error));
     } finally {
       setTranscribingId('');
+    }
+  }
+
+  async function loadProjectChangePreview(change: ProjectChange) {
+    if (change.preview !== undefined || change.preview_loading) return;
+    setProjectChanges(old => old.map(item => item.draft_id === change.draft_id ? { ...item, preview_loading: true } : item));
+    try {
+      const response = await fetch(apiBase + '/api/development/' + encodeURIComponent(change.draft_id));
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true || result?.content_available !== true || typeof result.content !== 'string') {
+        throw new Error(result?.error || 'المعاينة غير متاحة');
+      }
+      setProjectChanges(old => old.map(item => item.draft_id === change.draft_id
+        ? { ...item, preview: result.content, preview_loading: false } : item));
+    } catch (error) {
+      setProjectChanges(old => old.map(item => item.draft_id === change.draft_id
+        ? { ...item, preview_loading: false, error: errorText(error) } : item));
     }
   }
 
@@ -1031,10 +1048,21 @@ export default function App() {
                     })}
                     {projectChanges.filter(change => change.chat_id === chatId).map(change => <div className="project-change-review" key={change.draft_id}>
                       <div><b>تعديل مقترح لملف مشروع</b><small>{change.path}</small><p>{change.reason}</p></div>
-                      {change.status === 'awaiting_explicit_approval'
-                        ? <button type="button" onClick={() => approveProjectChange(change)} disabled={busy}>موافقة وتطبيق التعديل</button>
-                        : change.status === 'applying'
-                          ? <small>جارٍ تطبيق التعديل…</small>
+                      {change.status === 'awaiting_explicit_approval' ? <>
+                        {change.preview === undefined
+                          ? <button type="button" onClick={() => loadProjectChangePreview(change)} disabled={change.preview_loading}>
+                              {change.preview_loading ? 'جارٍ تحميل المعاينة…' : 'معاينة التعديل'}
+                            </button>
+                          : <>
+                              <details className="project-change-preview" open>
+                                <summary>محتوى الملف المقترح</summary>
+                                <pre>{change.preview}</pre>
+                              </details>
+                              <button type="button" onClick={() => approveProjectChange(change)} disabled={busy}>موافقة وتطبيق التعديل</button>
+                            </>}
+                        {change.error && <small className="project-change-error">{change.error}</small>}
+                      </> : change.status === 'applying'
+                        ? <small>جارٍ تطبيق التعديل…</small>
                         : change.status === 'applied'
                           ? <small className="project-change-success">طُبّق التعديل</small>
                           : <small className="project-change-error">{change.error || 'تعذر التطبيق'}</small>}

@@ -530,6 +530,17 @@ class Handler(BaseHTTPRequestHandler):
             return
 
 
+        if route.startswith("/api/development/"):
+            parts = route.strip("/").split("/")
+            if len(parts) == 3 and parts[0:2] == ["api", "development"] and parts[2] != "approve":
+                try:
+                    from tool.development import read_engine_change_draft
+                    return self.send_json(200, read_engine_change_draft(parts[2]))
+                except FileNotFoundError:
+                    return self.send_json(404, {"ok": False, "error": "Development draft not found"})
+                except (ValueError, OSError, json.JSONDecodeError) as exc:
+                    return self.send_json(400, {"ok": False, "error": str(exc)[:300]})
+
         if route == "/api/files":
             return self.send_json(400, {"ok": False, "error": "معرّف الملف مطلوب"})
 

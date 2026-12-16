@@ -39,6 +39,24 @@ class ProjectFileChangeApprovalTests(unittest.TestCase):
         )
         self.assertEqual(backup.read_text(encoding="utf-8"), "old content")
 
+    def test_draft_preview_returns_exact_proposed_content(self):
+        proposal = development.propose_project_file_change(
+            "notes.md", "new\ncontent", "Update notes"
+        )
+        preview = development.read_engine_change_draft(proposal["draft_id"])
+        self.assertTrue(preview["content_available"])
+        self.assertEqual(preview["content"], "new\ncontent")
+        self.assertEqual(preview["path"], "storage/projects/notes.md")
+
+    def test_applied_draft_no_longer_exposes_proposed_content(self):
+        proposal = development.propose_project_file_change(
+            "notes.md", "new content", "Update notes"
+        )
+        development.apply_engine_change(proposal["draft_id"])
+        preview = development.read_engine_change_draft(proposal["draft_id"])
+        self.assertFalse(preview["content_available"])
+        self.assertIsNone(preview["content"])
+
     def test_stale_file_is_not_overwritten(self):
         proposal = development.propose_project_file_change(
             "notes.md", "proposed content", "Change notes"

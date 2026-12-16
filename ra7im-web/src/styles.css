@@ -446,3 +446,7 @@ body{background:radial-gradient(ellipse at 50% -30%,rgba(190,157,112,.09),transp
 .project-change-success{color:#78c99b!important}
 .project-change-error{color:#e58b8b!important}
 @media(max-width:600px){.project-change-review{align-items:stretch;flex-direction:column}.project-change-review button{width:100%;min-height:40px}}
+
+.project-change-preview{width:100%;max-width:100%;margin:10px 0;border:1px solid var(--line-strong);border-radius:9px;overflow:hidden}
+.project-change-preview summary{padding:9px 11px;cursor:pointer;color:var(--text);font-size:12px}
+.project-change-preview pre{max-height:320px;overflow:auto;margin:0;padding:12px;background:rgba(0,0,0,.2);color:var(--text);font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left}
