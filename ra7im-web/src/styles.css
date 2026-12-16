@@ -1,7 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root{
-  font-family:'IBM Plex Sans Arabic',Inter,system-ui,sans-serif;
+  font-family:'Noto Sans Arabic','Noto Naskh Arabic',Inter,system-ui,sans-serif;
   color:#edf0fa;background:#080a12;font-synthesis:none;text-rendering:optimizeLegibility;
   -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
   --bg:#080a12;--panel:#0d101b;--panel-2:#111625;--surface:#151b2b;--surface-hover:#1a2235;
@@ -247,3 +247,84 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .document-preview-actions button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 13px;border-radius:9px;font-size:11px;cursor:pointer}
 .document-preview-actions button:disabled{opacity:.55;cursor:wait}
 @media(max-width:600px){.document-preview-modal{padding:14px}.document-preview-content{max-height:52vh;font-size:11px}}
+
+
+/* Stage 9: polished, touch-first workspace refinements. */
+.app-shell{height:100dvh;min-height:100dvh;overflow:hidden}
+.sidebar{z-index:22}
+.sidebar-backdrop{position:fixed;inset:0;z-index:21;width:100%;height:100%;padding:0;border:0;background:rgba(2,4,12,.68);backdrop-filter:blur(3px)}
+.topbar{flex-shrink:0}
+.top-brand-mark,.brand-mark{background:linear-gradient(145deg,#a995ff,#7255df);box-shadow:0 7px 22px rgba(117,88,232,.24)}
+.top-status{font-size:11px}
+.connection{font-size:11px}
+.new-chat{font-size:14px;min-height:48px}
+.chat-search input{font-size:13px}
+.history-item span{font-size:12px}
+.side-section-head{font-size:11px}
+.project-tools select{font-size:12px}
+.empty-history,.project-empty{font-size:12px}
+.welcome p{font-size:14px}
+.suggestions b{font-size:13px}
+.suggestions small{font-size:11px}
+.message-content{font-size:15px;line-height:1.9}
+.message-content h1{font-size:26px}.message-content h2{font-size:22px}.message-content h3{font-size:18px}
+.user-bubble{font-size:14px}
+.composer-wrap{padding-bottom:max(18px,env(safe-area-inset-bottom))}
+.composer{min-height:62px;padding:9px 12px;border-radius:19px}
+.composer textarea{min-height:42px;max-height:180px;resize:none;overflow-y:auto;font-size:15px;line-height:1.75}
+.attach-btn,.mic-btn{width:42px;height:42px}
+.send-btn{width:46px;height:46px}
+.composer-hint{font-size:10px}
+.attach-menu{width:min(300px,calc(100vw - 28px));padding:8px}
+.attach-menu button{min-height:52px}
+.attach-menu b{font-size:12px}
+.attach-menu small{font-size:10px}
+.notice{font-size:11px}
+.attached b{font-size:12px}
+.attached small{font-size:10px}
+.message-actions button{font-size:11px}
+.question-card strong{font-size:14px;line-height:1.8}
+.question-card button:not(.question-send){font-size:12px;min-height:38px}
+.question-card input{font-size:14px}
+.question-send,.approve-task{font-size:12px;min-height:42px}
+.task-stack-leading b{font-size:13px}
+.activity-card-title b,.task-heading strong{font-size:13px}
+.activity-card-title small,.task-heading small{font-size:11px}
+.activity-stage,.stage-row{font-size:11px;min-height:34px}
+.settings-modal>p{font-size:13px}
+.settings-modal label{font-size:12px}
+.settings-help{font-size:11px}
+.settings-actions button{font-size:12px;min-height:43px}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{
+ outline:2px solid #b5a5ff;outline-offset:3px
+}
+@media(max-width:760px){
+ .app-shell{height:100dvh;min-height:100dvh}
+ .sidebar{z-index:22}
+ .sidebar-backdrop{z-index:21}
+ .topbar{padding-inline:11px}
+ .top-status{max-width:145px;font-size:10px}
+ .welcome{padding:28px 16px 36px}
+ .welcome h1{font-size:clamp(28px,8vw,36px)}
+ .welcome p{font-size:13px}
+ .suggestions button{min-height:72px;padding:13px}
+ .message-list{padding:20px 13px 26px;gap:23px}
+ .message-content{font-size:14px}
+ .composer-wrap{padding:8px 10px max(12px,env(safe-area-inset-bottom))}
+ .composer{min-height:58px}
+ .composer textarea{font-size:14px;min-height:40px}
+ .attach-btn,.mic-btn{width:39px;height:39px}
+ .send-btn{width:43px;height:43px}
+}
+@media(max-width:390px){
+ .top-status{max-width:104px}
+ .top-brand strong{font-size:12px}
+ .composer-wrap{padding-inline:8px}
+ .composer{gap:4px}
+ .composer textarea{padding-inline:4px}
+ .attach-btn,.mic-btn{width:36px;height:36px}
+ .send-btn{width:40px;height:40px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
