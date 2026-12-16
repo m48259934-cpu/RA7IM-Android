@@ -12,6 +12,7 @@ from assistant.skill_installer import install_skill
 from tool.agent import run_agent
 from tool.conversation_store import save_conversation, list_conversations, get_conversation, delete_conversation
 from tool.conversation_memory import search_conversation_memory, format_memory_context
+from tool.conversation_facts import sync_conversation_facts, search_facts, format_fact_context
 from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
@@ -2061,6 +2062,20 @@ class Handler(BaseHTTPRequestHandler):
                     request_messages.insert(1, {
                         "role": "system",
                         "content": memory_context,
+                    })
+                # Index only explicit user statements; keep provenance and versions.
+                # Fact indexing is local and optional: retrieval failures never block chat.
+                sync_conversation_facts()
+                facts = search_facts(
+                    latest_user_text,
+                    limit=5,
+                    exclude_conversation_id=conversation_id,
+                )
+                fact_context = format_fact_context(facts)
+                if fact_context:
+                    request_messages.insert(1, {
+                        "role": "system",
+                        "content": fact_context,
                     })
             except Exception as memory_error:
                 print("[RA7IM] Conversation memory retrieval skipped:", repr(memory_error), flush=True)
