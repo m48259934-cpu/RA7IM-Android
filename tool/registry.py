@@ -249,10 +249,97 @@ TOOL_SCHEMAS = [
 ]
 
 
-def dispatch_tool(name, arguments, extra_handlers=None):
+
+def _matches_json_type(value, expected):
+    types = expected if isinstance(expected, list) else [expected]
+    for kind in types:
+        if kind == "null" and value is None:
+            return True
+        if kind == "object" and isinstance(value, dict):
+            return True
+        if kind == "array" and isinstance(value, list):
+            return True
+        if kind == "string" and isinstance(value, str):
+            return True
+        if kind == "boolean" and isinstance(value, bool):
+            return True
+        if kind == "integer" and isinstance(value, int) and not isinstance(value, bool):
+            return True
+        if kind == "number" and isinstance(value, (int, float)) and not isinstance(value, bool):
+            return True
+    return False
+
+
+def _validate_schema_value(value, schema, path):
+    if not isinstance(schema, dict):
+        raise ValueError("مخطط الأداة غير صالح")
+    expected = schema.get("type")
+    if expected is not None and not _matches_json_type(value, expected):
+        raise ValueError(f"نوع غير صالح للمعامل: {path}")
+
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"قيمة غير مسموحة للمعامل: {path}")
+
+    if isinstance(value, str):
+        if len(value) < schema.get("minLength", 0):
+            raise ValueError(f"قيمة قصيرة جدًا للمعامل: {path}")
+        if len(value) > schema.get("maxLength", float("inf")):
+            raise ValueError(f"قيمة طويلة جدًا للمعامل: {path}")
+
+    if isinstance(value, list):
+        if len(value) < schema.get("minItems", 0):
+            raise ValueError(f"عدد عناصر غير كافٍ للمعامل: {path}")
+        if len(value) > schema.get("maxItems", float("inf")):
+            raise ValueError(f"عدد عناصر يتجاوز الحد للمعامل: {path}")
+        if schema.get("uniqueItems") is True:
+            for index, item in enumerate(value):
+                if item in value[:index]:
+                    raise ValueError(f"عناصر مكررة في المعامل: {path}")
+        item_schema = schema.get("items")
+        if isinstance(item_schema, dict):
+            for index, item in enumerate(value):
+                _validate_schema_value(item, item_schema, f"{path}[{index}]")
+
+    if isinstance(value, dict):
+        properties = schema.get("properties", {})
+        required = schema.get("required", [])
+        if not isinstance(properties, dict) or not isinstance(required, list):
+            raise ValueError("مخطط خصائص الأداة غير صالح")
+        missing = [key for key in required if key not in value]
+        if missing:
+            raise ValueError(
+                f"معاملات مطلوبة مفقودة: {', '.join(sorted(missing))}"
+            )
+        unknown = set(value) - set(properties)
+        if schema.get("additionalProperties", True) is False and unknown:
+            raise ValueError(
+                "معاملات غير مسموحة: " + ", ".join(sorted(unknown))
+            )
+        for key, item in value.items():
+            if key in properties:
+                _validate_schema_value(item, properties[key], f"{path}.{key}")
+
+
+def validate_tool_arguments(name, arguments):
+    """Validate tool arguments against the declared JSON-schema subset."""
     if not isinstance(arguments, dict):
         raise ValueError("مدخلات الأداة يجب أن تكون كائنًا")
+    function_schema = next(
+        (
+            item["function"]
+            for item in TOOL_SCHEMAS
+            if item["function"]["name"] == name
+        ),
+        None,
+    )
+    if function_schema is None:
+        raise ValueError("الأداة غير مسجلة: " + str(name))
+    _validate_schema_value(
+        arguments, function_schema["parameters"], function_schema["name"]
+    )
+    return arguments
 
+def dispatch_tool(name, arguments, extra_handlers=None):
     schema = next(
         (
             item["function"]
@@ -261,21 +348,9 @@ def dispatch_tool(name, arguments, extra_handlers=None):
         ),
         None,
     )
-
     if schema is None or (name not in FILESYSTEM_TOOLS and name not in (extra_handlers or {})):
         raise ValueError("الأداة غير مسجلة: " + str(name))
-
-    parameters = schema["parameters"]
-    properties = parameters["properties"]
-    required = parameters["required"]
-
-    unknown = set(arguments) - set(properties)
-    if unknown:
-        raise ValueError("معاملات غير مسموحة: " + ", ".join(sorted(unknown)))
-
-    missing = set(required) - set(arguments)
-    if missing:
-        raise ValueError("معاملات مطلوبة مفقودة: " + ", ".join(sorted(missing)))
+    validate_tool_arguments(name, arguments)
 
     clean_arguments = {
         key: value
