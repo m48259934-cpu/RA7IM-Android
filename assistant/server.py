@@ -81,6 +81,75 @@ def extract_document_text(data, extension):
         raise ValueError('بنية المستند غير صالحة أو تالفة') from exc
 
 
+DOCUMENT_EXTENSIONS = {
+    ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
+    ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
+    ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx",
+}
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+MAX_DOCUMENT_CHARS = 500_000
+MAX_DOCUMENT_PREVIEW_CHARS = 8000
+
+
+def read_uploaded_document(attachment_id, offset=0, limit=8000):
+    """Safely retrieve extracted text from a previously uploaded document."""
+    try:
+        valid_id = (
+            isinstance(attachment_id, str)
+            and uuid.UUID(attachment_id).hex == attachment_id
+        )
+    except (ValueError, TypeError, AttributeError):
+        valid_id = False
+    if not valid_id:
+        raise ValueError("معرّف الملف غير صالح")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("موضع القراءة غير صالح")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 8000:
+        raise ValueError("حجم جزء القراءة خارج النطاق")
+
+    storage_root = ROOT / "storage"
+    document_dir = storage_root / "files"
+    if storage_root.is_symlink() or document_dir.is_symlink() or not document_dir.is_dir():
+        raise ValueError("مسار تخزين الملفات غير آمن أو غير موجود")
+    matches = [
+        item for item in document_dir.glob(attachment_id + ".*")
+        if item.suffix.lower() in DOCUMENT_EXTENSIONS
+        and item.is_file() and not item.is_symlink()
+    ]
+    if len(matches) != 1:
+        raise FileNotFoundError("الملف المرفق غير موجود")
+    target = matches[0].resolve(strict=True)
+    try:
+        target.relative_to(document_dir.resolve(strict=True))
+    except ValueError as exc:
+        raise ValueError("مسار الملف المرفق غير آمن") from exc
+    size = target.stat().st_size
+    if size <= 0 or size > MAX_DOCUMENT_BYTES:
+        raise ValueError("حجم الملف المرفق غير صالح")
+
+    content = extract_document_text(target.read_bytes(), target.suffix.lower())
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("تعذر استخراج نص من الملف")
+    if len(content) > MAX_DOCUMENT_CHARS:
+        raise ValueError("النص المستخرج يتجاوز حد المعاينة الآمنة")
+    if offset > len(content):
+        raise ValueError("موضع القراءة يتجاوز نهاية الملف")
+    chunk = content[offset:offset + limit]
+    next_offset = offset + len(chunk)
+    return {
+        "ok": True,
+        "attachment_id": attachment_id,
+        "name": target.name,
+        "format": target.suffix.lower().lstrip("."),
+        "size": size,
+        "offset": offset,
+        "next_offset": next_offset,
+        "total_chars": len(content),
+        "content": chunk,
+        "eof": next_offset >= len(content),
+    }
+
+
 HOST = "127.0.0.1"
 PORT = 8765
 
@@ -337,6 +406,26 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
 
+
+        if route == "/api/files":
+            return self.send_json(400, {"ok": False, "error": "معرّف الملف مطلوب"})
+
+        if route.startswith("/api/files/"):
+            attachment_id = route[len("/api/files/"):]
+            query = __import__("urllib.parse", fromlist=["parse_qs"]).parse_qs(urlsplit(self.path).query)
+            try:
+                offset_raw = query.get("offset", ["0"])[0]
+                limit_raw = query.get("limit", ["8000"])[0]
+                if not offset_raw.isdecimal() or not limit_raw.isdecimal():
+                    raise ValueError("موضع القراءة أو حجم الجزء غير صالح")
+                result = read_uploaded_document(
+                    attachment_id, offset=int(offset_raw), limit=int(limit_raw)
+                )
+                return self.send_json(200, result)
+            except FileNotFoundError as exc:
+                return self.send_json(404, {"ok": False, "error": str(exc)})
+            except (ValueError, OSError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:300]})
 
         if route == "/api/tasks":
             return self.send_json(200, {
