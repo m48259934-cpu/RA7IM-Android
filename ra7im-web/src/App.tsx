@@ -76,6 +76,12 @@ function safeTitle(text: string) {
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\function errorText(e: unknown) {
+  return e instanceof Error ? e.message : String(e);
+}
+');
+}
 
 export default function App() {
   const [chats, setChats] = useState<Chat[]>(() => {
@@ -813,7 +819,10 @@ export default function App() {
           <div className="document-read-progress"><span style={{ width: (documentPreview.total_chars ? Math.min(100, documentPreview.content.length / documentPreview.total_chars * 100) : 0) + '%' }} /></div>
           {documentPreview.error && <div className="document-preview-error" role="alert">{documentPreview.error}</div>}
           <pre className="document-preview-content">{documentSearch.trim() && documentPreview.content
-            ? documentPreview.content.split(new RegExp('(' + documentSearch.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\          <pre className="document-preview-content">{documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>') + ')', 'ig')).map((part, index) =>
+            ? documentPreview.content.split(new RegExp('(' + escapeRegExp(documentSearch) + ')', 'ig')).map((part, index) =>
+                part.toLocaleLowerCase() === documentSearch.toLocaleLowerCase()
+                  ? <mark key={index}>{part}</mark> : part)
+            : documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>') + ')', 'ig')).map((part, index) =>
                 part.toLocaleLowerCase() === documentSearch.toLocaleLowerCase()
                   ? <mark key={index}>{part}</mark> : part)
             : documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>
