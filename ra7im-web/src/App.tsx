@@ -6,7 +6,7 @@ import {
   Plus, Send, Square, Menu, MessageSquare, Mic, Sparkles, X,
   LoaderCircle, AudioLines, FileArchive, Image as ImageIcon, FileText,
   Copy, Check, Trash2, RefreshCw, CircleStop, ChevronDown, ChevronUp,
-  ListTodo, CheckCircle2, CircleAlert, Clock3, Search, Settings, Save, ExternalLink
+  ListTodo, CheckCircle2, CircleAlert, Clock3, Search, Settings, Save, ExternalLink, Share2
 } from 'lucide-react';
 import './styles.css';
 
@@ -159,6 +159,13 @@ export default function App() {
     const id = window.setInterval(checkHealth, 30000);
     return () => window.clearInterval(id);
   }, [checkHealth, loadTasks]);
+
+  useEffect(() => {
+    const activeTasks = tasks.some(task => ['running', 'verifying', 'approved', 'analyzing', 'checking', 'planning'].includes(String(task.state)));
+    if (!busy && !activeTasks) return;
+    const timer = window.setInterval(() => { loadTasks(); }, 2500);
+    return () => window.clearInterval(timer);
+  }, [busy, tasks, loadTasks]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -408,6 +415,17 @@ export default function App() {
     } catch { setNotice('تعذر نسخ النص على هذا الجهاز.'); }
   }
 
+  async function shareConversation() {
+    const transcript = messages.map(m => (m.role === 'user' ? 'أنت' : 'RA7IM') + ':\\n' + m.text).join('\\n\\n');
+    if (!transcript.trim()) return;
+    try {
+      if (navigator.share) await navigator.share({ title: active?.title || 'محادثة RA7IM', text: transcript });
+      else await copyMessage(transcript, -2);
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') await copyMessage(transcript, -2);
+    }
+  }
+
   function answerQuestion() {
     const value = answer.trim();
     if (!value || busy) return;
@@ -479,6 +497,7 @@ export default function App() {
         <header className="topbar">
           <button className="icon-btn" onClick={() => setSidebar(v => !v)} aria-label="القائمة"><Menu /></button>
           <div className="top-brand"><span className="top-brand-mark">R</span><strong>RA7IM</strong><small>AI WORKSPACE</small></div>
+          {messages.length > 0 && <button className="icon-btn share-chat" onClick={shareConversation} aria-label="مشاركة المحادثة" title="مشاركة المحادثة"><Share2 size={17} /></button>}
           <button className="icon-btn top-settings" onClick={() => { setApiDraft(apiBase); setSettingsOpen(true); }} aria-label="إعدادات الاتصال" title="إعدادات الاتصال"><Settings size={18} /></button>
           <div className="top-status"><span className={'connection-dot ' + health} />{status}</div>
         </header>
