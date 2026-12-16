@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -278,7 +279,7 @@ def list_task_outputs(task_id, limit=200):
     root = _task_output_root(task_id)
     results = []
     total_bytes = 0
-    for current, dirs, names in __import__("os").walk(root, followlinks=False):
+    for current, dirs, names in os.walk(root, followlinks=False):
         current_path = Path(current)
         safe_dirs = []
         for name in dirs:
