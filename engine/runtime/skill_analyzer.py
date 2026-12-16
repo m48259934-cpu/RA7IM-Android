@@ -3,6 +3,19 @@ import re
 import json
 
 try:
+    import tomllib
+except ImportError:
+    try:
+        import tomli as tomllib
+    except ImportError:
+        tomllib = None
+
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
+try:
     from .skill_reader import read_skill
 except ImportError:
     from skill_reader import read_skill
@@ -96,6 +109,168 @@ def _source_lines(files, markdown_only=False):
                     "text": stripped,
                 })
     return result
+
+
+
+# Structured skill metadata uses a deliberately small, safe data-only parser.
+# YAML is loaded with safe_load; no constructors, imports, or skill code run.
+INPUT_KEYS = {
+    "input", "inputs", "required_input", "required_inputs",
+    "optional_input", "optional_inputs", "user_input", "user_inputs",
+    "parameters", "parametres", "parametros", "entradas", "entrada",
+    "entrees", "entree", "eingaben", "eingabe",
+    "المدخل", "المدخلات", "مدخلات", "مدخل",
+}
+OUTPUT_KEYS = {
+    "output", "outputs", "deliverable", "deliverables",
+    "artifact", "artifacts", "result", "results",
+    "salida", "salidas", "sortie", "sorties",
+    "ausgabe", "ausgaben", "مخرج", "المخرج", "المخرجات",
+    "الناتج", "النواتج", "النتيجة",
+}
+STAGE_KEYS = {
+    "workflow", "pipeline", "stages", "stage", "steps", "step",
+    "phases", "phase", "process", "procedure", "etapas",
+    "pasos", "etape", "etapes", "schritte", "ablauf",
+    "سير العمل", "المراحل", "مرحلة", "الخطوات", "خطوات العمل",
+}
+STRUCTURED_SUFFIXES = {".json", ".yaml", ".yml", ".toml"}
+
+
+def _normalized_key(value):
+    value = str(value or "").strip().lower()
+    value = re.sub(r"[\\s-]+", "_", value)
+    return value
+
+
+def _structured_document(file):
+    path = str(file.get("path", ""))
+    suffix = path.rsplit(".", 1)[-1].lower() if "." in path else ""
+    content = file.get("content", "")
+    if not isinstance(content, str):
+        return None
+    try:
+        if suffix == "json":
+            return json.loads(content)
+        if suffix == "toml" and tomllib is not None:
+            return tomllib.loads(content)
+        if suffix in {"yaml", "yml"} and yaml is not None:
+            return yaml.safe_load(content)
+    except (ValueError, TypeError, UnicodeError):
+        return None
+    return None
+
+
+def _walk_named_values(value, aliases, path=()):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            normalized = _normalized_key(key)
+            if normalized in aliases:
+                yield normalized, child, path + (str(key),)
+            yield from _walk_named_values(child, aliases, path + (str(key),))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from _walk_named_values(child, aliases, path + (str(index),))
+
+
+def _structured_item_text(item):
+    if isinstance(item, str):
+        return item.strip()
+    if isinstance(item, (int, float, bool)):
+        return str(item)
+    if not isinstance(item, dict):
+        return ""
+    name = next((
+        item.get(key) for key in
+        ("name", "title", "label", "id", "key", "path", "filename")
+        if isinstance(item.get(key), (str, int, float))
+        and str(item.get(key)).strip()
+    ), None)
+    description = next((
+        item.get(key) for key in
+        ("description", "details", "purpose", "format", "type")
+        if isinstance(item.get(key), str) and item.get(key).strip()
+    ), None)
+    if name is not None and description and str(name) != description:
+        return f"{name} — {description}"
+    if name is not None:
+        return str(name).strip()
+    if description:
+        return description.strip()
+    return json.dumps(item, ensure_ascii=False, sort_keys=True)[:1000]
+
+
+def _structured_items(value):
+    if isinstance(value, dict):
+        # A mapping such as {brand_logo: optional, narration: required}.
+        if any(key in value for key in (
+            "name", "title", "label", "id", "description", "details",
+            "path", "filename", "type", "format",
+        )):
+            return [value]
+        return [
+            {"name": key, "description": child}
+            if isinstance(child, str) else {"name": key, **(child if isinstance(child, dict) else {})}
+            for key, child in value.items()
+        ]
+    if isinstance(value, list):
+        return value
+    return [value]
+
+
+def _extract_structured_io_and_stages(files):
+    labeled = []
+    stages = []
+    for file in files:
+        if file.get("kind") != "text":
+            continue
+        path = str(file.get("path", ""))
+        suffix = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
+        document = _structured_document(file) if suffix in STRUCTURED_SUFFIXES else None
+        if document is None:
+            continue
+
+        for direction, aliases in (("input", INPUT_KEYS), ("output", OUTPUT_KEYS)):
+            for key, raw_value, key_path in _walk_named_values(document, aliases):
+                for raw_item in _structured_items(raw_value):
+                    value = _structured_item_text(raw_item)
+                    if not value:
+                        continue
+                    requirement = "unspecified"
+                    if isinstance(raw_item, dict):
+                        if raw_item.get("required") is True or raw_item.get("mandatory") is True:
+                            requirement = "required"
+                        elif raw_item.get("required") is False or raw_item.get("optional") is True:
+                            requirement = "optional"
+                    labeled.append({
+                        "value": value[:1000],
+                        "source": path,
+                        "line": 1,
+                        "confidence": "structured_metadata",
+                        "type": direction,
+                        "requirement": requirement,
+                        "metadata_path": ".".join(key_path)[:500],
+                    })
+
+        for key, raw_value, key_path in _walk_named_values(document, STAGE_KEYS):
+            candidates = raw_value if isinstance(raw_value, list) else (
+                list(raw_value.values()) if isinstance(raw_value, dict)
+                and not any(field in raw_value for field in ("name", "title", "label", "id", "description", "action"))
+                else [raw_value]
+            )
+            for candidate in candidates:
+                title = _structured_item_text(candidate)
+                if not title:
+                    continue
+                stages.append({
+                    "title": title[:300],
+                    "source": path,
+                    "line": 1,
+                    "confidence": "structured_metadata",
+                    "metadata_path": ".".join(key_path)[:500],
+                })
+
+    return labeled, stages
 
 
 def _extract_labeled(text, source, line):
