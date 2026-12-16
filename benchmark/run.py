@@ -96,7 +96,7 @@ def evaluate(case, output):
     if "max_chars" in checks and len(text) > checks["max_chars"]:
         failures.append("response exceeds max_chars")
     if "max_bullets" in checks:
-        bullets = len(re.findall(r"(?m)^\\s*(?:[-*•]|\\d+[.)])\\s+", text))
+        bullets = len(re.findall(r"(?m)^\s*(?:[-*•]|\d+[.)])\s+", text))
         if bullets > checks["max_bullets"]:
             failures.append("response exceeds max_bullets")
     if "max_question_marks" in checks:
