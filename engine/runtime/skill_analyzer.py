@@ -340,7 +340,14 @@ def _extract_section_labeled(skill_lines):
 
             text = following["text"].strip()
 
-            next_heading = re.match(r"^#{1,6}\s+", text) or section_pattern.match(text)
+            next_heading = (
+                re.match(r"^#{1,6}\s+", text)
+                or section_pattern.match(text)
+                or re.match(
+                    r"^[A-Za-zÀ-ÿ\u0600-\u06FF][^:：]{1,80}[:：]\s*$",
+                    text,
+                )
+            )
             if next_heading:
                 break
 
