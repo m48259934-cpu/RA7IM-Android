@@ -96,6 +96,28 @@ class DynamicQuestionBackendTests(unittest.TestCase):
         self.assertIn("task_id", assess["parameters"]["properties"])
         self.assertNotIn("task_id", assess["parameters"].get("required", []))
 
+    def test_followup_reference_is_only_taken_from_the_immediately_previous_question(self):
+        from assistant.server import _latest_followup_task_reference
+
+        task_id = "a" * 32
+        messages = [
+            {"role": "user", "content": "أنشئ فيديو"},
+            {"role": "assistant", "content": "ما اللغة؟\\nمرجع المهمة الحالي: task_id=" + task_id + "; skill_id=synthetic-skill"},
+            {"role": "user", "content": "العربية"},
+        ]
+        self.assertEqual(
+            _latest_followup_task_reference(messages),
+            {"task_id": task_id, "skill_id": "synthetic-skill"},
+        )
+
+        # A fresh request after an intervening assistant response must not reuse
+        # a stale task reference from an older clarification.
+        messages.extend([
+            {"role": "assistant", "content": "تم استكمال المهمة السابقة."},
+            {"role": "user", "content": "ابدأ مهمة جديدة"},
+        ])
+        self.assertIsNone(_latest_followup_task_reference(messages))
+
     def test_question_tool_is_registered(self):
         from tool.registry import TOOL_SCHEMAS
         self.assertIn("ask_user_question", [x["function"]["name"] for x in TOOL_SCHEMAS])
