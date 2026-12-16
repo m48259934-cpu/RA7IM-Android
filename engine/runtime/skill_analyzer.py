@@ -314,8 +314,8 @@ def _extract_section_labeled(skill_lines):
         r"^(?:#{1,6}\s+)?"
         r"(input|inputs|required input|user input|"
         r"output|outputs|result|deliverable|"
-        r"entradas|entrada|entrees|entree|eingaben|eingabe|"
-        r"salidas|salida|sorties|sortie|ausgaben|ausgabe|"
+        r"entradas|entrada|entrées|entrée|entrees|entree|eingaben|eingabe|"
+        r"salidas|salida|sorties|sortie|ausgaben|ausgabe|livrable|livrables|"
         r"المدخلات|المدخل|المخرجات|المخرج|النتيجة)"
         r"\s*[:：]?\s*$",
         re.I,
