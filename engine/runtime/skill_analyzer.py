@@ -238,7 +238,7 @@ def _extract_dependencies(lines):
                 if not value or value.startswith(("#", "-", "--")):
                     continue
                 match = re.match(
-                    r"^([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\\[[^]]+\\])?\\s*(?:[<>=!~;\\[]|$)",
+                    r"^([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[^]]+\])?\s*(?:[<>=!~;\[]|$)",
                     value,
                 )
                 if match:
@@ -266,7 +266,7 @@ def _extract_dependencies(lines):
             in_dependency_section = False
             for item in source_lines:
                 value = item["text"].strip()
-                section = re.match(r"^\\[([^]]+)\\]$", value)
+                section = re.match(r"^\[([^]]+)\]$", value)
                 if section:
                     in_dependency_section = (
                         section.group(1).lower().endswith("dependencies")
@@ -276,9 +276,9 @@ def _extract_dependencies(lines):
                 if not in_dependency_section:
                     continue
                 if filename == "pyproject.toml":
-                    package = re.match(r"""^["']?([A-Za-z0-9][A-Za-z0-9_.-]*)["']?\\s*(?:[<>=!~;\\[]|$)""", value)
+                    package = re.match(r"""^["']?([A-Za-z0-9][A-Za-z0-9_.-]*)["']?\s*(?:[<>=!~;\[]|$)""", value)
                 else:
-                    package = re.match(r"""^([A-Za-z0-9][A-Za-z0-9_.-]*)\\s*=""", value)
+                    package = re.match(r"""^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*=""", value)
                 if package:
                     record(package.group(1), item, "Manifest dependency: " + value)
 
