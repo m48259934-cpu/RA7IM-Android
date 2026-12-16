@@ -247,7 +247,7 @@ def _extract_skill_document_references(content, source_path):
 
     # Markdown links are authoritative references; external URLs and anchors
     # are deliberately ignored. Images are excluded by the negative lookbehind.
-    for match in re.finditer(r"(?<!!)\\[[^\\]]*\\]\\(([^)]+)\\)", content):
+    for match in re.finditer(r"(?<!!)\[[^\]]*\]\(([^)]+)\)", content):
         target = match.group(1).strip()
         if target.startswith("<") and ">" in target:
             target = target[1:target.index(">")]
@@ -262,7 +262,7 @@ def _extract_skill_document_references(content, source_path):
     # Also recognize explicit documentation paths written in prose or code.
     path_pattern = re.compile(
         r"(?<![A-Za-z0-9_./-])((?:references|docs)/[A-Za-z0-9_./-]+"
-        r"\\.(?:md|markdown|txt|rst))(?![A-Za-z0-9_.-])",
+        r"\.(?:md|markdown|txt|rst))(?![A-Za-z0-9_.-])",
         re.IGNORECASE,
     )
     candidates.extend(match.group(1) for match in path_pattern.finditer(content))
@@ -270,7 +270,7 @@ def _extract_skill_document_references(content, source_path):
     references = []
     seen = set()
     for target in candidates:
-        target = target.replace("\\\\", "/").strip()
+        target = target.replace("\\", "/").strip()
         if not target or target.startswith("/") or ":" in target:
             continue
         normalized = posixpath.normpath(posixpath.join(source_directory, target))
