@@ -1,4 +1,5 @@
 from .filesystem import TOOLS as FILESYSTEM_TOOLS
+from .web_research import WEB_TOOL_SCHEMAS
 
 
 TOOL_SCHEMAS = [
@@ -281,6 +282,9 @@ TOOL_SCHEMAS = [
         }
     },
 ]
+
+
+TOOL_SCHEMAS.extend(WEB_TOOL_SCHEMAS)
 
 
 
