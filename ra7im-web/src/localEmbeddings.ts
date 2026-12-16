@@ -21,11 +21,12 @@ function configureLocalRuntime(apiBase: string) {
   env.allowRemoteModels = false;
   env.localModelPath = base + '/api/models/';
   env.useBrowserCache = true;
-  env.backends.onnx.wasm = {
-    ...env.backends.onnx.wasm,
+  const wasmBackend = env.backends.onnx.wasm;
+  if (!wasmBackend) throw new Error('ONNX Runtime WebAssembly backend is unavailable');
+  Object.assign(wasmBackend, {
     wasmPaths: new URL('./ort/', import.meta.url).toString(),
     numThreads: 1
-  };
+  });
 }
 
 async function getExtractor(apiBase: string): Promise<FeatureExtractor> {
