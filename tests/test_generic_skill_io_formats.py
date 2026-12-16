@@ -116,6 +116,29 @@ class GenericSkillIOFormatTests(unittest.TestCase):
         self.assertTrue(any("Analizar requisitos" in item["title"] for item in result["stages"]))
         self.assertTrue(any("Preparar informe" in item["title"] for item in result["stages"]))
 
+    def test_french_rst_sections_and_numbered_steps_are_recognized(self):
+        result = _analyze([{
+            "path": "references/guide.rst",
+            "kind": "text",
+            "content": (
+                "Entrées\n"
+                "=======\n"
+                "- brief du client\n"
+                "Sorties\n"
+                "=======\n"
+                "- livrable final\n"
+                "Flux de travail\n"
+                "===============\n"
+                "Étape 1: Analyser le brief\n"
+                "Étape 2: Créer le livrable\n"
+            ),
+        }])
+
+        self.assertTrue(any("brief du client" in item["value"] for item in result["inputs"]))
+        self.assertTrue(any("livrable final" in item["value"] for item in result["outputs"]))
+        self.assertTrue(any("Étape 1" in item["title"] for item in result["stages"]))
+        self.assertTrue(any("Étape 2" in item["title"] for item in result["stages"]))
+
     def test_arabic_markdown_sections_and_steps_are_recognized(self):
         result = _analyze([{
             "path": "references/guide.md",
