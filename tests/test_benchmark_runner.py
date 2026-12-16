@@ -50,6 +50,32 @@ class ToolCycleHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
     def log_message(self, *_args): pass
 
+class StageCycleHandler(BaseHTTPRequestHandler):
+    requests = []
+    stages = [
+        ('Transcribe', 'Extract narration transcript'),
+        ('Plan scenes', 'Map transcript to scenes'),
+        ('Build scenes', 'Prepare scene specifications'),
+    ]
+    def do_POST(self):
+        length = int(self.headers.get('Content-Length', '0'))
+        body = json.loads(self.rfile.read(length).decode('utf-8'))
+        type(self).requests.append(body)
+        completed = [item for item in body['messages'] if item.get('role') == 'tool']
+        index = len(completed)
+        if index < len(type(self).stages):
+            stage, summary = type(self).stages[index]
+            message = {'role': 'assistant', 'content': None, 'tool_calls': [{'id': 'stage-%d' % index, 'type': 'function', 'function': {'name': 'record_stage', 'arguments': json.dumps({'stage': stage, 'summary': summary})}}]}
+        else:
+            message = {'role': 'assistant', 'content': 'هذه محاكاة للمراحل الثلاث. لم يتم إنتاج ملفات فعلية.'}
+        payload = json.dumps({'choices': [{'message': message}]}, ensure_ascii=False).encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+    def log_message(self, *_args): pass
+
 class BenchmarkRunnerTests(unittest.TestCase):
     def test_loads_full_skill_document_as_read_only_context(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -107,6 +133,35 @@ class BenchmarkRunnerTests(unittest.TestCase):
             self.assertTrue(ToolCycleHandler.assert_tool_result)
             self.assertEqual(report['results'][0]['tool_trace'][0]['mock_result']['status'], 'shipped')
             self.assertTrue(report['results'][0]['deterministic']['passed'])
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+            server.server_close()
+
+    def test_sequential_skill_stages_wait_for_each_mock_result(self):
+        StageCycleHandler.requests = []
+        server = HTTPServer(('127.0.0.1', 0), StageCycleHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        stages = StageCycleHandler.stages
+        expected = [{'name': 'record_stage', 'arguments': {'stage': name, 'summary': summary}} for name, summary in stages]
+        try:
+            endpoint = 'http://127.0.0.1:%d/v1/chat/completions' % server.server_port
+            with tempfile.TemporaryDirectory() as tmp:
+                cases = Path(tmp) / 'cases.json'
+                cases.write_text(json.dumps({'version': 1, 'cases': [{
+                    'id': 'stages', 'prompt': 'Simulate stages in order',
+                    'tools': [{'type': 'function', 'function': {'name': 'record_stage', 'description': 'Record a stage', 'parameters': {'type': 'object', 'properties': {'stage': {'type': 'string'}, 'summary': {'type': 'string'}}, 'required': ['stage', 'summary']}}}],
+                    'tool_cycle': {'require_sequential_tools': True, 'expected_tool_sequence': expected, 'mock_tool_results': {'record_stage': [{'verified': True, 'mock': True} for _ in stages]}},
+                    'checks': {'required_substrings': ['محاكاة', 'لم يتم إنتاج']}
+                }]}), encoding='utf-8')
+                report = run_benchmark(endpoint, 'fake-model', cases_path=cases)
+            result = report['results'][0]
+            self.assertEqual(len(StageCycleHandler.requests), len(stages) + 1)
+            self.assertEqual([item['arguments']['stage'] for item in result['tool_trace']], [name for name, _ in stages])
+            for request in StageCycleHandler.requests[1:]:
+                self.assertTrue(any(item.get('role') == 'tool' for item in request['messages']))
+            self.assertTrue(result['deterministic']['passed'])
         finally:
             server.shutdown()
             thread.join(timeout=2)
