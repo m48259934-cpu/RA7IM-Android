@@ -5,8 +5,8 @@ import remarkGfm from 'remark-gfm';
 import {
   Plus, Send, Square, Menu, MessageSquare, Sparkles, X,
   LoaderCircle, AudioLines, FileArchive, Image as ImageIcon, FileText,
-  Copy, Check, Trash2, RefreshCw, CircleStop, ChevronDown,
-  ListTodo, CheckCircle2, CircleAlert, Clock3, Search, Settings, Save, ExternalLink, Share2
+  Copy, Check, Trash2, RefreshCw, ChevronDown,
+  ListTodo, Search, Settings, Save, ExternalLink, Share2
 } from 'lucide-react';
 import './styles.css';
 
@@ -812,7 +812,11 @@ export default function App() {
           </div>
           <div className="document-read-progress"><span style={{ width: (documentPreview.total_chars ? Math.min(100, documentPreview.content.length / documentPreview.total_chars * 100) : 0) + '%' }} /></div>
           {documentPreview.error && <div className="document-preview-error" role="alert">{documentPreview.error}</div>}
-          <pre className="document-preview-content">{documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>
+          <pre className="document-preview-content">{documentSearch.trim() && documentPreview.content
+            ? documentPreview.content.split(new RegExp('(' + documentSearch.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\          <pre className="document-preview-content">{documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>') + ')', 'ig')).map((part, index) =>
+                part.toLocaleLowerCase() === documentSearch.toLocaleLowerCase()
+                  ? <mark key={index}>{part}</mark> : part)
+            : documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>
           <div className="document-preview-actions">
             {!documentPreview.eof && <button className="settings-secondary" disabled={documentPreview.loading} onClick={loadMoreDocumentText}>
               {documentPreview.loading ? <LoaderCircle className="spin" size={15} /> : <ChevronDown size={15} />}
@@ -881,7 +885,7 @@ export default function App() {
               {busy && <span className="agent-live"><i /> مباشر</span>}
             </div>
             {toolActivity.length > 0 && <ol className="agent-activity-list">
-              {toolActivity.slice(-6).map((item, index) => <li key={item.id} className={item.state}>
+              {toolActivity.slice(-6).map(item => <li key={item.id} className={item.state}>
                 <span className="agent-step-icon">{item.state === 'completed' ? <Check size={12} /> : <LoaderCircle className="spin" size={12} />}</span>
                 <span>{item.label}</span><small>{item.state === 'completed' ? 'اكتملت' : 'جارٍ العمل'}</small>
               </li>)}
