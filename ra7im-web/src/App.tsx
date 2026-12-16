@@ -732,15 +732,31 @@ export default function App() {
     let assistantText = '';
     let gotDone = false;
     let streamError = '';
-    let renderTimer: number | null = null;
+    let revealTimer: number | null = null;
+    let visibleCharCount = 0;
+    const assistantChars: string[] = [];
     const responseStartedAt = Date.now();
     const minimumThinkingMs = 900;
+    const revealStep = () => {
+      if (visibleCharCount >= assistantChars.length) return;
+      visibleCharCount = Math.min(assistantChars.length, visibleCharCount + 4);
+      const visibleText = assistantChars.slice(0, visibleCharCount).join('');
+      updateMessages(id, [...history, { role: 'assistant', text: visibleText }]);
+    };
+    const runReveal = () => {
+      revealTimer = null;
+      revealStep();
+      if (visibleCharCount < assistantChars.length) revealTimer = window.setTimeout(runReveal, 24);
+    };
     const flushAssistantText = () => {
-      if (renderTimer !== null) {
-        window.clearTimeout(renderTimer);
-        renderTimer = null;
+      if (revealTimer !== null) {
+        window.clearTimeout(revealTimer);
+        revealTimer = null;
       }
-      if (assistantText) updateMessages(id, [...history, { role: 'assistant', text: assistantText }]);
+      if (assistantText) {
+        visibleCharCount = assistantChars.length;
+        updateMessages(id, [...history, { role: 'assistant', text: assistantText }]);
+      }
     };
 
     const handle = (event: any) => {
@@ -749,13 +765,10 @@ export default function App() {
         const piece = typeof event.text === 'string' ? event.text : '';
         if (!piece) return;
         assistantText += piece;
-        if (renderTimer === null) {
+        assistantChars.push(...Array.from(piece));
+        if (revealTimer === null && visibleCharCount < assistantChars.length) {
           const elapsed = Date.now() - responseStartedAt;
-          const firstRevealDelay = Math.max(32, minimumThinkingMs - elapsed);
-          renderTimer = window.setTimeout(() => {
-            renderTimer = null;
-            updateMessages(id, [...history, { role: 'assistant', text: assistantText }]);
-          }, firstRevealDelay);
+          revealTimer = window.setTimeout(runReveal, Math.max(24, minimumThinkingMs - elapsed));
         }
       } else if (event.type === 'status') {
         setStatus(event.status === 'thinking' ? 'RA7IM يفكر...' : 'RA7IM ينفّذ خطوة...');
@@ -931,6 +944,14 @@ export default function App() {
     } finally {
       const remainingThinkingTime = minimumThinkingMs - (Date.now() - responseStartedAt);
       if (remainingThinkingTime > 0) await new Promise(resolve => window.setTimeout(resolve, remainingThinkingTime));
+      if (revealTimer !== null) {
+        window.clearTimeout(revealTimer);
+        revealTimer = null;
+      }
+      while (visibleCharCount < assistantChars.length) {
+        revealStep();
+        if (visibleCharCount < assistantChars.length) await new Promise(resolve => window.setTimeout(resolve, 24));
+      }
       flushAssistantText();
       setBusy(false);
       controller.current = null;
