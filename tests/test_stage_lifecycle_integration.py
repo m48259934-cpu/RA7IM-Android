@@ -213,7 +213,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.assertIsNone(after["approval"])
         self.assertFalse(after["execution_authorized"])
         self.assertTrue(any(
-            event.get("event") == "approval_invalidated_after_restart"
+            event.get("event") == "interrupted_after_restart"
             for event in after["events"]
         ))
 
