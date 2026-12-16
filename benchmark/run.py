@@ -230,6 +230,10 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
                 arguments = json.loads(raw) if isinstance(raw, str) else raw
             except (TypeError, ValueError) as exc:
                 raise ValueError("Invalid tool arguments JSON") from exc
+            if history and history[-1]["status"] == "failed":
+                failed_stage = history[-1]
+                if name != failed_stage["name"] or arguments != failed_stage["arguments"]:
+                    raise RuntimeError("A failed stage must be retried with the same tool and arguments before any later stage")
             expected = cycle.get("expected_tool_arguments", {}).get(name)
             if expected is not None and arguments != expected:
                 raise ValueError("Tool arguments mismatch: " + name)
