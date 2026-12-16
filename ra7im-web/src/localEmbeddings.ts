@@ -21,6 +21,7 @@ function configureLocalRuntime(apiBase: string) {
   env.allowRemoteModels = false;
   env.localModelPath = base + '/api/models/';
   env.useBrowserCache = true;
+  env.backends.onnx.wasm.wasmPaths = new URL('./ort/', import.meta.url).toString();
   env.backends.onnx.wasm.numThreads = 1;
 }
 
