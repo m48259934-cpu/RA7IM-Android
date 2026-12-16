@@ -29,22 +29,34 @@ def _safe_directory(workspace, relative):
     if not isinstance(relative, str) or not relative:
         relative = "outputs"
 
-    candidate = workspace / relative
-
-    if Path(relative).is_absolute() or "\\" in relative:
+    relative_path = Path(relative)
+    if relative_path.is_absolute() or "\\" in relative:
         raise ValueError("مسار مجلد العمل غير صالح")
 
-    if any(part in ("..", ".") for part in Path(relative).parts):
+    parts = relative_path.parts
+    if not parts or any(part in ("", ".", "..") for part in parts):
         raise ValueError("المسار يحتوي على انتقال غير مسموح")
 
+    # Check every existing component before mkdir: creating first and checking
+    # later could write through a pre-existing symlink outside the workspace.
+    current = workspace
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("الروابط الرمزية غير مسموحة في مجلد العمل")
+        if current.exists() and not current.is_dir():
+            raise ValueError("مكوّن مسار العمل ليس مجلدًا")
+
+    candidate = workspace.joinpath(*parts)
     candidate.mkdir(parents=True, exist_ok=True)
-    resolved = candidate.resolve()
+    resolved = candidate.resolve(strict=True)
 
     if not _inside(resolved, workspace):
         raise ValueError("مجلد العمل خارج مساحة المهمة")
 
+    # Recheck after creation to fail closed if the path changed during mkdir.
     current = workspace
-    for part in Path(relative).parts:
+    for part in parts:
         current = current / part
         if current.is_symlink():
             raise ValueError("الروابط الرمزية غير مسموحة في مجلد العمل")
