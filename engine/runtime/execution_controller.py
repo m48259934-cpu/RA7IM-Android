@@ -1040,47 +1040,90 @@ class ExecutionController:
             ):
                 raise PermissionError("The original approved plan is not recoverable")
 
-            stages = task.get("stage_progress", [])
+            # Re-check the dependency graph and exact stage identities before
+            # changing the persisted task state.
+            self._validate_dependency_plan_for_approval(task)
+            prepared_stages = preparation.get("stages")
+            manifest = preparation.get("execution_manifest")
+            stages = task.get("stage_progress")
             commands = task.get("execution_progress", [])
-            if not isinstance(stages, list) or not stages:
-                raise PermissionError("Stage progress is missing")
-            if not isinstance(commands, list):
-                raise PermissionError("Command progress is invalid")
+            if (
+                not isinstance(prepared_stages, list)
+                or not isinstance(manifest, list)
+                or not manifest
+                or len(manifest) > 500
+                or not isinstance(stages, list)
+                or not stages
+                or not isinstance(commands, list)
+                or len(commands) > len(manifest)
+            ):
+                raise PermissionError("Recovery progress or execution manifest is invalid")
 
-            unsafe_stages = []
-            for item in stages:
+            stage_status = {}
+            for index, item in enumerate(stages, 1):
                 if (
                     not isinstance(item, dict)
                     or item.get("status") not in {"queued", "verified"}
+                    or item.get("order") != index
                 ):
-                    unsafe_stages.append(
-                        item.get("stage_id") if isinstance(item, dict) else None
-                    )
-            unsafe_commands = []
-            for item in commands:
+                    raise PermissionError("Recovery requires manual review of uncertain stage results")
+                stage_id = item.get("stage_id")
+                if not isinstance(stage_id, str) or stage_id in stage_status:
+                    raise PermissionError("Recovery stage identities are invalid")
+                stage_status[stage_id] = item.get("status")
+
+            expected_commands = {}
+            for index, item in enumerate(manifest, 1):
                 if (
                     not isinstance(item, dict)
-                    or item.get("status") != "completed"
-                    or item.get("ok") is not True
+                    or item.get("order") != index
+                    or not isinstance(item.get("stage_id"), str)
+                    or item.get("stage_id") not in stage_status
+                    or not isinstance(item.get("command"), str)
+                    or not item.get("command").strip()
                 ):
-                    unsafe_commands.append(
-                        item.get("order") if isinstance(item, dict) else None
-                    )
-            # Completed commands are safe only when their entire stage is verified.
-            verified_stage_ids = {
-                item.get("stage_id") for item in stages
-                if isinstance(item, dict) and item.get("status") == "verified"
-            }
-            unsafe_commands.extend(
-                item.get("order") for item in commands
-                if isinstance(item, dict)
-                and item.get("stage_id") not in verified_stage_ids
-            )
-            if unsafe_stages or unsafe_commands:
-                raise PermissionError(
-                    "Recovery requires manual review of uncertain stage/command results"
-                )
+                    raise PermissionError("Recovery execution manifest is invalid")
+                expected_commands[index] = item
 
+            seen_orders = set()
+            for item in commands:
+                if not isinstance(item, dict):
+                    raise PermissionError("Recovery command history is invalid")
+                order = item.get("order")
+                if (
+                    not isinstance(order, int)
+                    or isinstance(order, bool)
+                    or order not in expected_commands
+                    or order in seen_orders
+                ):
+                    raise PermissionError("Recovery command history has invalid or duplicate orders")
+                expected = expected_commands[order]
+                if (
+                    item.get("status") != "completed"
+                    or item.get("ok") is not True
+                    or item.get("stage_id") != expected.get("stage_id")
+                    or item.get("command") != expected.get("command")
+                    or item.get("returncode") not in (None, 0)
+                    or stage_status.get(expected.get("stage_id")) != "verified"
+                ):
+                    raise PermissionError(
+                        "Recovery requires manual review of uncertain command results or manifest mismatches"
+                    )
+                seen_orders.add(order)
+
+            # A verified stage must have a successful record for every command
+            # in its approved manifest. A queued stage must have none.
+            for order, expected in expected_commands.items():
+                stage_state = stage_status[expected["stage_id"]]
+                if stage_state == "verified" and order not in seen_orders:
+                    raise PermissionError("Verified stage is missing a completed manifest command")
+                if stage_state == "queued" and order in seen_orders:
+                    raise PermissionError("Queued stage contains a previously executed command")
+
+            verified_stage_ids = {
+                stage_id for stage_id, status in stage_status.items()
+                if status == "verified"
+            }
             previous = task["state"]
             task["state"] = "awaiting_approval"
             task["approval"] = None
@@ -1092,8 +1135,8 @@ class ExecutionController:
                 "to": "awaiting_approval",
                 "verified_stages_preserved": sorted(verified_stage_ids),
                 "queued_stages": [
-                    item["stage_id"] for item in stages
-                    if item.get("status") == "queued"
+                    stage_id for stage_id, status in stage_status.items()
+                    if status == "queued"
                 ],
                 "fresh_user_approval_required": True,
                 "unknown_work_replayed": False,
