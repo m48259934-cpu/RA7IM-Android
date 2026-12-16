@@ -64,5 +64,26 @@ class ConversationFactsTests(unittest.TestCase):
         self.assertIn(self.conversation_id, context)
 
 
+    def test_arabic_spelling_variants_retrieve_the_same_fact(self):
+        save_conversation({
+            "id": self.conversation_id, "title": "لغة", "updated_at": 100,
+            "messages": [{"role": "user", "text": "أفضل الردود باللغة العربية."}],
+        }, self.db)
+        sync_conversation_facts(self.db)
+        facts = search_facts("باللغه العربيه", db_path=self.db)
+        self.assertTrue(facts)
+        self.assertEqual(facts[0]["conversation_id"], self.conversation_id)
+
+    def test_current_conversation_is_excluded(self):
+        save_conversation({
+            "id": self.conversation_id, "title": "الحالية", "updated_at": 100,
+            "messages": [{"role": "user", "text": "أفضل الردود باللغة العربية."}],
+        }, self.db)
+        sync_conversation_facts(self.db)
+        self.assertEqual(
+            search_facts("اللغة العربية", db_path=self.db,
+                         exclude_conversation_id=self.conversation_id),
+            [],
+        )
 if __name__ == "__main__":
     unittest.main()
