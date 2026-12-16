@@ -73,13 +73,18 @@ public class MainActivity extends Activity {
                 else if (lower.endsWith(".woff2")) mime = "font/woff2";
                 else if (lower.endsWith(".woff")) mime = "font/woff";
                 else if (lower.endsWith(".ttf")) mime = "font/ttf";
+                else if (lower.endsWith(".mjs")) mime = "text/javascript";
+                else if (lower.endsWith(".wasm")) mime = "application/wasm";
 
                 try {
                     InputStream stream = getAssets().open(assetPath);
                     Map<String, String> headers = new HashMap<>();
                     headers.put("Access-Control-Allow-Origin", "*");
                     headers.put("Cache-Control", "no-cache");
-                    return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, stream);
+                    String encoding = mime.startsWith("text/") || mime.contains("javascript")
+                        || mime.equals("application/json") || mime.equals("image/svg+xml")
+                        ? "UTF-8" : null;
+                    return new WebResourceResponse(mime, encoding, 200, "OK", headers, stream);
                 } catch (Exception e) {
                     return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
                             new HashMap<String, String>(),
