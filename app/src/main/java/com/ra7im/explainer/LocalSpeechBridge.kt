@@ -50,15 +50,17 @@ class LocalSpeechBridge(
                 val extension = fileName.substringAfterLast('.', "mp3")
                     .lowercase(Locale.ROOT)
                     .takeIf { it in setOf("mp3", "wav", "m4a", "flac") } ?: "mp3"
-                audioFile = File.createTempFile("ra7im-audio-", ".$extension", appContext.cacheDir)
-                audioFile.writeBytes(audioBytes)
+                val currentAudioFile = File.createTempFile("ra7im-audio-", ".$extension", appContext.cacheDir)
+                audioFile = currentAudioFile
+                currentAudioFile.writeBytes(audioBytes)
 
-                model = Whisper.loadModelFromAsset(appContext, MODEL_ASSET)
+                val loadedModel = Whisper.loadModelFromAsset(appContext, MODEL_ASSET)
+                model = loadedModel
                 val selectedLanguage = language.lowercase(Locale.ROOT)
                     .takeIf { it in setOf("ar", "en", "auto") } ?: "auto"
                 val result = Whisper.transcribe(
-                    model,
-                    audioFile.absolutePath,
+                    loadedModel,
+                    currentAudioFile.absolutePath,
                     WhisperConfig(
                         language = selectedLanguage,
                         threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6),
