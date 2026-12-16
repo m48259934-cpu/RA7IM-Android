@@ -70,6 +70,29 @@ class ExecutionToolBatchGuardTests(unittest.TestCase):
         execute.assert_not_called()
         verify.assert_not_called()
 
+    def test_user_question_cannot_be_batched_with_other_tools(self):
+        model = Mock(side_effect=[
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    tool_call("call-1", "ask_user_question",
+                              {"question": "ما لغة الفيديو؟"}),
+                    tool_call("call-2", "list_installed_skills", {}),
+                ],
+            },
+            {"role": "assistant", "content": "سأطرح السؤال بشكل مستقل."},
+        ])
+        list_skills = Mock(return_value=[])
+        with patch("tool.agent._call_model_stream", model):
+            result = run_agent(
+                "https://example.invalid", "key", "model",
+                [{"role": "user", "content": "أنشئ فيديو"}],
+                extra_handlers={"list_installed_skills": list_skills},
+            )
+        self.assertEqual(result, "سأطرح السؤال بشكل مستقل.")
+        list_skills.assert_not_called()
+
     def test_single_stage_call_executes_and_returns_result_to_model(self):
         model = Mock(side_effect=[
             {
