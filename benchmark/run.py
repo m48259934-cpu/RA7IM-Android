@@ -226,7 +226,7 @@ def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_
     suite = load_cases(cases_path)
     results = []
     for case in suite["cases"]:
-        repo_root = Path(cases_path).resolve().parent.parent if Path(cases_path).resolve() != DEFAULT_CASES.resolve() else ROOT.parent
+        repo_root = Path(cases_path).resolve().parent if Path(cases_path).resolve() != DEFAULT_CASES.resolve() else ROOT.parent
         messages = build_case_messages(case, repo_root)
         if case.get("tool_cycle"):
             response = run_tool_cycle(endpoint, api_key, model, case, timeout=timeout, messages=messages)
