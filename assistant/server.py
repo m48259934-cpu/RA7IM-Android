@@ -10,6 +10,7 @@ from email.policy import default
 from pathlib import Path
 from assistant.skill_installer import install_skill
 from tool.agent import run_agent
+from tool.model_config import load_model_config
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
 from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, propose_project_file_change, apply_engine_change
@@ -626,10 +627,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/health":
             return self.send_json(200, {
                 "ok": True,
-                "assistant": "ready" if all(os.environ.get(k) for k in (
-                    "RA7IM_AI_API_KEY", "RA7IM_AI_ENDPOINT", "RA7IM_AI_MODEL"
-                )) else "not_configured",
-                "model": os.environ.get("RA7IM_AI_MODEL", ""),
+                "assistant": "ready" if load_model_config().configured else "not_configured",
+                "provider": load_model_config().provider,
+                "model": load_model_config().model,
                 "skills_count": len(self.list_skills())
             })
         return self.send_json(404, {"error": "Not found"})
@@ -1731,11 +1731,12 @@ class Handler(BaseHTTPRequestHandler):
                     expanded_messages.append(expanded)
             messages = expanded_messages
 
-            key = os.environ.get("RA7IM_AI_API_KEY")
-            endpoint = os.environ.get("RA7IM_AI_ENDPOINT")
-            model = os.environ.get("RA7IM_AI_MODEL")
+            model_config = load_model_config()
+            key = model_config.api_key
+            endpoint = model_config.endpoint
+            model = model_config.model
 
-            if not all((key, endpoint, model)):
+            if not model_config.configured:
                 return self.send_json(500, {"error": "AI configuration is incomplete"})
 
             audio_attachments = []

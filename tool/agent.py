@@ -46,7 +46,7 @@ def _call_model(endpoint, key, model, messages, tools=None):
         endpoint,
         data=body,
         headers={
-            "Authorization": "Bearer " + key,
+            **({"Authorization": "Bearer " + key} if key else {}),
             "Content-Type": "application/json"
         },
         method="POST"
@@ -81,7 +81,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
         endpoint,
         data=body,
         headers={
-            "Authorization": "Bearer " + key,
+            **({"Authorization": "Bearer " + key} if key else {}),
             "Content-Type": "application/json",
             "Accept": "text/event-stream"
         },
