@@ -204,6 +204,145 @@ def _validate_media_file(path):
         return False, f"Media verification failed: {type(exc).__name__}: {str(exc)[:300]}"
 
 
+def _probe_media_metadata(path):
+    """Return validated ffprobe metadata for duration and stream checks."""
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        return False, "ffprobe is required to verify media synchronization"
+    try:
+        result = subprocess.run(
+            [
+                ffprobe, "-v", "error",
+                "-show_entries",
+                "format=duration:stream=codec_type,codec_name,width,height,sample_rate,avg_frame_rate",
+                "-of", "json", str(path),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+            timeout=20,
+            shell=False,
+            check=False,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or "ffprobe rejected the media file").strip()
+            return False, detail[:500]
+        payload = json.loads(result.stdout or "{}")
+        media_format = payload.get("format")
+        streams = payload.get("streams")
+        if not isinstance(media_format, dict) or not isinstance(streams, list):
+            return False, "ffprobe returned incomplete media metadata"
+        duration = float(media_format.get("duration", 0))
+        if not math.isfinite(duration) or duration <= 0:
+            return False, "Media duration is missing or not positive"
+        return True, {"duration": duration, "streams": streams}
+    except subprocess.TimeoutExpired:
+        return False, "ffprobe timed out while verifying media synchronization"
+    except (OSError, ValueError, TypeError) as exc:
+        return False, f"Media metadata probe failed: {type(exc).__name__}: {str(exc)[:300]}"
+
+
+def _verify_video_audio_sync(workspace, video_names):
+    """Compare each rendered video with the task's single source narration audio."""
+    root = _workspace_root(workspace)
+    inputs_root = root / "inputs"
+    if not inputs_root.is_dir() or inputs_root.is_symlink():
+        return None
+
+    audio_inputs = []
+    for current, directories, names in os.walk(inputs_root, followlinks=False):
+        current_path = Path(current)
+        directories[:] = [
+            name for name in directories
+            if not (current_path / name).is_symlink()
+        ]
+        for name in names:
+            candidate = current_path / name
+            if (
+                candidate.suffix.lower() in AUDIO_EXTENSIONS
+                and candidate.is_file()
+                and not candidate.is_symlink()
+            ):
+                try:
+                    candidate.resolve(strict=True).relative_to(inputs_root.resolve(strict=True))
+                except (OSError, ValueError):
+                    continue
+                audio_inputs.append(candidate)
+
+    if not audio_inputs:
+        return None
+    if len(audio_inputs) != 1:
+        return False, (
+            f"Cannot identify one narration master: found {len(audio_inputs)} audio inputs"
+        )
+
+    audio_ok, audio_data = _probe_media_metadata(audio_inputs[0])
+    if not audio_ok:
+        return False, f"Source narration audio could not be verified: {audio_data}"
+    source_audio_streams = [
+        item for item in audio_data["streams"]
+        if isinstance(item, dict) and item.get("codec_type") == "audio"
+    ]
+    if not source_audio_streams:
+        return False, "Source narration file contains no audio stream"
+
+    evidence = []
+    for name in video_names:
+        video_path = (root / name).resolve(strict=True)
+        try:
+            video_path.relative_to(root)
+        except ValueError:
+            return False, f"Video output escapes the task workspace: {name}"
+        if not video_path.is_file() or (root / name).is_symlink():
+            return False, f"Video output is missing or unsafe: {name}"
+
+        video_ok, video_data = _probe_media_metadata(video_path)
+        if not video_ok:
+            return False, f"{name}: video metadata could not be verified: {video_data}"
+
+        video_streams = [
+            item for item in video_data["streams"]
+            if isinstance(item, dict) and item.get("codec_type") == "video"
+        ]
+        rendered_audio_streams = [
+            item for item in video_data["streams"]
+            if isinstance(item, dict) and item.get("codec_type") == "audio"
+        ]
+        if not video_streams:
+            return False, f"{name}: no video stream was detected"
+        if not rendered_audio_streams:
+            return False, f"{name}: rendered video has no narration/audio stream"
+
+        video_duration = video_data["duration"]
+        audio_duration = audio_data["duration"]
+        frame_rate = video_streams[0].get("avg_frame_rate", "")
+        frame_tolerance = 0.0
+        if isinstance(frame_rate, str) and "/" in frame_rate:
+            try:
+                numerator, denominator = frame_rate.split("/", 1)
+                fps = float(numerator) / float(denominator)
+                if math.isfinite(fps) and fps > 0:
+                    frame_tolerance = 1.0 / fps
+            except (ValueError, ZeroDivisionError):
+                pass
+        tolerance = max(0.12, frame_tolerance)
+        difference = abs(video_duration - audio_duration)
+        if difference > tolerance:
+            return False, (
+                f"{name}: video duration {video_duration:.3f}s differs from "
+                f"source narration {audio_duration:.3f}s by {difference:.3f}s "
+                f"(allowed {tolerance:.3f}s)"
+            )
+        evidence.append(
+            f"{name}: video/audio duration delta {difference:.3f}s "
+            f"(allowed {tolerance:.3f}s)"
+        )
+
+    return True, "; ".join(evidence)
+
+
 def _validate_changed_file(path):
     suffix = path.suffix.lower()
 
@@ -428,6 +567,15 @@ def verify_declared_outputs(workspace, outputs, changed_files):
             results.append((True, f"{value}: matched {', '.join(matched[:5])}"))
         else:
             results.append((False, f"{value}: no matching changed file; semantic-only requirements are not assumed"))
+
+    video_outputs = [
+        name for name in matched_files
+        if PurePosixPath(name.lower()).suffix in VIDEO_EXTENSIONS
+    ]
+    if video_outputs:
+        sync_result = _verify_video_audio_sync(workspace, video_outputs)
+        if sync_result is not None:
+            results.append(sync_result)
 
     passed = bool(results) and all(item[0] for item in results)
     return {
