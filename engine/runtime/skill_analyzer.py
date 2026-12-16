@@ -159,11 +159,11 @@ def _structured_document(file):
     if not isinstance(content, str):
         return None
     try:
-        if suffix == "json":
+        if suffix == ".json":
             return json.loads(content)
-        if suffix == "toml" and tomllib is not None:
+        if suffix == ".toml" and tomllib is not None:
             return tomllib.loads(content)
-        if suffix in {"yaml", "yml"} and yaml is not None:
+        if suffix in {".yaml", ".yml"} and yaml is not None:
             return yaml.safe_load(content)
     except Exception:
         return None
