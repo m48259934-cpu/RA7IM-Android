@@ -657,3 +657,14 @@ html,body,#root,.app-shell,.main-panel{background:#1b1b1b!important;color:#e8e7e
 
 /* Keep only actionable review/recovery panels; suppress passive task activity. */
 .agent-activity:has(.project-change-review),.agent-activity:has(.task-recovery-button){display:block!important}
+
+
+/* No animated pre-response ornaments or activity indicators. */
+.agent-activity,.agent-activity *,.agent-activity::before,.agent-activity::after,
+.agent-live,.agent-live i,.agent-activity-head::before,.agent-activity-head::after{
+  animation:none!important;
+}
+.agent-activity.is-busy .agent-activity-head::before,
+.agent-activity.is-busy .agent-activity-head::after{
+  display:none!important;content:none!important;
+}
