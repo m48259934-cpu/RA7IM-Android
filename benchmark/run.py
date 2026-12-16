@@ -152,6 +152,15 @@ def evaluate(case, output):
     return {"passed": not failures, "failures": failures}
 
 
+def _is_failed_tool_result(result):
+    """Use one failure definition for live mock results and resumed checkpoints."""
+    return isinstance(result, dict) and (
+        result.get("ok") is False
+        or result.get("success") is False
+        or result.get("status") == "failed"
+    )
+
+
 def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_tool_calls=16, messages=None):
     """Run a model -> mock tool -> tool result -> model continuation cycle."""
     cycle = case["tool_cycle"]
@@ -170,7 +179,9 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
             raise ValueError("Invalid resume checkpoint")
         if "arguments" not in checkpoint or "mock_result" not in checkpoint:
             raise ValueError("Incomplete resume checkpoint")
-        if checkpoint["mock_result"].get("ok") is False or checkpoint["mock_result"].get("success") is False:
+        if not isinstance(checkpoint["mock_result"], dict):
+            raise ValueError("Resume checkpoint mock_result must be an object")
+        if _is_failed_tool_result(checkpoint["mock_result"]):
             raise ValueError("Resume checkpoints must represent successful stages")
         call_id = "resume-%d" % index
         history.append({"name": checkpoint["name"], "arguments": checkpoint["arguments"],
@@ -250,9 +261,7 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
                 result = fixture[index]
             else:
                 result = fixture
-            failed = isinstance(result, dict) and (
-                result.get("ok") is False or result.get("success") is False or result.get("status") == "failed"
-            )
+            failed = _is_failed_tool_result(result)
             history.append({"name": name, "arguments": arguments, "mock_result": result,
                             "status": "failed" if failed else "completed"})
             messages.append({
