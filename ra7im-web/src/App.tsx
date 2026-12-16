@@ -24,7 +24,7 @@ type Message = {
 type Chat = { id: string; title: string; messages: Message[] };
 type Attachment = {
   name: string;
-  type: 'skill' | 'audio' | 'image';
+  type: 'skill' | 'audio' | 'image' | 'file';
   attachment_id?: string;
   skill_attachment_id?: string;
   skill_id?: string;
@@ -97,6 +97,7 @@ export default function App() {
   const controller = useRef<AbortController | null>(null);
   const audioRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
+  const documentRef = useRef<HTMLInputElement>(null);
   const skillRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -195,13 +196,13 @@ export default function App() {
     if (chatId === id) setChatId(chats.find(c => c.id !== id)?.id || '');
   }
 
-  async function uploadFile(file: File, kind: 'skill' | 'audio' | 'image') {
+  async function uploadFile(file: File, kind: 'skill' | 'audio' | 'image' | 'file') {
     const form = new FormData();
     form.append('file', file);
-    setNotice('جارٍ رفع ' + (kind === 'skill' ? 'ملف المهارة' : kind === 'audio' ? 'الملف الصوتي' : 'الصورة') + '...');
+    setNotice('جارٍ رفع ' + (kind === 'skill' ? 'ملف المهارة' : kind === 'audio' ? 'الملف الصوتي' : kind === 'image' ? 'الصورة' : 'الملف النصي') + '...');
     setAttachMenu(false);
     try {
-      const r = await fetch(apiBase + (kind === 'skill' ? '/api/skills/upload' : kind === 'audio' ? '/api/audio/upload' : '/api/images/upload'), {
+      const r = await fetch(apiBase + (kind === 'skill' ? '/api/skills/upload' : kind === 'audio' ? '/api/audio/upload' : kind === 'image' ? '/api/images/upload' : '/api/files/upload'), {
         method: 'POST', body: form
       });
       const d = await r.json();
@@ -211,7 +212,7 @@ export default function App() {
         : { name: d.name || file.name, type: kind, attachment_id: d.attachment_id });
       setNotice(kind === 'skill'
         ? 'أُرفقت المهارة للمحادثة. لم يتم تثبيتها أو تشغيل كودها.'
-        : kind === 'audio' ? 'تم رفع الصوت وإرفاقه بالمحادثة.' : 'تم رفع الصورة وإرفاقها بالمحادثة.');
+        : kind === 'audio' ? 'تم رفع الصوت وإرفاقه بالمحادثة.' : kind === 'image' ? 'تم رفع الصورة وإرفاقها بالمحادثة.' : 'تم رفع الملف النصي وإرفاقه بالمحادثة.');
     } catch (e) {
       setNotice('تعذر رفع الملف: ' + errorText(e));
     }
@@ -505,8 +506,8 @@ export default function App() {
                   ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
                   : <div className="user-bubble">{m.text || 'مرفق'}</div>}
                 {m.attachment_name && <div className="message-file">
-                  {m.attachment_type === 'skill' ? <FileArchive size={16} /> : <AudioLines size={16} />}
-                  <span>{m.attachment_name}</span><small>{m.attachment_type === 'skill' ? 'مهارة مرفقة' : 'صوت مرفق'}</small>
+                  {m.attachment_type === 'skill' ? <FileArchive size={16} /> : m.attachment_type === 'audio' ? <AudioLines size={16} /> : m.attachment_type === 'image' ? <ImageIcon size={16} /> : <FileText size={16} />}
+                  <span>{m.attachment_name}</span><small>{m.attachment_type === 'skill' ? 'مهارة مرفقة' : m.attachment_type === 'audio' ? 'صوت مرفق' : m.attachment_type === 'image' ? 'صورة مرفقة' : 'ملف نصي مرفق'}</small>
                 </div>}
                 {m.role === 'assistant' && m.text && <div className="message-actions">
                   <button onClick={() => copyMessage(m.text, i)}>{copied === i ? <Check size={14} /> : <Copy size={14} />}{copied === i ? 'نُسخ' : 'نسخ'}</button>
@@ -555,7 +556,7 @@ export default function App() {
 
         <footer className="composer-wrap">
           {attachment && <div className="attached">
-            {attachment.type === 'skill' ? <FileArchive size={17} /> : <AudioLines size={17} />}
+            {attachment.type === 'skill' ? <FileArchive size={17} /> : attachment.type === 'audio' ? <AudioLines size={17} /> : attachment.type === 'image' ? <ImageIcon size={17} /> : <FileText size={17} />}
             <span><b>{attachment.name}</b><small>{attachment.type === 'skill' ? 'مهارة مرفقة — لم تثبّت' : 'ملف صوتي جاهز للإرسال'}</small></span>
             <button onClick={() => setAttachment(null)} aria-label="إزالة المرفق"><X size={16} /></button>
           </div>}
@@ -568,7 +569,7 @@ export default function App() {
                   <button onClick={() => skillRef.current?.click()}><FileArchive size={18} /><span><b>مهارة ZIP</b><small>إرفاق تعليمات مهارة</small></span></button>
                   <button onClick={() => audioRef.current?.click()}><AudioLines size={18} /><span><b>ملف صوتي</b><small>MP3 أو WAV أو M4A</small></span></button>
                   <button onClick={() => imageRef.current?.click()}><ImageIcon size={17} /><span><b>صورة</b><small>JPG أو PNG أو WebP - حتى 8MB</small></span></button>
-                  <div className="attach-unavailable"><FileText size={17} /><span><b>ملفات أخرى</b><small>دعم الملفات العامة قيد الربط بالخادم</small></span></div>
+                  <button onClick={() => documentRef.current?.click()}><FileText size={17} /><span><b>ملف نصي أو مستند</b><small>TXT وMD وCSV وJSON وملفات الشيفرة — حتى 10MB</small></span></button>
                 </motion.div>}
               </AnimatePresence>
             </div>
@@ -580,6 +581,9 @@ export default function App() {
             }} />
             <input ref={imageRef} type="file" hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => {
               const f = e.target.files?.[0]; if (f) uploadFile(f, 'image'); e.currentTarget.value = '';
+            }} />
+            <input ref={documentRef} type="file" hidden accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,text/*,application/json" onChange={e => {
+              const f = e.target.files?.[0]; if (f) uploadFile(f, 'file'); e.currentTarget.value = '';
             }} />
             <textarea ref={promptRef} value={prompt} onChange={e => setPrompt(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); busy ? null : send(); } }}
