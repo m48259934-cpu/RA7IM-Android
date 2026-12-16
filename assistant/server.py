@@ -215,6 +215,70 @@ def _latest_followup_task_reference(messages):
     return {"task_id": match.group(1).lower(), "skill_id": match.group(2)}
 
 
+def _record_skill_source_read(reads, skill_id, path, offset, result):
+    """Track contiguous, complete source-document reads for this chat request."""
+    if not isinstance(reads, dict):
+        raise ValueError("Invalid skill source read state")
+    if not isinstance(skill_id, str) or not skill_id.strip():
+        raise ValueError("Invalid skill ID for source read")
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError("Invalid skill source path")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("Invalid skill source offset")
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        raise ValueError("Skill source reader did not return a successful result")
+
+    content = result.get("content")
+    actual_offset = result.get("offset")
+    next_offset = result.get("next_offset")
+    total_chars = result.get("total_chars")
+    eof = result.get("eof")
+    if not isinstance(content, str):
+        raise ValueError("Skill source content is invalid")
+    if isinstance(actual_offset, bool) or not isinstance(actual_offset, int) or actual_offset != offset:
+        raise ValueError("Skill source chunk offset mismatch")
+    if isinstance(total_chars, bool) or not isinstance(total_chars, int) or not 1 <= total_chars <= 262144:
+        raise ValueError("Skill source document size is invalid")
+    if isinstance(next_offset, bool) or not isinstance(next_offset, int):
+        raise ValueError("Skill source next offset is invalid")
+    if next_offset != offset + len(content) or next_offset > total_chars:
+        raise ValueError("Skill source chunk length is inconsistent")
+    if not isinstance(eof, bool) or eof != (next_offset == total_chars):
+        raise ValueError("Skill source EOF marker is inconsistent")
+
+    key = (skill_id, path.replace("\\\\", "/"))
+    previous = reads.get(key)
+    if offset == 0:
+        previous = {"next_offset": 0, "total_chars": total_chars, "complete": False}
+    if not isinstance(previous, dict):
+        raise ValueError("Skill source chunks must be read from offset zero in order")
+    if previous.get("next_offset") != offset or previous.get("total_chars") != total_chars:
+        raise ValueError("Skill source chunks are not contiguous or the document changed")
+
+    state = {
+        "next_offset": next_offset,
+        "total_chars": total_chars,
+        "complete": eof and next_offset == total_chars,
+    }
+    reads[key] = state
+    return dict(state)
+
+
+def _require_complete_skill_source_read(reads, skill_id, path="SKILL.md"):
+    """Fail closed unless the authoritative skill entry document reached EOF."""
+    key = (skill_id, path)
+    state = reads.get(key) if isinstance(reads, dict) else None
+    if (
+        not isinstance(state, dict)
+        or state.get("complete") is not True
+        or state.get("next_offset") != state.get("total_chars")
+    ):
+        raise PermissionError(
+            "يجب قراءة ملف SKILL.md كاملًا حتى eof=true قبل تقييم المهارة وإنشاء المهمة"
+        )
+    return True
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_json(self, status, data):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -1838,11 +1902,19 @@ class Handler(BaseHTTPRequestHandler):
                     message.pop("attachment_type", None)
                     message.pop("attachment_name", None)
 
-            request_state = {"tasks_by_skill_id": {}}
+            request_state = {
+                "tasks_by_skill_id": {},
+                "source_skill_reads": {},
+            }
 
             def assess_skill_handler(
                 skill_id, available_inputs=None, attachments=None, task_id=None
             ):
+                # Gemini must read the complete authoritative entry document before
+                # creating or reassessing a task. A prompt-only instruction is not enough.
+                _require_complete_skill_source_read(
+                    request_state["source_skill_reads"], skill_id, "SKILL.md"
+                )
                 # The UI's immediately preceding clarification carries the stable task
                 # reference. Reuse it if the model omits task_id; reject conflicting IDs.
                 if (
@@ -1877,10 +1949,14 @@ class Handler(BaseHTTPRequestHandler):
 
             def read_skill_source_handler(skill_id, path, offset=0, limit=8000):
                 attached_skill = skill_by_id.get(skill_id)
-                return self.agent_read_skill_source_file(
+                result = self.agent_read_skill_source_file(
                     skill_id, path, skill_attachment=attached_skill,
                     offset=offset, limit=limit
                 )
+                _record_skill_source_read(
+                    request_state["source_skill_reads"], skill_id, path, offset, result
+                )
+                return result
 
             def read_skill_handler(skill_id=None, path=None, offset=0, limit=8000):
                 tasks_by_skill = request_state["tasks_by_skill_id"]
