@@ -1592,6 +1592,40 @@ class Handler(BaseHTTPRequestHandler):
                 "error": "Task assessment failed"
             })
 
+    def recover_execution_task(self):
+        parts = urlsplit(self.path).path.strip("/").split("/")
+        if len(parts) != 4 or parts[:2] != ["api", "tasks"] or parts[3] != "recover":
+            return self.send_json(404, {"ok": False, "error": "Not found"})
+        task_id = parts[2]
+        try:
+            if uuid.UUID(task_id).hex != task_id:
+                return self.send_json(404, {"ok": False, "error": "Task not found"})
+            if not is_trusted_local_request(
+                self.headers.get("Host", ""), self.headers.get("Origin")
+            ):
+                return self.send_json(403, {"ok": False, "error": "Local recovery request required"})
+            length = self.get_content_length()
+            if length is None or length < 1 or length > 10000:
+                return self.send_json(400, {"ok": False, "error": "Invalid request size"})
+            payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict) or payload.get("prepare") is not True:
+                return self.send_json(400, {"ok": False, "error": "Explicit recovery request required"})
+            task = controller.prepare_task_recovery(task_id)
+            return self.send_json(200, {
+                "ok": True,
+                "task": task,
+                "approval_required": True,
+                "execution_started": False,
+                "message": "Recovery prepared. A fresh approval is required before continuing."
+            })
+        except KeyError:
+            return self.send_json(404, {"ok": False, "error": "Task not found"})
+        except (ValueError, PermissionError) as exc:
+            return self.send_json(409, {"ok": False, "error": str(exc)})
+        except Exception as exc:
+            print("[RA7IM] Task recovery preparation error:", repr(exc), flush=True)
+            return self.send_json(500, {"ok": False, "error": "Task recovery failed"})
+
     def approve_execution_task(self):
         parts = urlsplit(self.path).path.strip("/").split("/")
         if len(parts) != 4 or parts[:2] != ["api", "tasks"] or parts[3] != "approve":
@@ -1661,6 +1695,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.approve_engine_change()
         if route == "/api/tasks":
             return self.create_execution_task()
+
+        if route.startswith("/api/tasks/") and route.endswith("/recover"):
+            return self.recover_execution_task()
 
         if route.startswith("/api/tasks/") and route.endswith("/approve"):
             return self.approve_execution_task()
