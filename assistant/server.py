@@ -156,8 +156,23 @@ def read_uploaded_document(attachment_id, offset=0, limit=8000):
 
 HOST = "127.0.0.1"
 PORT = 8765
+ALLOWED_LOCAL_HOSTS = {"127.0.0.1:8765", "localhost:8765"}
+ALLOWED_LOCAL_ORIGINS = {
+    "null",
+    "http://127.0.0.1:8765",
+    "http://localhost:8765",
+}
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def is_trusted_local_request(host, origin):
+    """Allow only requests addressed to this loopback service from its local app origins."""
+    if not isinstance(host, str) or host.strip().lower() not in ALLOWED_LOCAL_HOSTS:
+        return False
+    if origin is None or origin == "":
+        return True
+    return isinstance(origin, str) and origin.strip().lower() in ALLOWED_LOCAL_ORIGINS
 
 SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل المهارات وإنجاز المهام.
 
@@ -370,11 +385,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        origin = self.headers.get("Origin")
+        if origin in ALLOWED_LOCAL_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.end_headers()
         self.wfile.write(body)
+
+    def reject_untrusted_request(self):
+        if is_trusted_local_request(
+            self.headers.get("Host", ""),
+            self.headers.get("Origin"),
+        ):
+            return False
+        self.send_json(403, {"ok": False, "error": "الطلب غير صادر من التطبيق المحلي"})
+        return True
 
     def list_skills(self):
         root = ROOT / "storage" / "skills"
@@ -406,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
         return skills
 
     def do_GET(self):
+        if self.reject_untrusted_request():
+            return
         route = unquote(urlsplit(self.path).path)
 
         if route in ("", "/"):
@@ -512,6 +541,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(404, {"error": "Not found"})
 
     def do_OPTIONS(self):
+        if self.reject_untrusted_request():
+            return
         self.send_json(200, {"ok": True})
 
     def get_content_length(self):
@@ -1515,6 +1546,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(500, {"ok": False, "error": "Development change failed"})
 
     def do_POST(self):
+        if self.reject_untrusted_request():
+            return
         route = urlsplit(self.path).path
 
         if route.startswith("/api/development/") and route.endswith("/approve"):
