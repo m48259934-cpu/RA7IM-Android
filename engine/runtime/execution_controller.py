@@ -959,6 +959,36 @@ class ExecutionController:
             "checks": normalized,
         }
 
+        artifacts = report.get("artifacts", [])
+        if not isinstance(artifacts, list) or len(artifacts) > 200:
+            raise ValueError("Verification artifacts must be a bounded list")
+        normalized_artifacts = []
+        for artifact in artifacts:
+            if (
+                not isinstance(artifact, str)
+                or not artifact.strip()
+                or len(artifact) > 1000
+                or "\\" in artifact
+                or "\x00" in artifact
+            ):
+                raise ValueError("Invalid verified artifact path")
+            from pathlib import PurePosixPath
+            artifact_path = PurePosixPath(artifact)
+            if (
+                artifact_path.is_absolute()
+                or not artifact_path.parts
+                or any(part in ("", ".", "..") or part.startswith(".")
+                       for part in artifact_path.parts)
+                or artifact_path.parts[0] == "inputs"
+            ):
+                raise ValueError("Verified artifact path is outside the output workspace")
+            if artifact not in normalized_artifacts:
+                normalized_artifacts.append(artifact)
+        if normalized_artifacts and not result["ok"]:
+            raise ValueError("Failed verification cannot publish artifacts")
+        if normalized_artifacts:
+            result["artifacts"] = normalized_artifacts
+
         with self._lock:
             task = self._get_task(task_id)
             if task.get("state") != "verifying":
