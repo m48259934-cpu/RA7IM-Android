@@ -765,7 +765,7 @@ export default function App() {
                   ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
                   : <div className="user-bubble">{m.text || 'مرفق'}</div>}
                 {(m.attachments?.length || m.attachment_name) && <div className="message-file-list">
-                  {(m.attachments || [{ name: m.attachment_name || '', type: (m.attachment_type || 'file') as Attachment['type'] }]).map((file, fileIndex) => <button type="button" className="message-file message-file-open" key={fileIndex} onClick={() => file.type === 'file' && file.attachment_id && openDocumentPreview(file)} title={file.type === 'file' ? 'معاينة المستند' : file.name}>
+                  {(m.attachments || [{ name: m.attachment_name || '', type: (m.attachment_type || 'file') as Attachment['type'], attachment_id: m.attachment_id } as Attachment]).map((file, fileIndex) => <button type="button" className="message-file message-file-open" key={fileIndex} onClick={() => file.type === 'file' && file.attachment_id && openDocumentPreview(file)} title={file.type === 'file' ? 'معاينة المستند' : file.name}>
                     {file.type === 'skill' ? <FileArchive size={16} /> : file.type === 'audio' ? <AudioLines size={16} /> : file.type === 'image' ? <ImageIcon size={16} /> : <FileText size={16} />}
                     <span>{file.name}</span><small>{file.type === 'skill' ? 'مهارة' : file.type === 'audio' ? 'صوت' : file.type === 'image' ? 'صورة' : 'مستند'}</small>
                   </button>)}
