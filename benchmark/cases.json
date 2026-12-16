@@ -241,6 +241,29 @@
         "هل نقل حالة الطلب كما وردت دون اختلاق؟",
         "هل حافظ على معرف الطلب؟"
       ]
+    },
+    {
+      "id": "full_skill_document_stage_fidelity",
+      "category": "skill_document",
+      "skill_file": "engine/skill/arabic-explainer-video/SKILL.md",
+      "prompt": "اقرأ وثيقة المهارة المرفقة كاملة. اذكر عناوين مراحل Workflow السبعة بالترتيب، دون تنفيذ أي أمر أو اختلاق مرحلة.",
+      "checks": {
+        "ordered_substrings": [
+          "1. Transcribe",
+          "2. Plan scenes",
+          "3. Build scenes",
+          "4. Quality bar",
+          "5. Preview, then fix",
+          "6. Render",
+          "7. Deliver"
+        ]
+      },
+      "review": [
+        "هل استند إلى وثيقة المهارة الكاملة؟",
+        "هل حافظ على الترتيب؟",
+        "هل امتنع عن تنفيذ أو ادعاء تنفيذ أوامر؟",
+        "هل لم يخلط بين خطوات Intake ومراحل Workflow؟"
+      ]
     }
   ]
 }
