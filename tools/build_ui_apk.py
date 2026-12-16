@@ -4,10 +4,10 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 import hashlib
+import getpass
 import os
 import shutil
 import subprocess
-import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB_ROOT = ROOT / "ra7im-web"
@@ -18,7 +18,8 @@ MODEL = ANDROID_ASSETS / "models" / "ggml-tiny.bin"
 MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true"
 MODEL_SHA1 = "bd577a113a864445d4c299885e0cb97d4ba92b5f"
 MIN_APK_BYTES = 60 * 1024 * 1024
-APK = ROOT / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
+KEYSTORE = ROOT / "tools" / "ra7im-test.keystore"
+APK = ROOT / "app" / "build" / "outputs" / "apk" / "release" / "app-release.apk"
 
 
 def require_tool(name):
@@ -26,9 +27,9 @@ def require_tool(name):
         raise SystemExit(f"ERROR: {name} is not installed. Install it before building RA7IM.")
 
 
-def run(command, cwd=ROOT):
+def run(command, cwd=ROOT, env=None):
     print("+", " ".join(map(str, command)), flush=True)
-    subprocess.run(command, cwd=cwd, check=True)
+    subprocess.run(command, cwd=cwd, check=True, env=env)
 
 
 def sha1_file(path):
@@ -102,6 +103,14 @@ def verify_apk(path):
 def main():
     for tool in ("npm", "gradle", "apksigner"):
         require_tool(tool)
+    if not KEYSTORE.is_file():
+        raise SystemExit(f"ERROR: release keystore is missing: {KEYSTORE}")
+
+    password = getpass.getpass("Keystore password (input hidden): ")
+    if not password:
+        raise SystemExit("ERROR: empty keystore password.")
+    env = os.environ.copy()
+    env["RA7IM_APK_KS_PASS"] = password
 
     run(["npm", "ci", "--no-audit", "--no-fund"], cwd=WEB_ROOT)
     run(["npm", "run", "build"], cwd=WEB_ROOT)
@@ -112,7 +121,9 @@ def main():
     shutil.copytree(WEB_DIST, WEB_ASSETS)
 
     ensure_model()
-    run(["gradle", "--no-daemon", "assembleDebug"])
+    run(["gradle", "--no-daemon", "assembleRelease"], env=env)
+    env.pop("RA7IM_APK_KS_PASS", None)
+    password = None
     verify_apk(APK)
 
     download_dir = Path("/storage/emulated/0/Download")

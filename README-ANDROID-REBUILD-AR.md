@@ -20,12 +20,12 @@
 python tools/build_ui_apk.py
 ```
 
-يقوم السكربت ببناء واجهة React، وتنزيل نموذج Whisper والتحقق من SHA-1، ثم بناء APK والتحقق من احتوائه على الواجهة والنموذج والمكتبة الأصلية والتوقيع. يرفض البناء إذا كان حجم APK أقل من 60 MiB.
+يقوم السكربت ببناء واجهة React، وتنزيل نموذج Whisper والتحقق من SHA-1، ثم بناء نسخة Release باستخدام مخزن التوقيع المحلي `tools/ra7im-test.keystore` والاسم المستعار `ra7im`. يطلب كلمة المرور محليًا دون طباعتها، ثم يتحقق من احتواء APK على الواجهة والنموذج والمكتبة الأصلية ومن صحة التوقيع. يرفض البناء إذا كان حجم APK أقل من 60 MiB.
 
 المتطلبات على Termux يمكن تثبيتها من مستودعات Termux الرسمية، ويجب ضبط Android SDK وJDK قبل التشغيل.
 
 ## الناتج
-`app/build/outputs/apk/debug/app-debug.apk`
+`app/build/outputs/apk/release/app-release.apk`
 
 إذا كان مجلد Android Download متاحًا، ينسخ السكربت نسخة باسم `RA7IM-Android.apk` إليه.
 

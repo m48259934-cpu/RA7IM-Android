@@ -3,6 +3,9 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def ra7imReleaseKeystore = rootProject.file("tools/ra7im-test.keystore")
+def ra7imSigningPassword = System.getenv("RA7IM_APK_KS_PASS") ?: ""
+
 android {
     namespace 'com.ra7im.explainer'
     compileSdk 35
@@ -17,6 +20,17 @@ android {
     }
 
     androidResources { noCompress += ['bin'] }
+
+    if (ra7imReleaseKeystore.isFile()) {
+        signingConfigs {
+            release {
+                storeFile ra7imReleaseKeystore
+                storePassword ra7imSigningPassword
+                keyAlias "ra7im"
+                keyPassword ra7imSigningPassword
+            }
+        }
+    }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -33,6 +47,7 @@ android {
             versionNameSuffix '-debug'
         }
         release {
+            if (ra7imReleaseKeystore.isFile()) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

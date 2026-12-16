@@ -13,8 +13,11 @@ class LocalBuildScriptTests(unittest.TestCase):
     def test_build_uses_current_react_and_gradle_sources(self):
         self.assertIn('"npm", "ci"', self.script)
         self.assertIn('"npm", "run", "build"', self.script)
-        self.assertIn('"gradle", "--no-daemon", "assembleDebug"', self.script)
+        self.assertIn('"gradle", "--no-daemon", "assembleRelease"', self.script)
+        self.assertIn("RA7IM_APK_KS_PASS", self.script)
+        self.assertIn("ra7im-test.keystore", self.script)
         self.assertNotIn("RA7IM-FilePicker.apk", self.script)
+        self.assertIn("app-release.apk", self.script)
 
     def test_build_downloads_and_verifies_real_model(self):
         self.assertIn("MODEL_SHA1", self.script)
