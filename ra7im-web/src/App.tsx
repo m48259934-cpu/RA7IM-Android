@@ -66,7 +66,12 @@ export default function App() {
       return Array.isArray(value) ? value : [];
     } catch { return []; }
   });
-  const [chatId, setChatId] = useState('');
+  const [chatId, setChatId] = useState(() => {
+    try {
+      const saved = localStorage.getItem('ra7im_current_chat') || '';
+      return chats.some(chat => chat.id === saved) ? saved : (chats[0]?.id || '');
+    } catch { return chats[0]?.id || ''; }
+  });
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('جارٍ الاتصال...');
@@ -94,6 +99,13 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem('ra7im_chats', JSON.stringify(chats)); } catch {}
   }, [chats]);
+
+  useEffect(() => {
+    try {
+      if (chatId && chats.some(chat => chat.id === chatId)) localStorage.setItem('ra7im_current_chat', chatId);
+      else localStorage.removeItem('ra7im_current_chat');
+    } catch {}
+  }, [chatId, chats]);
 
   const checkHealth = useCallback(async () => {
     try {
@@ -172,7 +184,7 @@ export default function App() {
   function deleteChat(id: string) {
     if (busy) return;
     setChats(old => old.filter(c => c.id !== id));
-    if (chatId === id) setChatId('');
+    if (chatId === id) setChatId(chats.find(c => c.id !== id)?.id || '');
   }
 
   async function uploadFile(file: File, kind: 'skill' | 'audio' | 'image') {
@@ -258,7 +270,10 @@ export default function App() {
       } else if (event.type === 'question' || event.type === 'requirement_question') {
         if (event.question) {
           const questionText = String(event.question).trim();
-          const questionMessage: Message = { role: 'assistant', text: questionText };
+          const optionLines = Array.isArray(event.options) && event.options.length
+            ? '\\n\\nالخيارات: ' + event.options.map(String).join('، ')
+            : '';
+          const questionMessage: Message = { role: 'assistant', text: questionText + optionLines };
           // Preserve the exact question in the transcript for the next model turn.
           const transcript = [...history];
           if (assistantText.trim()) transcript.push({ role: 'assistant', text: assistantText.trim() });
