@@ -266,7 +266,7 @@ export default function App() {
   }, [chats, apiBase]);
 
   useEffect(() => {
-    setToolActivity([]);
+
     setTasks([]);
     setQuestion(null);
     setAnswer('');
@@ -723,7 +723,7 @@ export default function App() {
     });
     setAttachments([]);
     setNotice('');
-    setToolActivity([]);
+
     setBusy(true);
     setStatus('RA7IM يفكر...');
     const abort = new AbortController();
@@ -769,14 +769,10 @@ export default function App() {
         };
         const toolName = String(event.name || 'local_tool');
         const label = toolLabels[toolName] || ('استخدام أداة: ' + toolName);
-        setToolActivity(old => [...old, { id: makeId(), name: toolName, label, state: 'running' as const }].slice(-12));
+
         setStatus(label + '...');
       } else if (event.type === 'tool_end') {
-        setToolActivity(old => {
-          const index = old.map(item => item.state).lastIndexOf('running');
-          if (index < 0) return old;
-          return old.map((item, itemIndex) => itemIndex === index ? { ...item, state: 'completed' } : item);
-        });
+
         setStatus('يراجع نتيجة الأداة...');
       } else if (event.type === 'question' || event.type === 'requirement_question') {
         if (event.question) {
