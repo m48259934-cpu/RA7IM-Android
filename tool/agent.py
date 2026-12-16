@@ -468,12 +468,14 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         # Otherwise a provider could batch multiple stage calls (or a stage call
         # plus final verification) and the agent would execute them before it
         # has reviewed the previous tool result.
-        execution_tool_names = {"execute_skill_stage", "verify_skill_task"}
-        execution_calls = [
+        control_tool_names = {
+            "execute_skill_stage", "verify_skill_task", "ask_user_question"
+        }
+        control_calls = [
             call for call in calls
-            if ((call.get("function") or {}).get("name") in execution_tool_names)
+            if ((call.get("function") or {}).get("name") in control_tool_names)
         ]
-        if execution_calls and len(calls) != 1:
+        if control_calls and len(calls) != 1:
             history.append(message)
             for call in calls:
                 function = call.get("function") or {}
@@ -482,9 +484,10 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 output = {
                     "ok": False,
                     "error": (
-                        "يجب استدعاء execute_skill_stage أو verify_skill_task "
-                        "بمفرده في رسالة أدوات مستقلة، حتى يراجع الوكيل نتيجة "
-                        "المرحلة قبل اتخاذ أي خطوة تنفيذية أخرى."
+                        "يجب استدعاء أدوات التحكم ask_user_question و"
+                        "execute_skill_stage وverify_skill_task كلٌّ بمفرده "
+                        "في رسالة أدوات مستقلة. لا تخلط سؤال المستخدم أو "
+                        "تنفيذ مرحلة مع استدعاءات أدوات أخرى."
                     )
                 }
                 emit({"type": "tool_start", "name": name or "tool"})
