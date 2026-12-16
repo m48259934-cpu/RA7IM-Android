@@ -300,6 +300,27 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             restored.prepare_task_recovery(self.task_id)
         self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
 
+    def test_restart_recovery_rejects_verified_stage_with_unverified_dependency(self):
+        with self.controller._lock:
+            task = self.controller._get_task(self.task_id)
+            task["stage_progress"][0]["status"] = "queued"
+            task["stage_progress"][1]["status"] = "verified"
+            task["execution_progress"] = [{
+                "order": 2,
+                "stage_id": "stage-2",
+                "command": "validate",
+                "status": "completed",
+                "ok": True,
+                "returncode": 0,
+            }]
+            self.controller._persist_task(task)
+
+        restored = ExecutionController(self.controller._db_path)
+        self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
+        with self.assertRaisesRegex(PermissionError, "unverified dependency"):
+            restored.prepare_task_recovery(self.task_id)
+        self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
+
 
 if __name__ == "__main__":
     unittest.main()
