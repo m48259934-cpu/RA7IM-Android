@@ -232,7 +232,10 @@ def _normalize_user_question(arguments):
 MAX_SKILL_DOCUMENT_CHARS = 262144
 
 
-SKILL_DOCUMENT_EXTENSIONS = {".md", ".markdown", ".txt", ".rst"}
+SKILL_DOCUMENT_EXTENSIONS = {
+    ".md", ".markdown", ".txt", ".rst",
+    ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg",
+}
 MAX_SKILL_REFERENCE_DOCUMENTS = 32
 MAX_SKILL_DOCUMENT_BUNDLE_CHARS = 512000
 
@@ -262,7 +265,8 @@ def _extract_skill_document_references(content, source_path):
     # Also recognize explicit documentation paths written in prose or code.
     path_pattern = re.compile(
         r"(?<![A-Za-z0-9_./-])((?:references|docs)/[A-Za-z0-9_./-]+"
-        r"\.(?:md|markdown|txt|rst))(?![A-Za-z0-9_.-])",
+        r"\.(?:md|markdown|txt|rst|json|yaml|yml|toml|ini|cfg))"
+        r"(?![A-Za-z0-9_.-])",
         re.IGNORECASE,
     )
     candidates.extend(match.group(1) for match in path_pattern.finditer(content))
