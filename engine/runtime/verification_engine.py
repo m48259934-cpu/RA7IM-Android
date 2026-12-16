@@ -3,6 +3,9 @@
 import hashlib
 import json
 import os
+import math
+import shutil
+import subprocess
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
@@ -112,10 +115,102 @@ class _HTMLCheck(HTMLParser):
     pass
 
 
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v", ".mpeg", ".mpg", ".ts"}
+AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
+
+
+def _validate_media_file(path):
+    """Probe media containers and streams without executing file contents."""
+    suffix = path.suffix.lower()
+    if suffix not in VIDEO_EXTENSIONS and suffix not in AUDIO_EXTENSIONS:
+        return None
+
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        return False, "ffprobe is required to verify media outputs"
+
+    try:
+        result = subprocess.run(
+            [
+                ffprobe, "-v", "error",
+                "-show_entries",
+                "format=duration:stream=codec_type,codec_name,width,height,sample_rate",
+                "-of", "json", str(path),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+            timeout=20,
+            shell=False,
+            check=False,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or "ffprobe rejected the media file").strip()
+            return False, detail[:500]
+
+        payload = json.loads(result.stdout or "{}")
+        streams = payload.get("streams")
+        media_format = payload.get("format")
+        if not isinstance(streams, list) or not isinstance(media_format, dict):
+            return False, "ffprobe returned incomplete media metadata"
+
+        try:
+            duration = float(media_format.get("duration", 0))
+        except (TypeError, ValueError):
+            duration = 0
+        if not math.isfinite(duration) or duration <= 0:
+            return False, "Media duration is missing or not positive"
+
+        if suffix in VIDEO_EXTENSIONS:
+            video_streams = [
+                item for item in streams
+                if isinstance(item, dict)
+                and item.get("codec_type") == "video"
+                and isinstance(item.get("codec_name"), str)
+                and item.get("codec_name")
+                and isinstance(item.get("width"), int)
+                and item.get("width", 0) > 0
+                and isinstance(item.get("height"), int)
+                and item.get("height", 0) > 0
+            ]
+            if not video_streams:
+                return False, "No valid video stream with dimensions was detected"
+            stream = video_streams[0]
+            return True, (
+                f"Valid {stream['codec_name']} video, "
+                f"{stream['width']}x{stream['height']}, duration {duration:.3f}s"
+            )
+
+        audio_streams = [
+            item for item in streams
+            if isinstance(item, dict)
+            and item.get("codec_type") == "audio"
+            and isinstance(item.get("codec_name"), str)
+            and item.get("codec_name")
+            and str(item.get("sample_rate", "")).isdigit()
+            and int(item.get("sample_rate", 0)) > 0
+        ]
+        if not audio_streams:
+            return False, "No valid audio stream with a sample rate was detected"
+        return True, (
+            f"Valid {audio_streams[0]['codec_name']} audio, "
+            f"{audio_streams[0]['sample_rate']} Hz, duration {duration:.3f}s"
+        )
+    except subprocess.TimeoutExpired:
+        return False, "ffprobe timed out while verifying the media output"
+    except (OSError, ValueError, TypeError) as exc:
+        return False, f"Media verification failed: {type(exc).__name__}: {str(exc)[:300]}"
+
+
 def _validate_changed_file(path):
     suffix = path.suffix.lower()
 
     try:
+        media_result = _validate_media_file(path)
+        if media_result is not None:
+            return media_result
         if suffix == ".json":
             with path.open("r", encoding="utf-8") as stream:
                 json.load(stream)
