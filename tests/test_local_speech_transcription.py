@@ -19,7 +19,8 @@ class LocalSpeechTranscriptionTests(unittest.TestCase):
         self.assertIn("70 * 1024 * 1024", self.workflow)
         self.assertIn("Verify APK contents, model checksum, and signature", self.workflow)
         self.assertIn("unzip -p", self.workflow)
-        self.assertIn("apksigner verify --verbose", self.workflow)
+        self.assertIn('APKSIGNER=$(find "$ANDROID_HOME/build-tools"', self.workflow)
+        self.assertIn('verify --verbose "$APK"', self.workflow)
         license_path = Path(__file__).parents[1] / "app/src/main/assets/licenses/OPENAI-WHISPER-MIT.txt"
         self.assertTrue(license_path.is_file())
         self.assertIn("Copyright (c) 2022 OpenAI", license_path.read_text(encoding="utf-8"))
