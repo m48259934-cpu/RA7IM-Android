@@ -54,10 +54,16 @@ def execute_manifest_by_stage(task_id, plan, controller, runner, workspace, snap
         stage_ok = True
         for item in items:
             controller.record_command_started(task_id, item)
-            result = runner(
-                task_id, item["argv"], cwd=item.get("cwd", "skill"),
-                timeout=item.get("timeout", 300),
-            )
+            try:
+                result = runner(
+                    task_id, item["argv"], cwd=item.get("cwd", "skill"),
+                    timeout=item.get("timeout", 300),
+                )
+            except Exception as exc:
+                result = {
+                    "ok": False, "returncode": None,
+                    "error": "Runner raised " + type(exc).__name__ + ": " + str(exc)[:300],
+                }
             if not isinstance(result, dict):
                 result = {"ok": False, "error": "Runner returned an invalid result"}
             controller.record_command_result(task_id, item.get("order"), result)
@@ -180,12 +186,18 @@ def execute_single_stage(
 
     for item in items:
         controller.record_command_started(task_id, item)
-        result = runner(
-            task_id,
-            item["argv"],
-            cwd=item.get("cwd", "skill"),
-            timeout=item.get("timeout", 300),
-        )
+        try:
+            result = runner(
+                task_id,
+                item["argv"],
+                cwd=item.get("cwd", "skill"),
+                timeout=item.get("timeout", 300),
+            )
+        except Exception as exc:
+            result = {
+                "ok": False, "returncode": None,
+                "error": "Runner raised " + type(exc).__name__ + ": " + str(exc)[:300],
+            }
         if not isinstance(result, dict):
             result = {"ok": False, "error": "Runner returned an invalid result"}
 
@@ -214,19 +226,24 @@ def execute_single_stage(
         ),
     })
 
-    verification = {"passed": False, "summary": "Stage execution failed"}
+    verification = {"passed": False, "summary": "Stage execution failed; verification was not run"}
     if stage_ok:
-        report = snapshotter(workspace)
-        passed = isinstance(report, dict) and report.get("ok") is True
-        verification = {
-            "passed": passed,
-            "summary": (
-                "Stage commands succeeded and workspace integrity scan passed"
-                if passed else "Workspace integrity scan failed after this stage"
-            ),
-        }
-
-    controller.record_stage_verification(task_id, stage_id, verification)
+        try:
+            report = snapshotter(workspace)
+            passed = isinstance(report, dict) and report.get("ok") is True
+            verification = {
+                "passed": passed,
+                "summary": (
+                    "Stage commands succeeded and workspace integrity scan passed"
+                    if passed else "Workspace integrity scan failed after this stage"
+                ),
+            }
+        except Exception as exc:
+            verification = {
+                "passed": False,
+                "summary": "Workspace verification raised " + type(exc).__name__ + ": " + str(exc)[:300],
+            }
+        controller.record_stage_verification(task_id, stage_id, verification)
 
     return {
         "ok": stage_ok and verification["passed"],
