@@ -70,6 +70,25 @@ class ProjectFileChangeApprovalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "رابط رمزي"):
             development.propose_project_file_change("notes.md", "changed", "reason")
 
+    def test_concurrent_approvals_apply_a_draft_only_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        proposal = development.propose_project_file_change(
+            "notes.md", "new content", "Update notes"
+        )
+
+        def apply():
+            try:
+                return development.apply_engine_change(proposal["draft_id"])["status"]
+            except ValueError:
+                return "rejected"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: apply(), range(2)))
+
+        self.assertCountEqual(results, ["applied", "rejected"])
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "new content")
+
     def test_applied_proposal_cannot_be_applied_twice(self):
         proposal = development.propose_project_file_change(
             "notes.md", "new content", "Update notes"

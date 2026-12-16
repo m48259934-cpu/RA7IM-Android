@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 
@@ -126,7 +127,10 @@ def propose_engine_file_change(path, content, reason):
     }
 
 
-def apply_engine_change(draft_id):
+_DRAFT_APPLY_LOCK = threading.Lock()
+
+
+def _apply_engine_change_locked(draft_id):
     if not isinstance(draft_id, str) or len(draft_id) != 32:
         raise ValueError("معرّف التعديل غير صالح")
     try:
@@ -164,6 +168,13 @@ def apply_engine_change(draft_id):
     draft.pop("content", None)
     draft_path.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
     return {"ok": True, "status": "applied", "path": draft["path"]}
+
+
+def apply_engine_change(draft_id):
+    # The HTTP server is threaded; serialize approvals so two rapid taps cannot
+    # apply the same one-time draft concurrently.
+    with _DRAFT_APPLY_LOCK:
+        return _apply_engine_change_locked(draft_id)
 
 
 PROJECT_EXTENSIONS = {

@@ -131,7 +131,7 @@ export default function App() {
   const [projectChanges, setProjectChanges] = useState<ProjectChange[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('ra7im_project_changes') || '[]');
-      return Array.isArray(saved) ? saved.filter(item => item && typeof item.draft_id === 'string').map(item => ({ ...item, chat_id: item.chat_id || chatId })) : [];
+      return Array.isArray(saved) ? saved.filter(item => item && typeof item.draft_id === 'string').map(item => ({ ...item, chat_id: item.chat_id || chatId, status: item.status === 'applying' ? 'awaiting_explicit_approval' : item.status })) : [];
     } catch { return []; }
   });
   const [attachMenu, setAttachMenu] = useState(false);
