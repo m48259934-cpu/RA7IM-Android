@@ -163,6 +163,25 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
     messages = list(messages)
     messages[0] = {"role": "system", "content": messages[0]["content"] + " Use supplied tools. Inspect their results. Never invent tool output."}
     history, total_usage, total_latency = [], {}, 0.0
+    # Resume checkpoints are successful mock stages supplied by the test case.
+    # Rehydrate them into the conversation so the model continues after them.
+    for index, checkpoint in enumerate(cycle.get("resume_completed", [])):
+        if not isinstance(checkpoint, dict) or not isinstance(checkpoint.get("name"), str):
+            raise ValueError("Invalid resume checkpoint")
+        if checkpoint["name"] not in fixtures or "arguments" not in checkpoint or "mock_result" not in checkpoint:
+            raise ValueError("Incomplete resume checkpoint")
+        if checkpoint["mock_result"].get("ok") is False or checkpoint["mock_result"].get("success") is False:
+            raise ValueError("Resume checkpoints must represent successful stages")
+        call_id = "resume-%d" % index
+        history.append({"name": checkpoint["name"], "arguments": checkpoint["arguments"],
+                        "mock_result": checkpoint["mock_result"], "status": "completed", "resumed": True})
+        messages.append({"role": "assistant", "content": None, "tool_calls": [{
+            "id": call_id, "type": "function", "function": {
+                "name": checkpoint["name"], "arguments": json.dumps(checkpoint["arguments"], ensure_ascii=False)
+            }
+        }]})
+        messages.append({"role": "tool", "tool_call_id": call_id,
+                         "content": json.dumps(checkpoint["mock_result"], ensure_ascii=False)})
     for _ in range(max_turns):
         response = call_endpoint(endpoint, api_key, model, case, timeout=timeout, messages=messages)
         total_latency += response["latency_seconds"]
@@ -171,8 +190,11 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
                 total_usage[key] = total_usage.get(key, 0) + value
         calls = response.get("tool_calls") or []
         if not calls:
+            if history and history[-1]["status"] == "failed":
+                raise RuntimeError("Tool cycle stopped with an unresolved failed stage")
             expected_sequence = cycle.get("expected_tool_sequence")
-            actual_sequence = [{"name": item["name"], "arguments": item["arguments"]} for item in history]
+            actual_sequence = [{"name": item["name"], "arguments": item["arguments"]}
+                               for item in history if item["status"] == "completed"]
             if expected_sequence is not None and actual_sequence != expected_sequence:
                 raise ValueError("Tool cycle stage sequence mismatch")
             return {
@@ -213,7 +235,7 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
                 raise ValueError("Tool arguments mismatch: " + name)
             expected_sequence = cycle.get("expected_tool_sequence")
             if expected_sequence is not None:
-                sequence_index = len(history)
+                sequence_index = sum(1 for item in history if item["status"] == "completed")
                 if sequence_index >= len(expected_sequence) or expected_sequence[sequence_index] != {"name": name, "arguments": arguments}:
                     raise ValueError("Tool cycle stage sequence mismatch at index %s" % sequence_index)
             fixture = fixtures[name]
@@ -224,7 +246,11 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
                 result = fixture[index]
             else:
                 result = fixture
-            history.append({"name": name, "arguments": arguments, "mock_result": result})
+            failed = isinstance(result, dict) and (
+                result.get("ok") is False or result.get("success") is False or result.get("status") == "failed"
+            )
+            history.append({"name": name, "arguments": arguments, "mock_result": result,
+                            "status": "failed" if failed else "completed"})
             messages.append({
                 "role": "tool",
                 "tool_call_id": call["id"],
