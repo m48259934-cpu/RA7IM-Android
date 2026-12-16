@@ -1034,6 +1034,31 @@ class Handler(BaseHTTPRequestHandler):
                 if old_plan.get("status") != "partially_ready":
                     return self.send_json(409, {"ok": False, "error": "Task is not awaiting input completion"})
 
+                # An attached skill is deliberately not installed. Preserve its
+                # pending attachment identity in the task workspace so a later
+                # clarification can reassess the same skill without re-uploading it.
+                old_workspace = old_plan.get("workspace")
+                if isinstance(old_workspace, dict) and old_workspace.get("skill_source") == "attached":
+                    saved_attachment_id = old_workspace.get("skill_attachment_id")
+                    try:
+                        if (
+                            not isinstance(saved_attachment_id, str)
+                            or uuid.UUID(saved_attachment_id).hex != saved_attachment_id
+                        ):
+                            raise ValueError
+                    except (ValueError, TypeError, AttributeError):
+                        return self.send_json(409, {
+                            "ok": False,
+                            "error": "مرجع المهارة المرفقة غير صالح أو منتهي"
+                        })
+                    if skill_attachment_id is None:
+                        skill_attachment_id = saved_attachment_id
+                    elif skill_attachment_id != saved_attachment_id:
+                        return self.send_json(409, {
+                            "ok": False,
+                            "error": "مرفق المهارة لا يطابق المهمة الجاري استكمالها"
+                        })
+
             from engine.runtime.skill_workspace import (
                 _resolve_skill_source,
                 prepare_workspace,
@@ -1086,6 +1111,10 @@ class Handler(BaseHTTPRequestHandler):
                 attachments,
                 skill_attachment_id=skill_attachment_id,
             )
+            if source_type == "attached":
+                # This opaque ID is needed to resolve the uninstalled source again
+                # after a user answers a clarification question.
+                workspace_info_from_prepare["skill_attachment_id"] = skill_attachment_id
             workspace_info = workspace_info_from_prepare
             if existing_task is None:
                 controller.transition(task_id, "planning")
