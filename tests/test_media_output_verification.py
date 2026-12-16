@@ -5,7 +5,11 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from engine.runtime.verification_engine import _validate_media_file
+from engine.runtime.verification_engine import (
+    _validate_media_file,
+    snapshot_workspace,
+    verify_workspace,
+)
 
 
 class MediaOutputVerificationTests(unittest.TestCase):
@@ -76,6 +80,28 @@ class MediaOutputVerificationTests(unittest.TestCase):
                 passed, evidence = _validate_media_file(path)
             self.assertFalse(passed)
             self.assertIn("Invalid data", evidence)
+
+    def test_workspace_verification_rejects_a_corrupt_declared_video(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            baseline = snapshot_workspace(root)
+            path = root / "result.mp4"
+            path.write_bytes(b"not a real video")
+            completed = SimpleNamespace(
+                returncode=1, stdout="", stderr="Invalid data found"
+            )
+            with (
+                patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
+                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+            ):
+                report = verify_workspace(root, baseline)
+            format_check = next(
+                item for item in report["checks"]
+                if item.get("id") == "format:result.mp4"
+            )
+            self.assertFalse(format_check["passed"])
+            self.assertFalse(report["ok"])
+            self.assertIn("Invalid data", format_check["evidence"])
 
     def test_audio_output_requires_an_audio_stream(self):
         with TemporaryDirectory() as directory:
