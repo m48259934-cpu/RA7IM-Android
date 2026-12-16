@@ -272,28 +272,33 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
     raise RuntimeError("Tool cycle exceeded maximum model turns")
 
 
+def _run_case(endpoint, model, api_key, case, cases_path, timeout):
+    repo_root = Path(cases_path).resolve().parent if Path(cases_path).resolve() != DEFAULT_CASES.resolve() else ROOT.parent
+    messages = build_case_messages(case, repo_root)
+    if case.get("tool_cycle"):
+        response = run_tool_cycle(endpoint, api_key, model, case, timeout=timeout, messages=messages)
+    else:
+        response = call_endpoint(endpoint, api_key, model, case, timeout=timeout, messages=messages)
+    return {
+        "case_id": case["id"],
+        "category": case.get("category", "uncategorized"),
+        "response": response["text"],
+        "tool_names": response["tool_names"],
+        "tool_arguments": response["tool_arguments"],
+        "tool_trace": response.get("tool_trace", []),
+        "usage": response["usage"],
+        "latency_seconds": response["latency_seconds"],
+        "deterministic": evaluate(case, response),
+        "human_review_rubric": case.get("review", []),
+    }
+
+
 def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_path=None, timeout=90):
     suite = load_cases(cases_path)
-    results = []
-    for case in suite["cases"]:
-        repo_root = Path(cases_path).resolve().parent if Path(cases_path).resolve() != DEFAULT_CASES.resolve() else ROOT.parent
-        messages = build_case_messages(case, repo_root)
-        if case.get("tool_cycle"):
-            response = run_tool_cycle(endpoint, api_key, model, case, timeout=timeout, messages=messages)
-        else:
-            response = call_endpoint(endpoint, api_key, model, case, timeout=timeout, messages=messages)
-        results.append({
-            "case_id": case["id"],
-            "category": case.get("category", "uncategorized"),
-            "response": response["text"],
-            "tool_names": response["tool_names"],
-            "tool_arguments": response["tool_arguments"],
-            "tool_trace": response.get("tool_trace", []),
-            "usage": response["usage"],
-            "latency_seconds": response["latency_seconds"],
-            "deterministic": evaluate(case, response),
-            "human_review_rubric": case.get("review", []),
-        })
+    results = [
+        _run_case(endpoint, model, api_key, case, cases_path, timeout)
+        for case in suite["cases"]
+    ]
     report = {
         "benchmark_version": suite.get("version"),
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
@@ -321,19 +326,28 @@ def _usage_tokens(usage):
 def run_comparison(endpoint_a, model_a, endpoint_b, model_b, api_key_a="",
                     api_key_b="", cases_path=DEFAULT_CASES, timeout=90):
     """Run the identical fixed suite against two endpoints and report paired outcomes."""
-    report_a = run_benchmark(endpoint_a, model_a, api_key_a, cases_path, timeout=timeout)
-    report_b = run_benchmark(endpoint_b, model_b, api_key_b, cases_path, timeout=timeout)
-    if report_a["benchmark_version"] != report_b["benchmark_version"]:
-        raise ValueError("Comparison reports use different benchmark versions")
-    results_a = report_a["results"]
-    results_b = report_b["results"]
-    if [item["case_id"] for item in results_a] != [item["case_id"] for item in results_b]:
-        raise ValueError("Comparison reports do not contain the same ordered cases")
+    suite = load_cases(cases_path)
+    results_a = []
+    results_b = []
+    pair_orders = []
+    # Interleave paired cases and alternate which model runs first to reduce
+    # systematic bias from server warm-up, queue load, and time-of-run drift.
+    for index, case in enumerate(suite["cases"]):
+        if index % 2 == 0:
+            left = _run_case(endpoint_a, model_a, api_key_a, case, cases_path, timeout)
+            right = _run_case(endpoint_b, model_b, api_key_b, case, cases_path, timeout)
+            pair_orders.append("a_then_b")
+        else:
+            right = _run_case(endpoint_b, model_b, api_key_b, case, cases_path, timeout)
+            left = _run_case(endpoint_a, model_a, api_key_a, case, cases_path, timeout)
+            pair_orders.append("b_then_a")
+        results_a.append(left)
+        results_b.append(right)
 
     paired = []
     category_totals = {}
     wins_a = wins_b = ties = 0
-    for left, right in zip(results_a, results_b):
+    for left, right, pair_order in zip(results_a, results_b, pair_orders):
         passed_a = bool(left["deterministic"]["passed"])
         passed_b = bool(right["deterministic"]["passed"])
         if passed_a and not passed_b:
@@ -363,6 +377,7 @@ def run_comparison(endpoint_a, model_a, endpoint_b, model_b, api_key_a="",
         paired.append({
             "case_id": left["case_id"],
             "category": category,
+            "execution_order": pair_order,
             "model_a_passed": passed_a,
             "model_b_passed": passed_b,
             "outcome": outcome,
@@ -382,22 +397,22 @@ def run_comparison(endpoint_a, model_a, endpoint_b, model_b, api_key_a="",
         totals["model_b_latency_seconds"] = round(totals["model_b_latency_seconds"] / count, 3)
 
     return {
-        "benchmark_version": report_a["benchmark_version"],
+        "benchmark_version": suite.get("version"),
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "case_count": len(paired),
         "models": {
             "a": {"model": model_a, "endpoint": sanitize_endpoint(endpoint_a),
-                  "deterministic_passed": report_a["deterministic_passed"]},
+                  "deterministic_passed": sum(item["deterministic"]["passed"] for item in results_a)},
             "b": {"model": model_b, "endpoint": sanitize_endpoint(endpoint_b),
-                  "deterministic_passed": report_b["deterministic_passed"]},
+                  "deterministic_passed": sum(item["deterministic"]["passed"] for item in results_b)},
         },
         "paired_outcomes": {"model_a_wins": wins_a, "model_b_wins": wins_b, "ties": ties},
         "category_summary": category_totals,
         "results": paired,
         "interpretation": (
             "Deterministic checks are limited proxies, not a complete quality score. "
-            "Human review is required; run multiple seeds/repetitions and compare identical "
-            "model settings before making superiority claims."
+            "Cases are paired and execution order alternates A/B then B/A to reduce run-order bias. "
+            "Human review is required; repeat runs and compare identical model settings before superiority claims."
         ),
     }
 
