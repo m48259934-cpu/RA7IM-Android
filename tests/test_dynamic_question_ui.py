@@ -35,6 +35,9 @@ class DynamicQuestionUiTests(unittest.TestCase):
         self.assertIn("lastMessage?.is_question", self.source)
         self.assertIn("lastMessage.question_options", self.source)
 
+    def test_task_reference_uses_a_real_line_break_for_server_recovery(self):
+        self.assertIn("m.text + '\\nمرجع المهمة الحالي: task_id=", self.source)
+
     def test_answer_is_sent_as_a_new_user_turn(self):
         self.assertIn("function answerQuestion()", self.source)
         self.assertIn("send(value);", self.source)
