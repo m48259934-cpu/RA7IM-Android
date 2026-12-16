@@ -377,19 +377,27 @@ def _extract_stages(skill_lines):
 
 def _extract_commands(skill_lines):
     commands = []
+    prompt_pattern = re.compile(r"^(?:\\$|>|PS>)\\s+(.+)$", re.I)
     for item in skill_lines:
         text = item["text"]
-        if COMMAND_PATTERN.match(text):
+        prompted = prompt_pattern.match(text)
+        if prompted:
+            candidate = prompted.group(1).strip().strip("`")
+        elif COMMAND_PATTERN.match(text):
             candidate = text.strip().strip("`")
-            record = {
-                "command": candidate,
-                "source": item["source"],
-                "line": item["line"],
-                "executed": False,
-                "requires_review": True,
-            }
-            if record not in commands:
-                commands.append(record)
+        else:
+            continue
+        if not candidate:
+            continue
+        record = {
+            "command": candidate,
+            "source": item["source"],
+            "line": item["line"],
+            "executed": False,
+            "requires_review": True,
+        }
+        if record not in commands:
+            commands.append(record)
     return commands
 
 
