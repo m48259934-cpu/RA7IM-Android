@@ -528,6 +528,14 @@ export default function App() {
     let assistantText = '';
     let gotDone = false;
     let streamError = '';
+    let renderTimer: number | null = null;
+    const flushAssistantText = () => {
+      if (renderTimer !== null) {
+        window.clearTimeout(renderTimer);
+        renderTimer = null;
+      }
+      if (assistantText) updateMessages(id, [...history, { role: 'assistant', text: assistantText }]);
+    };
 
     const handle = (event: any) => {
       if (!event || typeof event !== 'object') return;
@@ -535,7 +543,12 @@ export default function App() {
         const piece = typeof event.text === 'string' ? event.text : '';
         if (!piece) return;
         assistantText += piece;
-        updateMessages(id, [...history, { role: 'assistant', text: assistantText }]);
+        if (renderTimer === null) {
+          renderTimer = window.setTimeout(() => {
+            renderTimer = null;
+            updateMessages(id, [...history, { role: 'assistant', text: assistantText }]);
+          }, 45);
+        }
       } else if (event.type === 'status') {
         setStatus(event.status === 'thinking' ? 'RA7IM يفكر...' : 'RA7IM ينفّذ خطوة...');
       } else if (event.type === 'tool_start') {
@@ -563,6 +576,7 @@ export default function App() {
         setStatus('يراجع نتيجة الأداة...');
       } else if (event.type === 'question' || event.type === 'requirement_question') {
         if (event.question) {
+          flushAssistantText();
           const questionText = String(event.question).trim();
           const optionLines = Array.isArray(event.options) && event.options.length
             ? '\n\nالخيارات: ' + event.options.map(String).join('، ')
@@ -599,6 +613,7 @@ export default function App() {
           ? old.map(t => t.task_id === event.task_id ? { ...t, ...event } : t)
           : [...old, event]);
       } else if (event.type === 'done') {
+        flushAssistantText();
         gotDone = true;
         setStatus(event.awaiting_user ? 'ينتظر إجابتك' : 'اكتمل الرد');
         if (Array.isArray(event.task_cards)) {
@@ -612,6 +627,7 @@ export default function App() {
         }
         loadTasks();
       } else if (event.type === 'error') {
+        flushAssistantText();
         streamError = String(event.error || 'خطأ غير معروف');
       }
     };
@@ -683,6 +699,7 @@ export default function App() {
         }
       }
     } catch (e) {
+      flushAssistantText();
       if (errorText(e) !== 'AbortError' && (e as Error).name !== 'AbortError') {
         const msg = (assistantText ? assistantText + '\n\n' : '') + 'تعذر الاتصال: ' + errorText(e);
         updateMessages(id, [...history, { role: 'assistant', text: msg }]);
@@ -691,6 +708,7 @@ export default function App() {
         setStatus('تم إيقاف التوليد');
       }
     } finally {
+      flushAssistantText();
       setBusy(false);
       controller.current = null;
       loadTasks();
