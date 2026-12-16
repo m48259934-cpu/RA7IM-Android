@@ -557,3 +557,27 @@ button:not(:disabled){touch-action:manipulation}
   @keyframes ra7im-soft-in{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
   @keyframes ra7im-breathe{50%{opacity:.35;transform:scale(.82)}}
 }
+
+
+/* Minimal live indicator: no large status card while the assistant is simply composing. */
+.agent-activity.is-busy:not(:has(.agent-activity-list,.agent-task-progress,.project-change-review)){
+  width:min(820px,100%)!important;margin:0 auto 8px!important;padding:4px 0!important;
+  border:0!important;background:transparent!important;box-shadow:none!important
+}
+.agent-activity.is-busy:not(:has(.agent-activity-list,.agent-task-progress,.project-change-review)) .agent-activity-head{
+  gap:0!important;min-height:18px!important
+}
+.agent-activity.is-busy:not(:has(.agent-activity-list,.agent-task-progress,.project-change-review)) .agent-activity-mark,
+.agent-activity.is-busy:not(:has(.agent-activity-list,.agent-task-progress,.project-change-review)) .agent-activity-head>span:nth-child(2),
+.agent-activity.is-busy:not(:has(.agent-activity-list,.agent-task-progress,.project-change-review)) .agent-live{display:none!important}
+.agent-activity.is-busy:not(:has(.agent-activity-list,.agent-task-progress,.project-change-review)) .agent-activity-head:before{
+  content:"";display:block;width:7px;height:7px;border-radius:50%;background:#bdbdbd;
+  box-shadow:0 0 0 5px #ffffff0b;animation:ra7im-breathe 1.4s ease-in-out infinite
+}
+.agent-activity.is-busy:not(:has(.agent-activity-list,.agent-task-progress,.project-change-review)) .agent-activity-head:after{
+  content:"";display:block;width:24px;height:5px;margin-right:10px;
+  background:radial-gradient(circle,#aaa 1.8px,transparent 2px) 0 50%/8px 5px repeat-x;
+  animation:ra7im-dots 1s steps(3,end) infinite
+}
+@keyframes ra7im-dots{to{background-position:24px 50%}}
+@media(max-width:760px){.agent-activity.is-busy:not(:has(.agent-activity-list,.agent-task-progress,.project-change-review)){margin-inline:0!important}}
