@@ -308,6 +308,16 @@ def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_
     return report
 
 
+def _usage_tokens(usage):
+    """Return reported token usage, or zero when the provider omits it."""
+    if not isinstance(usage, dict):
+        return 0
+    value = usage.get("total_tokens")
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return 0
+    return value
+
+
 def run_comparison(endpoint_a, model_a, endpoint_b, model_b, api_key_a="",
                     api_key_b="", cases_path=DEFAULT_CASES, timeout=90):
     """Run the identical fixed suite against two endpoints and report paired outcomes."""
@@ -339,12 +349,17 @@ def run_comparison(endpoint_a, model_a, endpoint_b, model_b, api_key_a="",
         totals = category_totals.setdefault(category, {
             "case_count": 0, "model_a_passed": 0, "model_b_passed": 0,
             "model_a_latency_seconds": 0.0, "model_b_latency_seconds": 0.0,
+            "model_a_total_tokens": 0, "model_b_total_tokens": 0,
         })
         totals["case_count"] += 1
         totals["model_a_passed"] += int(passed_a)
         totals["model_b_passed"] += int(passed_b)
         totals["model_a_latency_seconds"] += left["latency_seconds"]
         totals["model_b_latency_seconds"] += right["latency_seconds"]
+        tokens_a = _usage_tokens(left.get("usage"))
+        tokens_b = _usage_tokens(right.get("usage"))
+        totals["model_a_total_tokens"] += tokens_a
+        totals["model_b_total_tokens"] += tokens_b
         paired.append({
             "case_id": left["case_id"],
             "category": category,
@@ -353,6 +368,8 @@ def run_comparison(endpoint_a, model_a, endpoint_b, model_b, api_key_a="",
             "outcome": outcome,
             "model_a_latency_seconds": left["latency_seconds"],
             "model_b_latency_seconds": right["latency_seconds"],
+            "model_a_total_tokens": tokens_a,
+            "model_b_total_tokens": tokens_b,
             "model_a_failures": left["deterministic"]["failures"],
             "model_b_failures": right["deterministic"]["failures"],
             "human_review_rubric": left["human_review_rubric"],
