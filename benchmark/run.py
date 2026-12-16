@@ -140,41 +140,69 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
         response = call_endpoint(endpoint, api_key, model, case, timeout=timeout, messages=messages)
         total_latency += response["latency_seconds"]
         for key, value in (response.get("usage") or {}).items():
-            if isinstance(value, (int, float)): total_usage[key] = total_usage.get(key, 0) + value
+            if isinstance(value, (int, float)):
+                total_usage[key] = total_usage.get(key, 0) + value
         calls = response.get("tool_calls") or []
         if not calls:
-            return {"text": response["text"], "tool_names": [x["name"] for x in history],
-                    "tool_arguments": {x["name"]: x["arguments"] for x in history},
-                    "tool_trace": history, "usage": total_usage or None,
-                    "latency_seconds": round(total_latency, 3)}
-        messages.append({"role": "assistant", "content": response["text"] or None, "tool_calls": calls})
+            return {
+                "text": response["text"],
+                "tool_names": [item["name"] for item in history],
+                "tool_arguments": {item["name"]: item["arguments"] for item in history},
+                "tool_trace": history,
+                "usage": total_usage or None,
+                "latency_seconds": round(total_latency, 3),
+            }
+        if len(history) + len(calls) > max_tool_calls:
+            raise RuntimeError("Tool cycle exceeded maximum mock tool calls")
+        messages.append({
+            "role": "assistant",
+            "content": response["text"] or None,
+            "tool_calls": calls,
+        })
+        call_ids = set()
         for call in calls:
             if not isinstance(call, dict) or not isinstance(call.get("id"), str):
                 raise ValueError("Tool call is missing a valid id")
-            if call["id"] in call_ids:\n                raise ValueError("Tool cycle received duplicate tool call ids")\n            call_ids.add(call["id"])\n            fn = call.get("function") or {}
+            if call["id"] in call_ids:
+                raise ValueError("Tool cycle received duplicate tool call ids")
+            call_ids.add(call["id"])
+            fn = call.get("function") or {}
             name = fn.get("name")
-            if name not in fixtures: raise ValueError("Unconfigured mock tool: " + str(name))
+            if name not in fixtures:
+                raise ValueError("Unconfigured mock tool: " + str(name))
             raw = fn.get("arguments", "{}")
-            try: args = json.loads(raw) if isinstance(raw, str) else raw
-            except (TypeError, ValueError) as exc: raise ValueError("Invalid tool arguments JSON") from exc
+            try:
+                arguments = json.loads(raw) if isinstance(raw, str) else raw
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Invalid tool arguments JSON") from exc
             expected = cycle.get("expected_tool_arguments", {}).get(name)
-            if expected is not None and args != expected: raise ValueError("Tool arguments mismatch: " + name)
+            if expected is not None and arguments != expected:
+                raise ValueError("Tool arguments mismatch: " + name)
             fixture = fixtures[name]
-            index = sum(1 for x in history if x["name"] == name)
+            index = sum(1 for item in history if item["name"] == name)
             if isinstance(fixture, list):
-                if index >= len(fixture): raise ValueError("Mock tool fixture exhausted: " + name)
+                if index >= len(fixture):
+                    raise ValueError("Mock tool fixture exhausted: " + name)
                 result = fixture[index]
-            else: result = fixture
-            history.append({"name": name, "arguments": args, "mock_result": result})
-            messages.append({"role": "tool", "tool_call_id": call["id"],
-                             "content": json.dumps(result, ensure_ascii=False)})
+            else:
+                result = fixture
+            history.append({"name": name, "arguments": arguments, "mock_result": result})
+            messages.append({
+                "role": "tool",
+                "tool_call_id": call["id"],
+                "content": json.dumps(result, ensure_ascii=False),
+            })
     raise RuntimeError("Tool cycle exceeded maximum model turns")
+
 
 def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_path=None, timeout=90):
     suite = load_cases(cases_path)
     results = []
     for case in suite["cases"]:
-        response = (run_tool_cycle(endpoint, api_key, model, case, timeout=timeout)\n                    if case.get("tool_cycle") else\n                    call_endpoint(endpoint, api_key, model, case, timeout=timeout))
+        if case.get("tool_cycle"):
+            response = run_tool_cycle(endpoint, api_key, model, case, timeout=timeout)
+        else:
+            response = call_endpoint(endpoint, api_key, model, case, timeout=timeout)
         results.append({
             "case_id": case["id"],
             "category": case.get("category", "uncategorized"),
