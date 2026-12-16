@@ -118,6 +118,7 @@ export default function App() {
   const [health, setHealth] = useState<'online' | 'offline' | 'checking'>('checking');
   const [transcribingId, setTranscribingId] = useState('');
   const [documentPreview, setDocumentPreview] = useState<DocumentPreview | null>(null);
+  const [documentSearch, setDocumentSearch] = useState('');
   const localAudioFiles = useRef<Map<string, File>>(new Map());
 
   const controller = useRef<AbortController | null>(null);
@@ -342,6 +343,7 @@ export default function App() {
 
   async function openDocumentPreview(file: Attachment) {
     if (file.type !== 'file' || !file.attachment_id) return;
+    setDocumentSearch('');
     setDocumentPreview({
       attachment_id: file.attachment_id, name: file.name, content: '',
       total_chars: 0, next_offset: 0, eof: false, loading: true, error: ''
@@ -387,6 +389,36 @@ export default function App() {
       setDocumentPreview(latest => {
         if (!latest || latest.attachment_id !== current.attachment_id) return latest;
         return { ...latest, loading: false, error: errorText(error) };
+      });
+    }
+  }
+
+  async function loadEntireDocument() {
+    if (!documentPreview || documentPreview.loading || documentPreview.eof) return;
+    const initial = documentPreview;
+    let offset = initial.next_offset;
+    let content = initial.content;
+    let eof = false;
+    setDocumentPreview({ ...initial, loading: true, error: '' });
+    try {
+      while (!eof) {
+        const response = await fetch(apiBase + '/api/files/' + encodeURIComponent(initial.attachment_id)
+          + '?offset=' + offset + '&limit=8000');
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || 'تعذرت متابعة قراءة المستند');
+        content += String(data.content || '');
+        offset = Number(data.next_offset || offset);
+        eof = data.eof === true;
+        setDocumentPreview(current => {
+          if (!current || current.attachment_id !== initial.attachment_id) return current;
+          return { ...current, content, next_offset: offset, total_chars: Number(data.total_chars || current.total_chars), eof, loading: !eof, error: '' };
+        });
+        if (!eof && !data.content) throw new Error('توقفت القراءة دون تقدم في موضع المستند');
+      }
+    } catch (error) {
+      setDocumentPreview(current => {
+        if (!current || current.attachment_id !== initial.attachment_id) return current;
+        return { ...current, loading: false, error: errorText(error) };
       });
     }
   }
@@ -769,18 +801,28 @@ export default function App() {
             <div><span className="settings-kicker">RA7IM FILE INTELLIGENCE</span><h2 id="document-preview-title">{documentPreview.name}</h2></div>
             <button className="icon-btn" onClick={() => setDocumentPreview(null)} aria-label="إغلاق المعاينة"><X size={18} /></button>
           </div>
-          <div className="document-preview-meta">
-            <span>{documentPreview.total_chars.toLocaleString('ar')} حرف</span>
-            <span>{documentPreview.eof ? 'اكتملت القراءة' : 'قراءة قابلة للمتابعة'}</span>
+          <div className="document-reader-toolbar">
+            <label className="document-search"><Search size={15} /><input value={documentSearch} onChange={e => setDocumentSearch(e.target.value)} placeholder="ابحث داخل النص المقروء..." aria-label="ابحث داخل المستند" /></label>
+            <button className="document-copy" onClick={() => copyMessage(documentPreview.content, -3)} disabled={!documentPreview.content}><Copy size={14} /> نسخ النص</button>
           </div>
+          <div className="document-preview-meta">
+            <span>{documentPreview.content.length.toLocaleString('ar')} / {documentPreview.total_chars.toLocaleString('ar')} حرف مقروء</span>
+            <span>{documentPreview.eof ? 'اكتملت القراءة' : 'قراءة متتابعة'}</span>
+            {documentSearch.trim() && <span>{(documentPreview.content.toLocaleLowerCase().split(documentSearch.toLocaleLowerCase()).length - 1).toLocaleString('ar')} نتيجة بحث</span>}
+          </div>
+          <div className="document-read-progress"><span style={{ width: (documentPreview.total_chars ? Math.min(100, documentPreview.content.length / documentPreview.total_chars * 100) : 0) + '%' }} /></div>
           {documentPreview.error && <div className="document-preview-error" role="alert">{documentPreview.error}</div>}
           <pre className="document-preview-content">{documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>
           <div className="document-preview-actions">
-            {!documentPreview.eof && <button className="settings-save" disabled={documentPreview.loading} onClick={loadMoreDocumentText}>
+            {!documentPreview.eof && <button className="settings-secondary" disabled={documentPreview.loading} onClick={loadMoreDocumentText}>
               {documentPreview.loading ? <LoaderCircle className="spin" size={15} /> : <ChevronDown size={15} />}
-              {documentPreview.loading ? 'جارٍ التحميل...' : 'تحميل الجزء التالي'}
+              تحميل الجزء التالي
             </button>}
-            <button className="settings-secondary" onClick={() => setDocumentPreview(null)}>إغلاق</button>
+            {!documentPreview.eof && <button className="settings-save" disabled={documentPreview.loading} onClick={loadEntireDocument}>
+              {documentPreview.loading ? <LoaderCircle className="spin" size={15} /> : <FileText size={15} />}
+              قراءة المستند كاملًا
+            </button>}
+            <button className="settings-secondary" onClick={() => { setDocumentPreview(null); setDocumentSearch(''); }}>إغلاق</button>
           </div>
         </section>
       </div>}
