@@ -208,7 +208,8 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
                          before["plan"]["execution_preparation"])
         self.assertEqual(after["stage_progress"], before["stage_progress"])
         self.assertEqual(after["skill_id"], "integration-test-skill")
-        self.assertEqual(after["state"], "awaiting_approval")
+        # A task interrupted while running is marked failed until its recovery path is reviewed.
+        self.assertEqual(after["state"], "failed")
         self.assertIsNone(after["approval"])
         self.assertFalse(after["execution_authorized"])
         self.assertTrue(any(
