@@ -125,7 +125,7 @@ def evaluate(case, output):
     return {"passed": not failures, "failures": failures}
 
 
-def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6):
+def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_tool_calls=16):
     """Run a model -> mock tool -> tool result -> model continuation cycle."""
     cycle = case["tool_cycle"]
     fixtures = cycle.get("mock_tool_results", {})
@@ -151,7 +151,7 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6):
         for call in calls:
             if not isinstance(call, dict) or not isinstance(call.get("id"), str):
                 raise ValueError("Tool call is missing a valid id")
-            fn = call.get("function") or {}
+            if call["id"] in call_ids:\n                raise ValueError("Tool cycle received duplicate tool call ids")\n            call_ids.add(call["id"])\n            fn = call.get("function") or {}
             name = fn.get("name")
             if name not in fixtures: raise ValueError("Unconfigured mock tool: " + str(name))
             raw = fn.get("arguments", "{}")
