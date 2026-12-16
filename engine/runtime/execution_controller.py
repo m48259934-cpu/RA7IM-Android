@@ -1072,6 +1072,16 @@ class ExecutionController:
                     raise PermissionError("Recovery stage identities are invalid")
                 stage_status[stage_id] = item.get("status")
 
+            dependency_map = plan.get("stage_dependency_mapping", {}).get("stages", [])
+            for dependency_entry in dependency_map:
+                stage_id = dependency_entry.get("stage_id")
+                if stage_status.get(stage_id) == "verified":
+                    dependencies = dependency_entry.get("depends_on", [])
+                    if any(stage_status.get(dep) != "verified" for dep in dependencies):
+                        raise PermissionError(
+                            "A verified stage has an unverified dependency; recovery requires manual review"
+                        )
+
             expected_commands = {}
             for index, item in enumerate(manifest, 1):
                 if (
