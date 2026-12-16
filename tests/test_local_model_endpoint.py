@@ -109,8 +109,8 @@ class LocalEndpointAuthTests(unittest.TestCase):
                     }]}}]},
                 ]
                 return iter(
-                    [("data: " + json.dumps(event) + "\\n").encode("utf-8") for event in events]
-                    + [b"data: [DONE]\\n"]
+                    [("data: " + json.dumps(event) + "\n").encode("utf-8") for event in events]
+                    + [b"data: [DONE]\n"]
                 )
 
         schemas = [{
