@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
-  Plus, Send, Square, Menu, MessageSquare, Mic, Sparkles, X,
+  Plus, Send, Square, Menu, MessageSquare, Sparkles, X,
   LoaderCircle, AudioLines, FileArchive, Image as ImageIcon, FileText,
   Copy, Check, Trash2, RefreshCw, CircleStop, ChevronDown, ChevronUp,
   ListTodo, CheckCircle2, CircleAlert, Clock3, Search, Settings, Save, ExternalLink, Share2
@@ -607,7 +607,7 @@ export default function App() {
             <textarea ref={promptRef} value={prompt} onChange={e => setPrompt(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); busy ? null : send(); } }}
               placeholder="اكتب رسالتك إلى RA7IM..." rows={1} />
-            <button className="icon-btn mic-btn" title="الإملاء الصوتي غير مفعّل بعد" onClick={() => setNotice('الإملاء الصوتي غير مربوط بعد. يمكنك إرفاق تسجيل صوتي من قائمة +.')}><Mic /></button>
+            <button className="icon-btn mic-btn" title="إرفاق تسجيل صوتي" aria-label="إرفاق تسجيل صوتي" onClick={() => audioRef.current?.click()}><AudioLines /></button>
             <button className="send-btn" disabled={!busy && !prompt.trim() && !attachment} onClick={() => busy ? controller.current?.abort() : send()}>
               {busy ? <Square size={16} /> : <Send size={18} />}
             </button>
