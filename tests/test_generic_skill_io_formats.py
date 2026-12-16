@@ -131,6 +131,25 @@ class GenericSkillIOFormatTests(unittest.TestCase):
         self.assertTrue(any("Analizar requisitos" in item["title"] for item in result["stages"]))
         self.assertTrue(any("Preparar informe" in item["title"] for item in result["stages"]))
 
+    def test_required_and_optional_input_headings_keep_requirement_status(self):
+        result = _analyze([{
+            "path": "requirements.md",
+            "kind": "text",
+            "content": (
+                "# Required input\n"
+                "- Repository URL\n"
+                "# Optional inputs\n"
+                "- Brand guidelines\n"
+            ),
+        }])
+
+        requirements = {
+            item["value"]: item.get("requirement")
+            for item in result["inputs"]
+        }
+        self.assertEqual(requirements.get("Repository URL"), "required")
+        self.assertEqual(requirements.get("Brand guidelines"), "optional")
+
     def test_french_rst_sections_and_numbered_steps_are_recognized(self):
         result = _analyze([{
             "path": "references/guide.rst",
