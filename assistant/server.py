@@ -2231,8 +2231,17 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                     raise
 
+            def read_attached_document_handler(attachment_id, offset=0, limit=8000):
+                # The model may read only documents actually attached in this request.
+                if attachment_id not in document_by_id:
+                    raise ValueError("معرّف المستند ليس ضمن مرفقات هذه المحادثة")
+                return read_uploaded_document(
+                    attachment_id, offset=offset, limit=limit
+                )
+
             extra_handlers = {
                 "list_task_outputs": list_task_outputs,
+                "read_uploaded_document": read_attached_document_handler,
                 "read_task_output": read_task_output,
                 "list_installed_skills": self.agent_list_installed_skills,
                 "assess_skill_for_task": assess_skill_handler,
