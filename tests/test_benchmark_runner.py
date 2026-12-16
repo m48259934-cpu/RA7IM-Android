@@ -5,7 +5,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from benchmark.run import build_case_messages, evaluate, load_cases, run_benchmark, run_tool_cycle, sanitize_endpoint
+from benchmark.run import build_case_messages, evaluate, load_cases, run_benchmark, run_comparison, run_tool_cycle, sanitize_endpoint
 
 
 class FakeHandler(BaseHTTPRequestHandler):
@@ -347,6 +347,52 @@ class BenchmarkRunnerTests(unittest.TestCase):
             server.shutdown()
             thread.join(timeout=2)
             server.server_close()
+
+    def test_paired_model_comparison_uses_same_cases_and_reports_outcomes(self):
+        from unittest.mock import patch
+
+        report_a = {
+            "benchmark_version": 1, "deterministic_passed": 1,
+            "results": [{
+                "case_id": "same-case", "category": "arabic",
+                "response": "إجابة النموذج أ", "tool_names": [], "tool_arguments": {},
+                "tool_trace": [], "usage": None, "latency_seconds": 1.0,
+                "deterministic": {"passed": True, "failures": []},
+                "human_review_rubric": ["راجع الدقة"],
+            }],
+        }
+        report_b = {
+            "benchmark_version": 1, "deterministic_passed": 0,
+            "results": [{
+                "case_id": "same-case", "category": "arabic",
+                "response": "إجابة النموذج ب", "tool_names": [], "tool_arguments": {},
+                "tool_trace": [], "usage": None, "latency_seconds": 2.0,
+                "deterministic": {"passed": False, "failures": ["missing text"]},
+                "human_review_rubric": ["راجع الدقة"],
+            }],
+        }
+        with patch("benchmark.run.run_benchmark", side_effect=[report_a, report_b]) as runner:
+            result = run_comparison(
+                "https://a.example/v1/chat", "model-a",
+                "https://b.example/v1/chat", "model-b",
+            )
+        self.assertEqual(runner.call_count, 2)
+        self.assertEqual(result["paired_outcomes"], {
+            "model_a_wins": 1, "model_b_wins": 0, "ties": 0,
+        })
+        self.assertEqual(result["category_summary"]["arabic"]["model_a_passed"], 1)
+        self.assertEqual(result["results"][0]["model_b_failures"], ["missing text"])
+        self.assertIn("Human review is required", result["interpretation"])
+
+    def test_paired_comparison_rejects_different_case_sets(self):
+        from unittest.mock import patch
+
+        base = {"benchmark_version": 1, "deterministic_passed": 0, "results": []}
+        left = dict(base, results=[{"case_id": "a"}])
+        right = dict(base, results=[{"case_id": "b"}])
+        with patch("benchmark.run.run_benchmark", side_effect=[left, right]):
+            with self.assertRaisesRegex(ValueError, "same ordered cases"):
+                run_comparison("https://a.example", "a", "https://b.example", "b")
 
     def test_fake_endpoint_run_and_report_redaction(self):
         server = HTTPServer(("127.0.0.1", 0), FakeHandler)

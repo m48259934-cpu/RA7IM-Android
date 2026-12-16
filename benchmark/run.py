@@ -308,6 +308,83 @@ def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_
     return report
 
 
+def run_comparison(endpoint_a, model_a, endpoint_b, model_b, api_key_a="",
+                    api_key_b="", cases_path=DEFAULT_CASES, timeout=90):
+    """Run the identical fixed suite against two endpoints and report paired outcomes."""
+    report_a = run_benchmark(endpoint_a, model_a, api_key_a, cases_path, timeout=timeout)
+    report_b = run_benchmark(endpoint_b, model_b, api_key_b, cases_path, timeout=timeout)
+    if report_a["benchmark_version"] != report_b["benchmark_version"]:
+        raise ValueError("Comparison reports use different benchmark versions")
+    results_a = report_a["results"]
+    results_b = report_b["results"]
+    if [item["case_id"] for item in results_a] != [item["case_id"] for item in results_b]:
+        raise ValueError("Comparison reports do not contain the same ordered cases")
+
+    paired = []
+    category_totals = {}
+    wins_a = wins_b = ties = 0
+    for left, right in zip(results_a, results_b):
+        passed_a = bool(left["deterministic"]["passed"])
+        passed_b = bool(right["deterministic"]["passed"])
+        if passed_a and not passed_b:
+            outcome = "model_a"
+            wins_a += 1
+        elif passed_b and not passed_a:
+            outcome = "model_b"
+            wins_b += 1
+        else:
+            outcome = "tie"
+            ties += 1
+        category = left["category"]
+        totals = category_totals.setdefault(category, {
+            "case_count": 0, "model_a_passed": 0, "model_b_passed": 0,
+            "model_a_latency_seconds": 0.0, "model_b_latency_seconds": 0.0,
+        })
+        totals["case_count"] += 1
+        totals["model_a_passed"] += int(passed_a)
+        totals["model_b_passed"] += int(passed_b)
+        totals["model_a_latency_seconds"] += left["latency_seconds"]
+        totals["model_b_latency_seconds"] += right["latency_seconds"]
+        paired.append({
+            "case_id": left["case_id"],
+            "category": category,
+            "model_a_passed": passed_a,
+            "model_b_passed": passed_b,
+            "outcome": outcome,
+            "model_a_latency_seconds": left["latency_seconds"],
+            "model_b_latency_seconds": right["latency_seconds"],
+            "model_a_failures": left["deterministic"]["failures"],
+            "model_b_failures": right["deterministic"]["failures"],
+            "human_review_rubric": left["human_review_rubric"],
+            "model_a_response": left["response"],
+            "model_b_response": right["response"],
+        })
+    for totals in category_totals.values():
+        count = totals["case_count"]
+        totals["model_a_latency_seconds"] = round(totals["model_a_latency_seconds"] / count, 3)
+        totals["model_b_latency_seconds"] = round(totals["model_b_latency_seconds"] / count, 3)
+
+    return {
+        "benchmark_version": report_a["benchmark_version"],
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "case_count": len(paired),
+        "models": {
+            "a": {"model": model_a, "endpoint": sanitize_endpoint(endpoint_a),
+                  "deterministic_passed": report_a["deterministic_passed"]},
+            "b": {"model": model_b, "endpoint": sanitize_endpoint(endpoint_b),
+                  "deterministic_passed": report_b["deterministic_passed"]},
+        },
+        "paired_outcomes": {"model_a_wins": wins_a, "model_b_wins": wins_b, "ties": ties},
+        "category_summary": category_totals,
+        "results": paired,
+        "interpretation": (
+            "Deterministic checks are limited proxies, not a complete quality score. "
+            "Human review is required; run multiple seeds/repetitions and compare identical "
+            "model settings before making superiority claims."
+        ),
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--endpoint", default=os.environ.get("RA7IM_AI_ENDPOINT"))
@@ -316,9 +393,32 @@ def main(argv=None):
     parser.add_argument("--cases", default=str(DEFAULT_CASES))
     parser.add_argument("--output", default="benchmark-results.json")
     parser.add_argument("--timeout", type=int, default=90)
+    parser.add_argument("--compare-endpoint", default=os.environ.get("RA7IM_COMPARE_ENDPOINT"))
+    parser.add_argument("--compare-model", default=os.environ.get("RA7IM_COMPARE_MODEL"))
+    parser.add_argument("--compare-api-key", default=os.environ.get("RA7IM_COMPARE_API_KEY", ""))
     args = parser.parse_args(argv)
     if not args.endpoint or not args.model:
         parser.error("Set RA7IM_AI_ENDPOINT and RA7IM_AI_MODEL, or pass --endpoint and --model")
+    if bool(args.compare_endpoint) != bool(args.compare_model):
+        parser.error("--compare-endpoint and --compare-model must be provided together")
+    if args.compare_endpoint:
+        report = run_comparison(
+            args.endpoint, args.model, args.compare_endpoint, args.compare_model,
+            args.api_key, args.compare_api_key, args.cases, args.timeout
+        )
+        Path(args.output).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        left = report["models"]["a"]["deterministic_passed"]
+        right = report["models"]["b"]["deterministic_passed"]
+        print("Paired deterministic checks: %s=%s/%s; %s=%s/%s" % (
+            args.model, left, report["case_count"], args.compare_model, right, report["case_count"]
+        ))
+        print("Paired outcomes: %s / %s / %s" % (
+            report["paired_outcomes"]["model_a_wins"],
+            report["paired_outcomes"]["model_b_wins"],
+            report["paired_outcomes"]["ties"],
+        ))
+        print("Comparison report: " + args.output)
+        return 0
     report = run_benchmark(args.endpoint, args.model, args.api_key, args.cases, args.output, args.timeout)
     print("Deterministic checks: %s/%s" % (report["deterministic_passed"], report["case_count"]))
     print("Report: " + args.output)
