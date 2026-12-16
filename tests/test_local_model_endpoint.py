@@ -37,11 +37,23 @@ class LocalEndpointAuthTests(unittest.TestCase):
         self.assertEqual(result["content"], "ok")
 
     def test_streaming_local_endpoint_omits_bearer_header(self):
-        from tests.test_agent_stream_reassembly import FakeResponse
+        class FakeSSE:
+            headers = {"Content-Type": "text/event-stream"}
 
-        response = FakeResponse([
-            {"choices": [{"delta": {"role": "assistant", "content": "ok"}}]}
-        ])
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def __iter__(self):
+                event = {"choices": [{"delta": {"role": "assistant", "content": "ok"}}]}
+                return iter([
+                    ("data: " + json.dumps(event) + "\\n").encode("utf-8"),
+                    b"data: [DONE]\\n",
+                ])
+
+        response = FakeSSE()
         with patch.object(agent, "_open_request", return_value=response) as opened:
             result = agent._call_model_stream(
                 "http://127.0.0.1:11434/v1/chat/completions",
