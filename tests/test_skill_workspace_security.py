@@ -89,22 +89,28 @@ class SkillWorkspaceSecurityTests(unittest.TestCase):
 
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            skills = root / "skills"
-            workspaces = root / "workspaces"
+            pending = root / "pending"
+            attachment_id = uuid.uuid4().hex
+            pending_dir = pending / attachment_id
+            pending_dir.mkdir(parents=True)
             external = root / "external"
-
-            skills.mkdir()
             external.mkdir()
-            (external / "SKILL.md").write_text(
-                "# Synthetic skill", encoding="utf-8"
-            )
+            (external / "SKILL.md").write_text("# Synthetic", encoding="utf-8")
+            (pending_dir / "linked").symlink_to(external)
 
-            (skills / "linked").symlink_to(external)
-
-            with patch.object(sw, "SKILLS", skills), \
-                 patch.object(sw, "WORKSPACES", workspaces):
+            with patch.object(sw, "PENDING_SKILLS", pending), \
+                 patch.object(sw, "WORKSPACES", root / "workspaces"):
                 with self.assertRaises(ValueError):
-                    sw.prepare_workspace("linked", str(uuid.uuid4()))
+                    sw.prepare_workspace(
+                        "linked", uuid.uuid4().hex,
+                        skill_attachment_id=attachment_id,
+                    )
+
+    def test_installed_skill_source_is_rejected(self):
+        from engine.runtime import skill_workspace as sw
+
+        with self.assertRaises(ValueError):
+            sw._resolve_skill_source("bundled-skill", None)
 
 
     def test_attached_skill_is_copied_without_installation(self):
