@@ -110,6 +110,7 @@ TOOL_SCHEMAS = [
                 "type": "object",
                 "properties": {
                     "skill_id": {"type": "string"},
+                    "task_id": {"type": "string", "description": "معرّف المهمة الجزئية السابقة لإعادة تقييمها بدل إنشاء مهمة جديدة، إن وجد."},
                     "available_inputs": {
                         "type": "array",
                         "items": {"type": "string"},
