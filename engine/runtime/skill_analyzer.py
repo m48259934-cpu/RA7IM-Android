@@ -79,11 +79,18 @@ COMMAND_PATTERN = re.compile(
 
 
 def _frontmatter(text):
-    if not text.startswith("---"):
+    if not isinstance(text, str) or not text.startswith("---"):
         return {}
     parts = text.split("---", 2)
     if len(parts) < 3:
         return {}
+    if yaml is not None:
+        try:
+            parsed = yaml.safe_load(parts[1])
+            if isinstance(parsed, dict):
+                return {str(key).lower(): value for key, value in parsed.items()}
+        except (ValueError, TypeError):
+            pass
     result = {}
     for line in parts[1].splitlines():
         match = re.match(r"^\s*([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*$", line)
