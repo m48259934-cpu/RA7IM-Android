@@ -238,6 +238,7 @@ def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_
             "response": response["text"],
             "tool_names": response["tool_names"],
             "tool_arguments": response["tool_arguments"],
+            "tool_trace": response.get("tool_trace", []),
             "usage": response["usage"],
             "latency_seconds": response["latency_seconds"],
             "deterministic": evaluate(case, response),
