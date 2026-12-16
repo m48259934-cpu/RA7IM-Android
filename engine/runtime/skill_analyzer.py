@@ -1,5 +1,6 @@
 """Evidence-based skill analyzer. Never executes skill instructions."""
 import re
+import json
 
 try:
     from .skill_reader import read_skill
@@ -199,24 +200,107 @@ def _extract_section_labeled(skill_lines):
 
 def _extract_dependencies(lines):
     grouped = {}
+
+    def record(name, item, evidence_text=None):
+        normalized = str(name or "").strip().lower()
+        if not normalized or len(normalized) > 160:
+            return
+        entry = grouped.setdefault(normalized, {
+            "name": normalized,
+            "evidence": [],
+            "sources": [],
+            "status": "mentioned_not_verified",
+        })
+        evidence = {
+            "text": (evidence_text or item["text"])[:1000],
+            "source": item["source"],
+            "line": item["line"],
+        }
+        if evidence not in entry["evidence"]:
+            entry["evidence"].append(evidence)
+        if item["source"] not in entry["sources"]:
+            entry["sources"].append(item["source"])
+
+    by_source = {}
     for item in lines:
-        for name, pattern in DEPENDENCY_PATTERNS:
-            if re.search(pattern, item["text"], re.I):
-                entry = grouped.setdefault(name, {
-                    "name": name,
-                    "evidence": [],
-                    "sources": [],
-                    "status": "mentioned_not_verified",
-                })
-                evidence = {
-                    "text": item["text"],
-                    "source": item["source"],
-                    "line": item["line"],
-                }
-                if evidence not in entry["evidence"]:
-                    entry["evidence"].append(evidence)
-                if item["source"] not in entry["sources"]:
-                    entry["sources"].append(item["source"])
+        by_source.setdefault(item["source"], []).append(item)
+
+    for source, source_lines in by_source.items():
+        filename = source.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        for item in source_lines:
+            for name, pattern in DEPENDENCY_PATTERNS:
+                if re.search(pattern, item["text"], re.I):
+                    record(name, item)
+
+        if filename in {"requirements.txt", "requirements-dev.txt"}:
+            for item in source_lines:
+                value = item["text"].strip()
+                if not value or value.startswith(("#", "-", "--")):
+                    continue
+                match = re.match(
+                    r"^([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\\[[^]]+\\])?\\s*(?:[<>=!~;\\[]|$)",
+                    value,
+                )
+                if match:
+                    record(match.group(1), item, "Dependency declaration: " + value)
+
+        elif filename == "package.json":
+            raw = "\\n".join(item["text"] for item in source_lines)
+            try:
+                manifest = json.loads(raw)
+            except (ValueError, TypeError):
+                manifest = {}
+            if isinstance(manifest, dict):
+                for section in (
+                    "dependencies", "devDependencies",
+                    "optionalDependencies", "peerDependencies",
+                ):
+                    values = manifest.get(section, {})
+                    if isinstance(values, dict):
+                        for name in values:
+                            first = source_lines[0] if source_lines else None
+                            if first:
+                                record(name, first, f"{section} dependency: {name}")
+
+        elif filename in {"pyproject.toml", "cargo.toml"}:
+            in_dependency_section = False
+            for item in source_lines:
+                value = item["text"].strip()
+                section = re.match(r"^\\[([^]]+)\\]$", value)
+                if section:
+                    in_dependency_section = (
+                        section.group(1).lower().endswith("dependencies")
+                        or section.group(1).lower() == "project.optional-dependencies"
+                    )
+                    continue
+                if not in_dependency_section:
+                    continue
+                if filename == "pyproject.toml":
+                    package = re.match(r"""^["']?([A-Za-z0-9][A-Za-z0-9_.-]*)["']?\\s*(?:[<>=!~;\\[]|$)""", value)
+                else:
+                    package = re.match(r"""^([A-Za-z0-9][A-Za-z0-9_.-]*)\\s*=""", value)
+                if package:
+                    record(package.group(1), item, "Manifest dependency: " + value)
+
+        elif filename == "go.mod":
+            in_require = False
+            for item in source_lines:
+                value = item["text"].strip()
+                if value.startswith("require ("):
+                    in_require = True
+                    continue
+                if in_require and value == ")":
+                    in_require = False
+                    continue
+                if value.startswith("require "):
+                    parts = value.split()
+                    if len(parts) >= 2:
+                        record(parts[1], item, "Go module dependency: " + value)
+                elif in_require:
+                    parts = value.split()
+                    if len(parts) >= 2 and not value.startswith("//"):
+                        record(parts[0], item, "Go module dependency: " + value)
+
     return list(grouped.values())
 
 
