@@ -165,7 +165,7 @@ def _structured_document(file):
             return tomllib.loads(content)
         if suffix in {"yaml", "yml"} and yaml is not None:
             return yaml.safe_load(content)
-    except (ValueError, TypeError, UnicodeError):
+    except Exception:
         return None
     return None
 
@@ -295,7 +295,7 @@ def _extract_labeled(text, source, line):
         if not value:
             continue
 
-        is_input = label in INPUT_KEYS
+        is_input = _normalized_key(label) in INPUT_KEYS
 
         found.append({
             "value": value,
