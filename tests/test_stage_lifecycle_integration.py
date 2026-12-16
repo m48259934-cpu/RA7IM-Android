@@ -180,5 +180,56 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             self.controller.record_execution_result(self.task_id, result)
 
 
+
+    def test_restart_recovery_preserves_verified_stages_and_requires_approval(self):
+        first = execute_single_stage(
+            self.task_id, self.plan, "stage-1", self.controller,
+            self.runner, self.workspace, snapshot_workspace,
+        )
+        self.assertTrue(first["ok"])
+
+        # A fresh controller simulates a server restart using the same SQLite DB.
+        restored = ExecutionController(self.controller._db_path)
+        interrupted = restored.get_task(self.task_id)
+        self.assertEqual(interrupted["state"], "failed")
+        self.assertEqual(interrupted["stage_progress"][0]["status"], "verified")
+
+        recovered = restored.prepare_task_recovery(self.task_id)
+        self.assertEqual(recovered["state"], "awaiting_approval")
+        self.assertFalse(recovered["execution_authorized"])
+        self.assertIsNone(recovered["approval"])
+        self.assertEqual(
+            [item["status"] for item in recovered["stage_progress"]],
+            ["verified", "queued"],
+        )
+        self.assertTrue(
+            recovered["events"][-1]["details"]["fresh_user_approval_required"]
+        )
+
+        # Only a fresh approval can authorize execution after recovery.
+        restored.approve_task(self.task_id, True)
+        restored.transition(self.task_id, "running")
+        second = execute_single_stage(
+            self.task_id, self.plan, "stage-2", restored,
+            self.runner, self.workspace, snapshot_workspace,
+        )
+        self.assertTrue(second["ok"])
+        self.assertEqual(
+            [item["status"] for item in restored.get_task(self.task_id)["stage_progress"]],
+            ["verified", "verified"],
+        )
+
+    def test_restart_recovery_refuses_unknown_inflight_command(self):
+        self.controller.record_stage_started(self.task_id, "stage-1")
+        self.controller.record_command_started(self.task_id, self.manifest[0])
+        restored = ExecutionController(self.controller._db_path)
+        task = restored.get_task(self.task_id)
+        self.assertEqual(task["state"], "failed")
+        self.assertEqual(task["execution_progress"][0]["status"], "unknown")
+        with self.assertRaisesRegex(PermissionError, "manual review"):
+            restored.prepare_task_recovery(self.task_id)
+        self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
+
+
 if __name__ == "__main__":
     unittest.main()
