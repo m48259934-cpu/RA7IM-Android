@@ -132,10 +132,10 @@ def _resolve_skill_source(skill_id, skill_attachment_id=None):
 
 
 
-INPUT_SOURCES = {
-    "audio": (AUDIO, {".mp3", ".wav", ".m4a"}, 100 * 1024 * 1024),
-    "image": (IMAGES, {".jpg", ".jpeg", ".png", ".webp"}, 8 * 1024 * 1024),
-    "file": (FILES, {
+INPUT_EXTENSIONS = {
+    "audio": ({".mp3", ".wav", ".m4a"}, 100 * 1024 * 1024),
+    "image": ({".jpg", ".jpeg", ".png", ".webp"}, 8 * 1024 * 1024),
+    "file": ({
         ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
         ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
         ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx",
@@ -148,10 +148,11 @@ def _resolve_input_attachment(attachment):
     if not isinstance(attachment, dict):
         raise ValueError("مرفق إدخال غير صالح")
     attachment_type = attachment.get("type")
-    source_info = INPUT_SOURCES.get(attachment_type)
+    source_info = INPUT_EXTENSIONS.get(attachment_type)
     if source_info is None:
         raise ValueError("نوع مرفق الإدخال غير مدعوم")
-    source_dir, allowed_extensions, max_bytes = source_info
+    source_dir = {"audio": AUDIO, "image": IMAGES, "file": FILES}[attachment_type]
+    allowed_extensions, max_bytes = source_info
     attachment_id = attachment.get("attachment_id")
     try:
         normalized_id = uuid.UUID(str(attachment_id)).hex
