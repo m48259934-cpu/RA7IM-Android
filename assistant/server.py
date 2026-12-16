@@ -51,7 +51,25 @@ def extract_document_text(data, extension):
                     if paragraph.tag.endswith('}p'):
                         parts = [node.text or '' for node in paragraph.iter() if node.tag.endswith('}t')]
                         if parts: paragraphs.append(''.join(parts))
-                return '\n'.join(paragraphs)
+                return '\\n'.join(paragraphs)
+            if extension == '.pptx':
+                slide_names = sorted(
+                    (name for name in archive.namelist()
+                     if name.startswith('ppt/slides/slide') and name.endswith('.xml')
+                     and '/_rels/' not in name),
+                    key=lambda name: int(name.rsplit('slide', 1)[1].split('.', 1)[0])
+                )
+                output = []
+                for index, slide_name in enumerate(slide_names[:200], 1):
+                    root = ET.fromstring(archive.read(slide_name))
+                    paragraphs = []
+                    for paragraph in root.iter():
+                        if paragraph.tag.endswith('}p'):
+                            parts = [node.text or '' for node in paragraph.iter() if node.tag.endswith('}t')]
+                            if parts: paragraphs.append(''.join(parts))
+                    if paragraphs:
+                        output.append('[الشريحة ' + str(index) + ']\\n' + '\\n'.join(paragraphs))
+                return '\\n\\n'.join(output)
             shared = []
             if 'xl/sharedStrings.xml' in archive.namelist():
                 root = ET.fromstring(archive.read('xl/sharedStrings.xml'))
@@ -85,7 +103,7 @@ def extract_document_text(data, extension):
 DOCUMENT_EXTENSIONS = {
     ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
     ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
-    ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx",
+    ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx", ".pptx",
 }
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 MAX_DOCUMENT_CHARS = 500_000
@@ -129,7 +147,7 @@ def read_uploaded_document(attachment_id, offset=0, limit=8000):
         raise ValueError("حجم الملف المرفق غير صالح")
 
     raw_data = target.read_bytes()
-    if target.suffix.lower() not in {".pdf", ".docx", ".xlsx"} and bytes([0]) in raw_data:
+    if target.suffix.lower() not in {".pdf", ".docx", ".xlsx", ".pptx"} and bytes([0]) in raw_data:
         raise ValueError("هذا الملف ليس ملفًا نصيًا")
     content = extract_document_text(raw_data, target.suffix.lower())
     if not isinstance(content, str) or not content.strip():
@@ -790,7 +808,7 @@ class Handler(BaseHTTPRequestHandler):
         allowed_extensions = {
             ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
             ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
-            ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx"
+            ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx", ".pptx"
         }
         try:
             length = self.get_content_length()
@@ -821,7 +839,7 @@ class Handler(BaseHTTPRequestHandler):
             if not data or len(data) > 10 * 1024 * 1024:
                 return self.send_json(400, {"ok": False, "error": "الملف فارغ أو يتجاوز 10MB"})
             try:
-                if extension in {".pdf", ".docx", ".xlsx"}:
+                if extension in {".pdf", ".docx", ".xlsx", ".pptx"}:
                     decoded = extract_document_text(data, extension)
                 else:
                     if b"\x00" in data:
