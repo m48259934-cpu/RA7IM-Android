@@ -1048,7 +1048,7 @@ export default function App() {
             <input ref={imageRef} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => {
               Array.from(e.currentTarget.files || []).forEach(file => uploadFile(file, 'image')); e.currentTarget.value = '';
             }} />
-            <input ref={documentRef} type="file" hidden multiple accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,.pdf,.docx,.xlsx,.pptx,text/*,application/json" onChange={e => {
+            <input ref={documentRef} type="file" hidden multiple accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,text/*,application/json" onChange={e => {
               Array.from(e.currentTarget.files || []).forEach(file => uploadFile(file, 'file')); e.currentTarget.value = '';
             }} />
             <textarea ref={promptRef} value={prompt} onChange={e => setPrompt(e.target.value)}
