@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 
 from tool.conversation_store import DB_PATH, list_conversations
+from tool.text_similarity import similarity
 
 _MARKERS = {
     "preference": re.compile(
@@ -121,9 +122,8 @@ def search_facts(query, limit=5, db_path=None, exclude_conversation_id=None):
     for row in rows:
         if row["conversation_id"] == exclude_conversation_id:
             continue
-        value_terms = set(re.findall(r"[\w\u0600-\u06ff]{2,}", row["fact_text"].casefold()))
-        overlap = terms & value_terms
-        if not overlap:
+        score = max(similarity(query, row["fact_text"]), similarity(query, row["source_text"]))
+        if score < 0.08:
             continue
         ranked.append({
             "conversation_id": row["conversation_id"],
@@ -132,7 +132,8 @@ def search_facts(query, limit=5, db_path=None, exclude_conversation_id=None):
             "fact_text": row["fact_text"],
             "source_text": row["source_text"],
             "observed_at": row["observed_at"],
-            "score": len(overlap) / max(1, len(terms)),
+            "score": score,
+            "match_method": "arabic_english_token_and_character_ngrams",
         })
     ranked.sort(key=lambda item: (item["score"], item["observed_at"]), reverse=True)
     return ranked[:min(limit, 8)]
