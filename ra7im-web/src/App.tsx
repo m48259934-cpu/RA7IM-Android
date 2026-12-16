@@ -898,50 +898,56 @@ export default function App() {
               </button>
             </div>
           </div> : <div className="message-list">
-            {messages.map((m, i) => <motion.article initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }}
-              key={i} className={'message ' + m.role}>
-              {m.role === 'assistant' && <div className="assistant-avatar">R</div>}
-              <div className="message-content">
-                {m.role === 'assistant'
-                  ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
-                  : <div className="user-bubble">{m.text || 'مرفق'}</div>}
-                {(m.attachments?.length || m.attachment_name) && <div className="message-file-list">
-                  {(m.attachments || [{ name: m.attachment_name || '', type: (m.attachment_type || 'file') as Attachment['type'], attachment_id: m.attachment_id } as Attachment]).map((file, fileIndex) => <button type="button" className="message-file message-file-open" key={fileIndex} onClick={() => file.type === 'file' && file.attachment_id && openDocumentPreview(file)} title={file.type === 'file' ? 'معاينة المستند' : file.name}>
-                    {file.type === 'skill' ? <FileArchive size={16} /> : file.type === 'audio' ? <AudioLines size={16} /> : file.type === 'image' ? <ImageIcon size={16} /> : <FileText size={16} />}
-                    <span>{file.name}</span><small>{file.type === 'skill' ? 'مهارة' : file.type === 'audio' ? 'صوت' : file.type === 'image' ? 'صورة' : 'مستند'}</small>
-                  </button>)}
-                </div>}
-                {m.role === 'assistant' && m.text && <div className="message-actions">
-                  <button onClick={() => copyMessage(m.text, i)}>{copied === i ? <Check size={14} /> : <Copy size={14} />}{copied === i ? 'نُسخ' : 'نسخ'}</button>
-                </div>}
-              </div>
-            </motion.article>{i === latestUserMessageIndex && {(busy || toolActivity.length > 0 || tasks.length > 0) && <section className="agent-activity" aria-label="تدفق عمل RA7IM">
-            <div className="agent-activity-head">
-              <span className="agent-activity-mark"><Sparkles size={15} /></span>
-              <span><b>{busy ? 'RA7IM يعمل على طلبك' : 'ملخص العمل'}</b><small>{busy ? status : 'تسلسل الأدوات والعمليات التي نُفذت في هذه المحادثة'}</small></span>
-              {busy && <span className="agent-live"><i /> مباشر</span>}
-            </div>
-            {toolActivity.length > 0 && <ol className="agent-activity-list">
-              {toolActivity.slice(-6).map(item => <li key={item.id} className={item.state}>
-                <span className="agent-step-icon">{item.state === 'completed' ? <Check size={12} /> : <LoaderCircle className="spin" size={12} />}</span>
-                <span>{item.label}</span><small>{item.state === 'completed' ? 'اكتملت' : 'جارٍ العمل'}</small>
-              </li>)}
-            </ol>}
-            {tasks.slice(0, 1).map(task => {
-              const stages = Array.isArray(task.stages) ? task.stages : [];
-              const progress = Array.isArray(task.stage_progress) ? task.stage_progress : [];
-              const completed = progress.filter((x: any) => ['verified','completed'].includes(String(x?.status))).length;
-              const failed = String(task.state) === 'failed';
-              const running = ['running','verifying','approved','analyzing','checking','planning'].includes(String(task.state));
-              return <div className="agent-task-progress" key={task.task_id}>
-                <div className="agent-task-line"><b>{task.skill_name || 'مهمة RA7IM'}</b><small>{stages.length ? completed + ' من ' + stages.length + ' مراحل' : (task.summary || task.state || 'قيد التحضير')}</small></div>
-                {stages.length > 0 && <div className="activity-progress" role="progressbar" aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={completed}><span style={{width: (Math.min(100, completed / stages.length * 100)) + '%'}} /></div>}
-                {failed && <small className="agent-task-error">توقفت المهمة وتحتاج إلى مراجعة.</small>}
-                {!failed && !running && task.state === 'completed' && <small className="agent-task-done">اكتملت المهمة.</small>}
-              </div>;
-            })}
-          </section>}})
-
+            {messages.map((m, i) => (
+              <React.Fragment key={i}>
+                <motion.article initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }}
+                  className={'message ' + m.role}>
+                  {m.role === 'assistant' && <div className="assistant-avatar">R</div>}
+                  <div className="message-content">
+                    {m.role === 'assistant'
+                      ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
+                      : <div className="user-bubble">{m.text || 'مرفق'}</div>}
+                    {(m.attachments?.length || m.attachment_name) && <div className="message-file-list">
+                      {(m.attachments || [{ name: m.attachment_name || '', type: (m.attachment_type || 'file') as Attachment['type'], attachment_id: m.attachment_id } as Attachment]).map((file, fileIndex) => <button type="button" className="message-file message-file-open" key={fileIndex} onClick={() => file.type === 'file' && file.attachment_id && openDocumentPreview(file)} title={file.type === 'file' ? 'معاينة المستند' : file.name}>
+                        {file.type === 'skill' ? <FileArchive size={16} /> : file.type === 'audio' ? <AudioLines size={16} /> : file.type === 'image' ? <ImageIcon size={16} /> : <FileText size={16} />}
+                        <span>{file.name}</span><small>{file.type === 'skill' ? 'مهارة' : file.type === 'audio' ? 'صوت' : file.type === 'image' ? 'صورة' : 'مستند'}</small>
+                      </button>)}
+                    </div>}
+                    {m.role === 'assistant' && m.text && <div className="message-actions">
+                      <button onClick={() => copyMessage(m.text, i)}>{copied === i ? <Check size={14} /> : <Copy size={14} />}{copied === i ? 'نُسخ' : 'نسخ'}</button>
+                    </div>}
+                  </div>
+                </motion.article>
+                {i === latestUserMessageIndex && (
+                  (busy || toolActivity.length > 0 || tasks.length > 0) && <section className="agent-activity" aria-label="تدفق عمل RA7IM">
+                    <div className="agent-activity-head">
+                      <span className="agent-activity-mark"><Sparkles size={15} /></span>
+                      <span><b>{busy ? 'RA7IM يعمل على طلبك' : 'ملخص العمل'}</b><small>{busy ? status : 'تسلسل الأدوات والعمليات التي نُفذت في هذه المحادثة'}</small></span>
+                      {busy && <span className="agent-live"><i /> مباشر</span>}
+                    </div>
+                    {toolActivity.length > 0 && <ol className="agent-activity-list">
+                      {toolActivity.slice(-6).map(item => <li key={item.id} className={item.state}>
+                        <span className="agent-step-icon">{item.state === 'completed' ? <Check size={12} /> : <LoaderCircle className="spin" size={12} />}</span>
+                        <span>{item.label}</span><small>{item.state === 'completed' ? 'اكتملت' : 'جارٍ العمل'}</small>
+                      </li>)}
+                    </ol>}
+                    {tasks.slice(0, 1).map(task => {
+                      const stages = Array.isArray(task.stages) ? task.stages : [];
+                      const progress = Array.isArray(task.stage_progress) ? task.stage_progress : [];
+                      const completed = progress.filter((x: any) => ['verified','completed'].includes(String(x?.status))).length;
+                      const failed = String(task.state) === 'failed';
+                      const running = ['running','verifying','approved','analyzing','checking','planning'].includes(String(task.state));
+                      return <div className="agent-task-progress" key={task.task_id}>
+                        <div className="agent-task-line"><b>{task.skill_name || 'مهمة RA7IM'}</b><small>{stages.length ? completed + ' من ' + stages.length + ' مراحل' : (task.summary || task.state || 'قيد التحضير')}</small></div>
+                        {stages.length > 0 && <div className="activity-progress" role="progressbar" aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={completed}><span style={{width: (Math.min(100, completed / stages.length * 100)) + '%'}} /></div>}
+                        {failed && <small className="agent-task-error">توقفت المهمة وتحتاج إلى مراجعة.</small>}
+                        {!failed && !running && task.state === 'completed' && <small className="agent-task-done">اكتملت المهمة.</small>}
+                      </div>;
+                    })}
+                  </section>
+                )}
+              </React.Fragment>
+            ))}
 
             <div ref={bottomRef} />
           </div>}
