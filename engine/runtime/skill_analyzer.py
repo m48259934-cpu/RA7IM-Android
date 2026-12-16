@@ -330,7 +330,7 @@ def _extract_section_labeled(skill_lines):
             continue
 
         label = heading.group(1).lower()
-        is_input = label in INPUT_KEYS
+        is_input = _normalized_key(label) in INPUT_KEYS
 
         for following in skill_lines[index + 1:]:
             # A section belongs to its source document only; never absorb
