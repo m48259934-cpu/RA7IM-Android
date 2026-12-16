@@ -13,6 +13,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import org.json.JSONObject;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Locale;
@@ -21,6 +22,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private WebView webView;
     private FileChooserClient fileChooser;
+    private LocalSpeechBridge localSpeechBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

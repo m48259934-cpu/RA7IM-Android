@@ -34,7 +34,7 @@ class LocalSpeechTranscriptionTests(unittest.TestCase):
         self.assertIn("Whisper.loadModelFromAsset", self.bridge)
         self.assertIn("Whisper.transcribe", self.bridge)
         self.assertIn("WhisperConfig(language = selectedLanguage", self.bridge)
-        self.assertIn("audio/mp", self.bridge)
+        self.assertIn('setOf("mp3", "wav", "m4a", "flac")', self.bridge)
 
     def test_ui_keeps_original_audio_file_for_explicit_local_transcription(self):
         self.assertIn("localAudioFiles", self.ui)

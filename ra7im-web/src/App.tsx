@@ -334,8 +334,8 @@ export default function App() {
         }
       });
       if (!transcript.trim()) throw new Error('لم يتم استخراج نص من التسجيل');
-      setPrompt(current => (current.trim() ? current.trim() + '\\n\\n' : '')
-        + 'تفريغ الصوت محليًا (' + file.name + '):\\n' + transcript);
+      setPrompt(current => (current.trim() ? current.trim() + '\n\n' : '')
+        + 'تفريغ الصوت محليًا (' + file.name + '):\n' + transcript);
       setNotice('اكتمل التفريغ محليًا. راجع النص في مربع الرسالة قبل إرساله.');
     } catch (error) {
       setNotice('تعذر التفريغ المحلي: ' + errorText(error));
