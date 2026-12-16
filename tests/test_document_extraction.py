@@ -2,7 +2,7 @@ import io
 import unittest
 import zipfile
 
-from assistant.server import DOCUMENT_EXTENSIONS, extract_document_text
+from assistant.server import DOCUMENT_EXTENSIONS, DOCUMENT_EXTRACTION_EXTENSIONS, extract_document_text
 
 
 class DocumentExtractionTests(unittest.TestCase):
@@ -62,6 +62,7 @@ class DocumentExtractionTests(unittest.TestCase):
         self.assertIn('شريحة أولى', extract_document_text(self._archive({'content.xml': presentation_xml}), '.odp'))
         for extension in ('.odt', '.ods', '.odp'):
             self.assertIn(extension, DOCUMENT_EXTENSIONS)
+            self.assertIn(extension, DOCUMENT_EXTRACTION_EXTENSIONS)
 
     def test_plain_utf8_text_remains_supported(self):
         self.assertEqual(extract_document_text('مرحبا RA7IM'.encode('utf-8'), '.txt'), 'مرحبا RA7IM')
