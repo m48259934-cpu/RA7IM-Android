@@ -148,7 +148,7 @@ STRUCTURED_SUFFIXES = {".json", ".yaml", ".yml", ".toml"}
 
 def _normalized_key(value):
     value = str(value or "").strip().lower()
-    value = re.sub(r"[\\s-]+", "_", value)
+    value = re.sub(r"[\s-]+", "_", value)
     return value
 
 
