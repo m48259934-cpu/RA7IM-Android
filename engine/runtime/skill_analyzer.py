@@ -154,7 +154,7 @@ def _normalized_key(value):
 
 def _structured_document(file):
     path = str(file.get("path", ""))
-    suffix = path.rsplit(".", 1)[-1].lower() if "." in path else ""
+    suffix = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
     content = file.get("content", "")
     if not isinstance(content, str):
         return None
@@ -626,9 +626,19 @@ def analyze_skill_data(data):
     metadata = _frontmatter(skill_md)
 
     # Analyze the complete set of successfully read text documents, not
-    # SKILL.md alone. Referenced docs often contain the actual I/O contract,
-    # stage details, commands, approval gates, and quality criteria.
-    documentation_lines = all_lines
+    # SKILL.md alone. Invalid structured files are excluded from prose parsing
+    # so malformed YAML/JSON cannot leak partial key/value fragments.
+    invalid_structured_sources = set()
+    for file in files:
+        path = str(file.get("path", ""))
+        suffix = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
+        if file.get("kind") == "text" and suffix in STRUCTURED_SUFFIXES:
+            if _structured_document(file) is None:
+                invalid_structured_sources.add(path)
+    documentation_lines = [
+        item for item in all_lines
+        if item["source"] not in invalid_structured_sources
+    ]
 
     labeled = []
     for item in documentation_lines:
@@ -747,6 +757,8 @@ def analyze_skill_data(data):
         warnings.append("Skill reading was truncated; analysis may be incomplete.")
     if data.get("errors"):
         warnings.append("Some skill files could not be read.")
+    if invalid_structured_sources:
+        warnings.append("Some structured skill documents could not be parsed safely.")
     if not inputs:
         warnings.append("No explicit input declaration was detected.")
     if not outputs:
