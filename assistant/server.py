@@ -68,8 +68,8 @@ def extract_document_text(data, extension):
                             parts = [node.text or '' for node in paragraph.iter() if node.tag.endswith('}t')]
                             if parts: paragraphs.append(''.join(parts))
                     if paragraphs:
-                        output.append('[الشريحة ' + str(index) + ']\\n' + '\\n'.join(paragraphs))
-                return '\\n\\n'.join(output)
+                        output.append('[الشريحة ' + str(index) + ']\n' + '\n'.join(paragraphs))
+                return '\n\n'.join(output)
             shared = []
             if 'xl/sharedStrings.xml' in archive.namelist():
                 root = ET.fromstring(archive.read('xl/sharedStrings.xml'))
