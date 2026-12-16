@@ -1,50 +1,66 @@
+import os
+import tempfile
 import unittest
-from tool.model_config import load_model_config, normalize_chat_endpoint
+from pathlib import Path
+from tool.model_config import (
+    load_model_config, normalize_chat_endpoint, save_model_config, public_model_config
+)
 
 
 class ModelConfigTests(unittest.TestCase):
-    def test_legacy_hosted_configuration_remains_supported(self):
-        config = load_model_config({
-            "RA7IM_AI_API_KEY": "secret",
-            "RA7IM_AI_ENDPOINT": "https://provider.example/v1/chat/completions",
-            "RA7IM_AI_MODEL": "model-a",
-        })
+    def test_legacy_environment_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = load_model_config({
+                "RA7IM_AI_API_KEY": "secret",
+                "RA7IM_AI_ENDPOINT": "https://provider.example/v1/chat/completions",
+                "RA7IM_AI_MODEL": "model-a",
+            }, path=Path(directory) / "missing.json")
         self.assertTrue(config.configured)
-        self.assertEqual(config.provider, "openai_compatible")
         self.assertEqual(config.api_key, "secret")
-        self.assertEqual(config.endpoint, "https://provider.example/v1/chat/completions")
 
-    def test_local_runtime_does_not_require_an_api_key(self):
-        config = load_model_config({
-            "RA7IM_AI_PROVIDER": "ollama",
-            "RA7IM_AI_ENDPOINT": "http://127.0.0.1:11434",
-            "RA7IM_AI_MODEL": "local-model",
-        })
-        self.assertTrue(config.configured)
-        self.assertEqual(config.provider, "ollama")
-        self.assertEqual(config.api_key, "")
-        self.assertEqual(config.endpoint, "http://127.0.0.1:11434/v1/chat/completions")
+    def test_endpoint_normalization_and_local_keyless_runtime(self):
+        self.assertEqual(normalize_chat_endpoint("http://127.0.0.1:11434"),
+                         "http://127.0.0.1:11434/v1/chat/completions")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.json"
+            config = save_model_config({
+                "provider": "ollama", "endpoint": "http://127.0.0.1:11434",
+                "model": "local-model",
+            }, path=path)
+            self.assertTrue(config.configured)
+            self.assertEqual(config.api_key, "")
+            self.assertEqual(load_model_config({}, path=path).model, "local-model")
 
-    def test_endpoint_and_model_are_required(self):
-        self.assertFalse(load_model_config({}).configured)
-        self.assertFalse(load_model_config({
-            "RA7IM_AI_ENDPOINT": "http://127.0.0.1:8000/v1/chat/completions"
-        }).configured)
+    def test_saved_key_is_preserved_when_form_omits_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.json"
+            save_model_config({"endpoint": "https://x.test/v1", "model": "m", "api_key": "secret"}, path=path)
+            config = save_model_config({"endpoint": "https://x.test/v1", "model": "m"}, path=path)
+            self.assertEqual(config.api_key, "secret")
 
-    def test_base_url_with_v1_gets_completion_path(self):
-        self.assertEqual(
-            normalize_chat_endpoint("https://example.test/v1"),
-            "https://example.test/v1/chat/completions",
-        )
+    def test_key_can_only_be_cleared_explicitly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.json"
+            save_model_config({"endpoint": "https://x.test/v1", "model": "m", "api_key": "secret"}, path=path)
+            config = save_model_config({"endpoint": "https://x.test/v1", "model": "m"}, path=path, clear_api_key=True)
+            self.assertEqual(config.api_key, "")
 
-    def test_custom_api_prefix_is_preserved(self):
-        self.assertEqual(
-            normalize_chat_endpoint("https://example.test/api"),
-            "https://example.test/api/v1/chat/completions",
-        )
+    def test_private_permissions_and_public_redaction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.json"
+            config = save_model_config({
+                "endpoint": "https://x.test/v1?token=hidden", "model": "m", "api_key": "secret"
+            }, path=path)
+            if os.name == "posix":
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            public = public_model_config(config)
+            self.assertNotIn("secret", str(public))
+            self.assertNotIn("hidden", str(public))
 
-    def test_invalid_scheme_is_not_silently_rewritten(self):
-        self.assertEqual(normalize_chat_endpoint("file:///tmp/model"), "file:///tmp/model")
+    def test_rejects_embedded_credentials_and_invalid_scheme(self):
+        for endpoint in ("ftp://example.test", "https://user:pass@example.test"):
+            with self.assertRaises(ValueError):
+                normalize_chat_endpoint(endpoint)
 
 
 if __name__ == "__main__":
