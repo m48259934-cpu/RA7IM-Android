@@ -36,7 +36,7 @@ type Message = {
   question_text?: string;
   question_options?: string[];
 };
-type Chat = { id: string; title: string; messages: Message[]; project_id?: string };
+type Chat = { id: string; title: string; messages: Message[]; project_id?: string; updated_at?: number };
 type Project = { id: string; name: string; created_at: number };
 type Attachment = {
   name: string;
@@ -158,6 +158,8 @@ export default function App() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const attachWrapRef = useRef<HTMLDivElement>(null);
+  const conversationSyncReady = useRef(false);
+  const syncedChatsRef = useRef<Map<string, string>>(new Map());
 
   const active = chats.find(c => c.id === chatId);
   const messages = active?.messages || [];
@@ -178,6 +180,74 @@ export default function App() {
       window.removeEventListener('pagehide', persist);
     };
   }, [chats]);
+
+  useEffect(() => {
+    let cancelled = false;
+    conversationSyncReady.current = false;
+    (async () => {
+      try {
+        const response = await fetch(apiBase + '/api/conversations');
+        if (!response.ok) throw new Error('conversation restore failed');
+        const data = await response.json();
+        const remote = Array.isArray(data.conversations) ? data.conversations : [];
+        if (cancelled) return;
+        const localById = new Map(chats.map(chat => [chat.id, chat]));
+        for (const item of remote) {
+          if (!item || typeof item.id !== 'string' || !Array.isArray(item.messages)) continue;
+          const local = localById.get(item.id);
+          if (!local || Number(item.updated_at || 0) >= Number(local.updated_at || 0)) {
+            localById.set(item.id, {
+              id: item.id,
+              title: typeof item.title === 'string' ? item.title : 'محادثة',
+              messages: item.messages,
+              ...(item.project_id ? { project_id: item.project_id } : {}),
+              updated_at: Number(item.updated_at || 0)
+            });
+          }
+        }
+        const merged = [...localById.values()].sort(
+          (left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0)
+        );
+        syncedChatsRef.current = new Map(merged.map(chat => [chat.id, JSON.stringify(chat)]));
+        setChats(merged);
+        if (!chatId && merged.length) setChatId(merged[0].id);
+      } catch {
+        // Local storage remains available when the server is offline.
+        syncedChatsRef.current = new Map(chats.map(chat => [chat.id, JSON.stringify(chat)]));
+      } finally {
+        if (!cancelled) conversationSyncReady.current = true;
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [apiBase]);
+
+  useEffect(() => {
+    if (!conversationSyncReady.current) return;
+    const currentIds = new Set(chats.map(chat => chat.id));
+    for (const chat of chats) {
+      const snapshot = JSON.stringify(chat);
+      if (syncedChatsRef.current.get(chat.id) === snapshot) continue;
+      syncedChatsRef.current.set(chat.id, snapshot);
+      fetch(apiBase + '/api/conversations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: chat.id,
+          title: chat.title || 'محادثة جديدة',
+          project_id: chat.project_id || null,
+          updated_at: Number(chat.updated_at || Date.now()),
+          messages: chat.messages || []
+        })
+      }).catch(() => {});
+    }
+    for (const oldId of [...syncedChatsRef.current.keys()]) {
+      if (currentIds.has(oldId)) continue;
+      syncedChatsRef.current.delete(oldId);
+      fetch(apiBase + '/api/conversations/' + encodeURIComponent(oldId), {
+        method: 'DELETE'
+      }).catch(() => {});
+    }
+  }, [chats, apiBase]);
 
   useEffect(() => {
     setToolActivity([]);
@@ -302,13 +372,13 @@ export default function App() {
 
   function updateMessages(id: string, next: Message[]) {
     setChats(old => old.map(c => c.id === id
-      ? { ...c, messages: next, title: c.title === 'محادثة جديدة' && next[0] ? safeTitle(next[0].text) : c.title }
+      ? { ...c, messages: next, updated_at: Date.now(), title: c.title === 'محادثة جديدة' && next[0] ? safeTitle(next[0].text) : c.title }
       : c));
   }
   function newChat() {
     if (busy) return;
     const id = makeId();
-    setChats(old => [{ id, title: 'محادثة جديدة', messages: [], ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
+    setChats(old => [{ id, title: 'محادثة جديدة', messages: [], updated_at: Date.now(), ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
     setChatId(id);
     setQuestion(null);
     setAnswer('');
@@ -621,7 +691,7 @@ export default function App() {
     let id = chatId;
     if (!id) {
       id = makeId();
-      setChats(old => [{ id, title: safeTitle(content), messages: [], ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
+      setChats(old => [{ id, title: safeTitle(content), messages: [], updated_at: Date.now(), ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
       setChatId(id);
     }
     const userMessage: Message = { role: 'user', text: content, attachments: [...pendingAttachments] };
