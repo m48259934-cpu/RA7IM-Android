@@ -41,7 +41,7 @@ class GenericSkillIOFormatTests(unittest.TestCase):
         }])
 
         self.assertTrue(result["ok"])
-        self.assertTrue(any("project brief" in item["value"] for item in result["inputs"]))
+        self.assertTrue(any("project brief" in item["value"] for item in result["inputs"]), repr(result))
         self.assertTrue(any(item.get("requirement") == "required" for item in result["inputs"]))
         self.assertTrue(any(item.get("requirement") == "optional" for item in result["inputs"]))
         self.assertTrue(any("delivery plan" in item["value"] for item in result["outputs"]))
@@ -64,7 +64,7 @@ class GenericSkillIOFormatTests(unittest.TestCase):
             ),
         }])
 
-        self.assertTrue(any("raw_dataset.csv" in item["value"] for item in result["inputs"]))
+        self.assertTrue(any("raw_dataset.csv" in item["value"] for item in result["inputs"]), repr(result))
         self.assertTrue(any("clean_dataset.parquet" in item["value"] for item in result["outputs"]))
         titles = [item["title"] for item in result["stages"]]
         self.assertTrue(any("Validate dataset schema" in title for title in titles))
@@ -90,7 +90,7 @@ class GenericSkillIOFormatTests(unittest.TestCase):
             ),
         }])
 
-        self.assertTrue(any("repository URL" in item["value"] for item in result["inputs"]))
+        self.assertTrue(any("repository URL" in item["value"] for item in result["inputs"]), repr(result))
         self.assertTrue(any("release package" in item["value"] for item in result["outputs"]))
         titles = [item["title"] for item in result["stages"]]
         self.assertTrue(any("Inspect repository" in title for title in titles))
