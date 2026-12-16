@@ -80,7 +80,7 @@ class ReferencedSkillAnalysisTests(unittest.TestCase):
                 {
                     "path": "references/outputs.md",
                     "kind": "text",
-                    "content": "- Final PDF report\n",
+                    "content": "# Outputs\n- Final PDF report\n",
                 },
             ],
         })
