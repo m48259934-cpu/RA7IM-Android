@@ -71,13 +71,20 @@ def call_endpoint(endpoint, api_key, model, case, timeout=90):
         content = json.dumps(content, ensure_ascii=False)
     calls = message.get("tool_calls") or []
     tool_names = []
+    tool_arguments = {}
     for call in calls:
         fn = call.get("function") if isinstance(call, dict) else None
         if isinstance(fn, dict) and isinstance(fn.get("name"), str):
             tool_names.append(fn["name"])
+            raw_arguments = fn.get("arguments", "{}")
+            try:
+                tool_arguments[fn["name"]] = json.loads(raw_arguments) if isinstance(raw_arguments, str) else raw_arguments
+            except (TypeError, ValueError):
+                tool_arguments[fn["name"]] = {"_invalid_json": raw_arguments}
     return {
         "text": content,
         "tool_names": tool_names,
+        "tool_arguments": tool_arguments,
         "usage": result.get("usage") if isinstance(result.get("usage"), dict) else None,
         "latency_seconds": round(time.monotonic() - started, 3),
     }
@@ -110,6 +117,9 @@ def evaluate(case, output):
     expected_tools = checks.get("expected_tool_names")
     if expected_tools is not None and output.get("tool_names") != expected_tools:
         failures.append("tool call names/order mismatch")
+    expected_arguments = checks.get("expected_tool_arguments")
+    if expected_arguments is not None and output.get("tool_arguments") != expected_arguments:
+        failures.append("tool arguments mismatch")
     return {"passed": not failures, "failures": failures}
 
 
@@ -123,6 +133,7 @@ def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_
             "category": case.get("category", "uncategorized"),
             "response": response["text"],
             "tool_names": response["tool_names"],
+            "tool_arguments": response["tool_arguments"],
             "usage": response["usage"],
             "latency_seconds": response["latency_seconds"],
             "deterministic": evaluate(case, response),
