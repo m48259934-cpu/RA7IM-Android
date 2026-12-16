@@ -348,53 +348,71 @@ class BenchmarkRunnerTests(unittest.TestCase):
             thread.join(timeout=2)
             server.server_close()
 
-    def test_paired_model_comparison_uses_same_cases_and_reports_outcomes(self):
+    def test_paired_model_comparison_interleaves_and_alternates_order(self):
         from unittest.mock import patch
 
-        report_a = {
-            "benchmark_version": 1, "deterministic_passed": 1,
-            "results": [{
-                "case_id": "same-case", "category": "arabic",
-                "response": "إجابة النموذج أ", "tool_names": [], "tool_arguments": {},
-                "tool_trace": [], "usage": {"total_tokens": 42}, "latency_seconds": 1.0,
-                "deterministic": {"passed": True, "failures": []},
-                "human_review_rubric": ["راجع الدقة"],
-            }],
+        suite = {
+            "version": 1,
+            "cases": [
+                {"id": "case-1", "category": "arabic", "prompt": "one", "review": ["راجع الدقة"]},
+                {"id": "case-2", "category": "tools", "prompt": "two", "review": ["راجع الأدوات"]},
+            ],
         }
-        report_b = {
-            "benchmark_version": 1, "deterministic_passed": 0,
-            "results": [{
-                "case_id": "same-case", "category": "arabic",
-                "response": "إجابة النموذج ب", "tool_names": [], "tool_arguments": {},
-                "tool_trace": [], "usage": {"total_tokens": 31}, "latency_seconds": 2.0,
-                "deterministic": {"passed": False, "failures": ["missing text"]},
-                "human_review_rubric": ["راجع الدقة"],
-            }],
-        }
-        with patch("benchmark.run.run_benchmark", side_effect=[report_a, report_b]) as runner:
+        calls = []
+
+        def fake_run(endpoint, model, api_key, case, cases_path, timeout):
+            calls.append((endpoint, case["id"]))
+            is_a = endpoint == "https://a.example/v1/chat"
+            passed = is_a or case["id"] == "case-2"
+            return {
+                "case_id": case["id"], "category": case["category"],
+                "response": ("إجابة النموذج أ" if is_a else "إجابة النموذج ب"),
+                "tool_names": [], "tool_arguments": {}, "tool_trace": [],
+                "usage": {"total_tokens": 42 if is_a else 31},
+                "latency_seconds": 1.0 if is_a else 2.0,
+                "deterministic": {"passed": passed, "failures": [] if passed else ["missing text"]},
+                "human_review_rubric": case["review"],
+            }
+
+        with patch("benchmark.run.load_cases", return_value=suite), \
+             patch("benchmark.run._run_case", side_effect=fake_run):
             result = run_comparison(
                 "https://a.example/v1/chat", "model-a",
                 "https://b.example/v1/chat", "model-b",
             )
-        self.assertEqual(runner.call_count, 2)
-        self.assertEqual(result["paired_outcomes"], {
-            "model_a_wins": 1, "model_b_wins": 0, "ties": 0,
-        })
-        self.assertEqual(result["category_summary"]["arabic"]["model_a_passed"], 1)
-        self.assertEqual(result["results"][0]["model_b_failures"], ["missing text"])
-        self.assertEqual(result["results"][0]["model_a_total_tokens"], 42)
-        self.assertEqual(result["results"][0]["model_b_total_tokens"], 31)
-        self.assertEqual(result["category_summary"]["arabic"]["model_a_total_tokens"], 42)
-        self.assertEqual(result["category_summary"]["arabic"]["model_b_total_tokens"], 31)
-        self.assertIn("Human review is required", result["interpretation"])
 
-    def test_paired_comparison_rejects_different_case_sets(self):
+        self.assertEqual(calls, [
+            ("https://a.example/v1/chat", "case-1"),
+            ("https://b.example/v1/chat", "case-1"),
+            ("https://b.example/v1/chat", "case-2"),
+            ("https://a.example/v1/chat", "case-2"),
+        ])
+        self.assertEqual(
+            [item["execution_order"] for item in result["results"]],
+            ["a_then_b", "b_then_a"],
+        )
+        self.assertEqual(result["paired_outcomes"], {
+            "model_a_wins": 1, "model_b_wins": 0, "ties": 1,
+        })
+        self.assertEqual(result["category_summary"]["arabic"]["model_a_total_tokens"], 42)
+        self.assertEqual(result["results"][0]["model_b_total_tokens"], 31)
+        self.assertIn("alternates A/B then B/A", result["interpretation"])
+
+    def test_paired_comparison_rejects_runner_case_identity_mismatch(self):
         from unittest.mock import patch
 
-        base = {"benchmark_version": 1, "deterministic_passed": 0, "results": []}
-        left = dict(base, results=[{"case_id": "a"}])
-        right = dict(base, results=[{"case_id": "b"}])
-        with patch("benchmark.run.run_benchmark", side_effect=[left, right]):
+        suite = {"version": 1, "cases": [
+            {"id": "expected", "category": "arabic", "prompt": "one"}
+        ]}
+        output = {
+            "case_id": "wrong", "category": "arabic", "response": "",
+            "tool_names": [], "tool_arguments": {}, "tool_trace": [],
+            "usage": None, "latency_seconds": 0,
+            "deterministic": {"passed": False, "failures": []},
+            "human_review_rubric": [],
+        }
+        with patch("benchmark.run.load_cases", return_value=suite), \
+             patch("benchmark.run._run_case", side_effect=[dict(output), dict(output)]):
             with self.assertRaisesRegex(ValueError, "same ordered cases"):
                 run_comparison("https://a.example", "a", "https://b.example", "b")
 
