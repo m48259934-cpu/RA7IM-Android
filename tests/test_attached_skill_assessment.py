@@ -73,6 +73,32 @@ class AttachedSkillAssessmentTests(unittest.TestCase):
         self.assertFalse(result["executed_skill_code"])
         self.assertFalse(result["installed_anything"])
 
+    def test_forwards_image_and_document_inputs_to_task_creation(self):
+        attachment_ids = {
+            kind: uuid.uuid4().hex for kind in ("image", "file")
+        }
+        response_data = {
+            "ok": True,
+            "task": {"task_id": uuid.uuid4().hex, "state": "review_required"},
+            "plan": {"status": "partially_ready", "reasons": []},
+        }
+        attachments = [
+            {"type": kind, "attachment_id": attachment_id}
+            for kind, attachment_id in attachment_ids.items()
+        ]
+
+        with patch(
+            "assistant.server.urlopen",
+            return_value=FakeResponse(response_data),
+        ) as mocked:
+            self.handler.agent_assess_skill_for_task(
+                "synthetic-skill",
+                attachments=attachments,
+            )
+
+        payload = json.loads(mocked.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(payload["attachments"], attachments)
+
     def test_invalid_resume_task_id_is_rejected_before_http(self):
         with patch("assistant.server.urlopen") as mocked:
             with self.assertRaises(ValueError):
