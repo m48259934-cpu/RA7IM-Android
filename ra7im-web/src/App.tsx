@@ -199,7 +199,8 @@ export default function App() {
   }, [busy, tasks, loadTasks]);
 
   useEffect(() => {
-    const lastMessage = active?.messages?.[active.messages.length - 1];
+    const currentMessages = active?.messages || [];
+    const lastMessage = currentMessages[currentMessages.length - 1];
     if (lastMessage?.is_question && typeof lastMessage.question_text === 'string') {
       setQuestion({
         text: lastMessage.question_text,
