@@ -295,15 +295,21 @@ def _extract_labeled(text, source, line):
         if not value:
             continue
 
-        is_input = _normalized_key(label) in INPUT_KEYS
-
-        found.append({
+        normalized_label = _normalized_key(label)
+        is_input = normalized_label in INPUT_KEYS
+        record = {
             "value": value,
             "source": source,
             "line": line,
             "confidence": "explicit",
             "type": "input" if is_input else "output",
-        })
+        }
+        if is_input:
+            if normalized_label.startswith("required_"):
+                record["requirement"] = "required"
+            elif normalized_label.startswith("optional_"):
+                record["requirement"] = "optional"
+        found.append(record)
 
     return found
 
@@ -363,8 +369,13 @@ def _extract_section_labeled(skill_lines):
                 continue
 
             requirement = "unspecified"
+            normalized_label = _normalized_key(label)
             if is_input:
-                if re.search(r"\b(?:optional|opcional|facultatif|facultative|freiwillig)\b", value, re.I):
+                if normalized_label.startswith("required_"):
+                    requirement = "required"
+                elif normalized_label.startswith("optional_"):
+                    requirement = "optional"
+                elif re.search(r"\b(?:optional|opcional|facultatif|facultative|freiwillig)\b", value, re.I):
                     requirement = "optional"
                 elif re.search(r"\b(?:preferred|recommended|recommande|recommandé)\b", value, re.I):
                     requirement = "recommended"
