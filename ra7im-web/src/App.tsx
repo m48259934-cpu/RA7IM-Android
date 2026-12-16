@@ -128,7 +128,12 @@ export default function App() {
   const [answer, setAnswer] = useState('');
   const [tasks, setTasks] = useState<TaskCard[]>([]);
   const [toolActivity, setToolActivity] = useState<ToolActivity[]>([]);
-  const [projectChanges, setProjectChanges] = useState<ProjectChange[]>([]);
+  const [projectChanges, setProjectChanges] = useState<ProjectChange[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('ra7im_project_changes') || '[]');
+      return Array.isArray(saved) ? saved.filter(item => item && typeof item.draft_id === 'string') : [];
+    } catch { return []; }
+  });
   const [attachMenu, setAttachMenu] = useState(false);
   const [copied, setCopied] = useState(-1);
   const [health, setHealth] = useState<'online' | 'offline' | 'checking'>('checking');
@@ -149,6 +154,10 @@ export default function App() {
   const active = chats.find(c => c.id === chatId);
   const messages = active?.messages || [];
   const latestUserMessageIndex = messages.reduce((last, message, index) => message.role === 'user' ? index : last, -1);
+
+  useEffect(() => {
+    try { localStorage.setItem('ra7im_project_changes', JSON.stringify(projectChanges)); } catch {}
+  }, [projectChanges]);
 
   useEffect(() => {
     const persist = () => {
