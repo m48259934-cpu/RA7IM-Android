@@ -23,7 +23,7 @@ class AgentSkillReadGateTests(unittest.TestCase):
         reads = {}
         _record_skill_source_read(
             reads, "task-123", "references/guide.md", 0,
-            chunk(0, "first", 10, False),
+            chunk(0, "first", 9, False),
         )
         with self.assertRaises(PermissionError):
             _require_complete_task_skill_read(
