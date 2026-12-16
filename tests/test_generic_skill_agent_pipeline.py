@@ -46,7 +46,7 @@ class GenericSkillAgentPipelineTests(unittest.TestCase):
         skill_md = (
             "# Synthetic " + case["domain"] + " skill\n\n"
             "## Inputs\n"
-            "Input: " + case["input"] + "\n\n"
+            "Required input: " + case["input"] + "\n\n"
             "## Outputs\n"
             "Output: " + case["output"] + "\n\n"
             "## Workflow\n"
