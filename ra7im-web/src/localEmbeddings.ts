@@ -21,8 +21,11 @@ function configureLocalRuntime(apiBase: string) {
   env.allowRemoteModels = false;
   env.localModelPath = base + '/api/models/';
   env.useBrowserCache = true;
-  env.backends.onnx.wasm.wasmPaths = new URL('./ort/', import.meta.url).toString();
-  env.backends.onnx.wasm.numThreads = 1;
+  env.backends.onnx.wasm = {
+    ...env.backends.onnx.wasm,
+    wasmPaths: new URL('./ort/', import.meta.url).toString(),
+    numThreads: 1
+  };
 }
 
 async function getExtractor(apiBase: string): Promise<FeatureExtractor> {
