@@ -50,6 +50,28 @@ class GenericSkillDependencyTests(unittest.TestCase):
             "image_pipeline",
         }.issubset(names))
 
+    def test_arbitrary_shell_prompt_commands_are_extracted_from_skill_docs(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "custom-cli-skill",
+            "skill_md": "# Custom CLI skill",
+            "files": [{
+                "path": "SKILL.md",
+                "kind": "text",
+                "content": (
+                    "# Workflow\n"
+                    "1. Produce output\n"
+                    "$ custom-renderer render --preset clean\n"
+                ),
+            }],
+        })
+
+        self.assertEqual(len(result["commands"]), 1)
+        self.assertEqual(
+            result["commands"][0]["command"],
+            "custom-renderer render --preset clean",
+        )
+
     def test_unknown_executable_is_discovered_without_running_it(self):
         with patch(
             "engine.runtime.environment_checker.shutil.which",
