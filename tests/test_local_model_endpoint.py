@@ -64,6 +64,29 @@ class LocalEndpointAuthTests(unittest.TestCase):
         self.assertFalse(request.has_header("Authorization"))
         self.assertEqual(result["content"], "ok")
 
+    def test_local_endpoint_receives_tool_schemas_and_auto_tool_choice(self):
+        response = FakeJSONResponse({
+            "choices": [{"message": {"role": "assistant", "content": "ok"}}]
+        })
+        schemas = [{
+            "type": "function",
+            "function": {
+                "name": "read_project_file",
+                "description": "Read a project file",
+                "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}
+            }
+        }]
+        with patch.object(agent, "_open_request", return_value=response) as opened:
+            agent._call_model(
+                "http://127.0.0.1:11434/v1/chat/completions",
+                "", "local-model", [], tools=schemas
+            )
+
+        payload = json.loads(opened.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(payload["model"], "local-model")
+        self.assertEqual(payload["tools"], schemas)
+        self.assertEqual(payload["tool_choice"], "auto")
+
     def test_hosted_endpoint_keeps_bearer_header(self):
         response = FakeJSONResponse({
             "choices": [{"message": {"role": "assistant", "content": "ok"}}]
