@@ -2,7 +2,7 @@ name: RA7IM Android Build
 
 on:
   push:
-    branches: [main, claude-grade-rebuild]
+    branches: [main, claude-grade-rebuild, ra7im-v2-core]
   workflow_dispatch:
 
 concurrency:
@@ -68,6 +68,12 @@ jobs:
 
       - name: Build APK
         run: gradle --no-daemon assembleDebug
+
+      - name: Report APK size
+        run: |
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' -type f | head -n 1)
+          test -n "$APK"
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
