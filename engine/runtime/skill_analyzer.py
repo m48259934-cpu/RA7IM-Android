@@ -377,7 +377,7 @@ def _extract_stages(skill_lines):
 
 def _extract_commands(skill_lines):
     commands = []
-    prompt_pattern = re.compile(r"^(?:\\$|>|PS>)\\s+(.+)$", re.I)
+    prompt_pattern = re.compile(r"^(?:\$|>|PS>)\s+(.+)$", re.I)
     for item in skill_lines:
         text = item["text"]
         prompted = prompt_pattern.match(text)
