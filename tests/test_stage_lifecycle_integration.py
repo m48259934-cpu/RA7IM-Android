@@ -64,6 +64,22 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.controller.transition(self.task_id, "analyzing")
         self.controller.transition(self.task_id, "checking")
         self.controller.transition(self.task_id, "planning")
+        plan["workspace"] = {
+            "workspace": str(self.workspace),
+            "skill_id": "integration-test-skill",
+            "attachments": [
+                {"path": "inputs/reference.png", "name": "reference.png", "kind": "image"}
+            ],
+            "skill_attachment_id": "a" * 32,
+        }
+        plan["assessment"] = {
+            "reader": {"file_count": 7, "text_bytes": 12345, "truncated": False, "errors": []},
+            "analysis": {"inputs": ["voice.mp3"], "outputs": ["video.mp4"],
+                         "dependencies": ["ffmpeg"], "stages": self.stages},
+            "environment": {"available": ["ffmpeg"]},
+            "compatibility": {"compatible": True},
+            "attachments": [{"name": "reference.png", "kind": "image"}],
+        }
         self.controller.set_plan(self.task_id, plan)
         self.controller.approve_task(self.task_id, True)
         self.controller.transition(self.task_id, "running")
@@ -180,6 +196,25 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             self.controller.record_execution_result(self.task_id, result)
 
 
+
+    def test_restart_preserves_skill_analysis_workspace_and_attachment_context(self):
+        before = self.controller.get_task(self.task_id)
+        restored = ExecutionController(self.controller._db_path)
+        after = restored.get_task(self.task_id)
+
+        self.assertEqual(after["plan"]["assessment"], before["plan"]["assessment"])
+        self.assertEqual(after["plan"]["workspace"], before["plan"]["workspace"])
+        self.assertEqual(after["plan"]["execution_preparation"],
+                         before["plan"]["execution_preparation"])
+        self.assertEqual(after["stage_progress"], before["stage_progress"])
+        self.assertEqual(after["skill_id"], "integration-test-skill")
+        self.assertEqual(after["state"], "awaiting_approval")
+        self.assertIsNone(after["approval"])
+        self.assertFalse(after["execution_authorized"])
+        self.assertTrue(any(
+            event.get("event") == "approval_invalidated_after_restart"
+            for event in after["events"]
+        ))
 
     def test_restart_recovery_preserves_verified_stages_and_requires_approval(self):
         first = execute_single_stage(
