@@ -124,7 +124,7 @@ def _source_lines(files, markdown_only=False):
 # Structured skill metadata uses a deliberately small, safe data-only parser.
 # YAML is loaded with safe_load; no constructors, imports, or skill code run.
 INPUT_KEYS = {
-    "input", "inputs", "required_input", "required_inputs", "optional input", "optional inputs",
+    "input", "inputs", "required_input", "required_inputs", "optional_input", "optional_inputs",
     "optional_input", "optional_inputs", "user_input", "user_inputs",
     "parameters", "parametres", "parametros", "entradas", "entrada", "entrées", "entrée",
     "entrees", "entree", "eingaben", "eingabe",
