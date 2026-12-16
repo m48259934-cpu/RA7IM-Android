@@ -1005,6 +1005,96 @@ class ExecutionController:
             self._persist_task(task)
             return deepcopy(task)
 
+    def prepare_task_recovery(self, task_id):
+        """Prepare a safely interrupted task for fresh user approval.
+
+        Recovery is deliberately conservative: only queued and already verified
+        stages are resumable. Unknown/running/partially completed stages or
+        commands require manual inspection and are never replayed automatically.
+        """
+        with self._lock:
+            task = self._get_task(task_id)
+            if task.get("state") != "failed":
+                raise ValueError("Only an interrupted failed task can be recovered")
+
+            events = task.get("events", [])
+            interrupted = any(
+                isinstance(event, dict)
+                and event.get("event") == "interrupted_after_restart"
+                for event in events
+            )
+            if not interrupted:
+                raise PermissionError("Task did not fail because of a server restart")
+
+            plan = task.get("plan")
+            preparation = (
+                plan.get("execution_preparation")
+                if isinstance(plan, dict) else None
+            )
+            if not (
+                isinstance(plan, dict)
+                and plan.get("status") == "ready_for_review"
+                and isinstance(preparation, dict)
+                and preparation.get("execution_ready") is True
+                and preparation.get("commands_executable") is True
+            ):
+                raise PermissionError("The original approved plan is not recoverable")
+
+            stages = task.get("stage_progress", [])
+            commands = task.get("execution_progress", [])
+            if not isinstance(stages, list) or not stages:
+                raise PermissionError("Stage progress is missing")
+            if not isinstance(commands, list):
+                raise PermissionError("Command progress is invalid")
+
+            unsafe_stages = [
+                item.get("stage_id")
+                for item in stages
+                if not isinstance(item, dict)
+                or item.get("status") not in {"queued", "verified"}
+            ]
+            unsafe_commands = [
+                item.get("order")
+                for item in commands
+                if not isinstance(item, dict)
+                or item.get("status") not in {"completed"}
+                or item.get("ok") is not True
+            ]
+            # Completed commands are safe only when their entire stage is verified.
+            verified_stage_ids = {
+                item.get("stage_id") for item in stages
+                if isinstance(item, dict) and item.get("status") == "verified"
+            }
+            unsafe_commands.extend(
+                item.get("order") for item in commands
+                if isinstance(item, dict)
+                and item.get("stage_id") not in verified_stage_ids
+            )
+            if unsafe_stages or unsafe_commands:
+                raise PermissionError(
+                    "Recovery requires manual review of uncertain stage/command results"
+                )
+
+            previous = task["state"]
+            task["state"] = "awaiting_approval"
+            task["approval"] = None
+            task["execution_authorized"] = False
+            task.pop("execution_result", None)
+            task.pop("verification_result", None)
+            self._event(task, "task_recovery_prepared", {
+                "from": previous,
+                "to": "awaiting_approval",
+                "verified_stages_preserved": sorted(verified_stage_ids),
+                "queued_stages": [
+                    item["stage_id"] for item in stages
+                    if item.get("status") == "queued"
+                ],
+                "fresh_user_approval_required": True,
+                "unknown_work_replayed": False,
+            })
+            self._persist_task(task)
+            return deepcopy(task)
+
     def get_task(self, task_id):
         with self._lock:
             return deepcopy(self._get_task(task_id))
