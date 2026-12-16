@@ -187,7 +187,15 @@ def _resolve_project(path, must_exist=True):
            or Path(part).suffix.lower() in {".pem", ".key", ".p12", ".pfx", ".keystore"}
            for part in raw.parts):
         raise ValueError("الوصول إلى ملف حساس ممنوع")
-    base = (ROOT / "storage" / "projects").resolve(strict=True)
+    storage_root = ROOT / "storage"
+    project_root = storage_root / "projects"
+    if storage_root.is_symlink() or project_root.is_symlink():
+        raise ValueError("مسار مساحة المشاريع يحتوي على رابط رمزي غير مسموح")
+    base = project_root.resolve(strict=True)
+    try:
+        base.relative_to(ROOT.resolve(strict=True))
+    except ValueError as exc:
+        raise ValueError("مساحة المشاريع خارج مجلد RA7IM") from exc
     candidate = base.joinpath(*raw.parts)
     current = base
     for part in raw.parts:
