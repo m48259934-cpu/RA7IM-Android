@@ -493,7 +493,8 @@ def _extract_stages(skill_lines):
         ("steps", r"^(?:steps?|pasos|etapes|schritte|الخطوات|خطوات العمل)(?:\s|$|[:：])"),
     ]
 
-    heading_pattern = re.compile(r"^(#{1,6}\s+)?(.+?)\s*#*\s*$")
+    markdown_heading_pattern = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+    plain_section_heading_pattern = re.compile(r"^(.{2,80}?)\s*[:：]\s*$")
     numbered_heading = re.compile(
         r"^(?:\d+[\).:]?\s+|step\s+\d+\b|phase\s+\d+\b|"
         r"étape\s+\d+\b|paso\s+\d+\b|schritt\s+\d+\b|"
@@ -510,7 +511,9 @@ def _extract_stages(skill_lines):
             section_kind = None
 
         text = item["text"].strip()
-        heading = heading_pattern.match(text)
+        heading = markdown_heading_pattern.match(text)
+        if heading is None and not re.match(r"^\d+[.)]\s+", text):
+            heading = plain_section_heading_pattern.match(text)
 
         if heading:
             level = len(heading.group(1) or "")
