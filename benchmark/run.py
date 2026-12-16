@@ -406,7 +406,7 @@ def main(argv=None):
             args.endpoint, args.model, args.compare_endpoint, args.compare_model,
             args.api_key, args.compare_api_key, args.cases, args.timeout
         )
-        Path(args.output).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        Path(args.output).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         left = report["models"]["a"]["deterministic_passed"]
         right = report["models"]["b"]["deterministic_passed"]
         print("Paired deterministic checks: %s=%s/%s; %s=%s/%s" % (
