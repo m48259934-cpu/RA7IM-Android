@@ -140,6 +140,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('جارٍ الاتصال...');
   const [sidebar, setSidebar] = useState(true);
+  const [mobileTab, setMobileTab] = useState<'chat' | 'projects' | 'settings'>('chat');
 
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [notice, setNotice] = useState('');
