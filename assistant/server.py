@@ -504,7 +504,10 @@ class Handler(BaseHTTPRequestHandler):
                         __import__("urllib.parse", fromlist=["quote"]).quote(filename, safe="")
                     )
                     self.send_header("Cache-Control", "no-store")
-                    self.send_header("Access-Control-Allow-Origin", "*")
+                    origin = self.headers.get("Origin")
+                    if origin in ALLOWED_LOCAL_ORIGINS:
+                        self.send_header("Access-Control-Allow-Origin", origin)
+                        self.send_header("Vary", "Origin")
                     self.end_headers()
                     with target.open("rb") as stream:
                         shutil.copyfileobj(stream, self.wfile, length=64 * 1024)
@@ -659,8 +662,9 @@ class Handler(BaseHTTPRequestHandler):
             if uuid.UUID(scan_id).hex != scan_id:
                 return self.send_json(404, {"ok": False, "error": "Scan not found"})
 
-            origin = self.headers.get("Origin")
-            if origin not in (None, "", "null"):
+            if not is_trusted_local_request(
+                self.headers.get("Host", ""), self.headers.get("Origin")
+            ):
                 return self.send_json(403, {
                     "ok": False,
                     "error": "Approval is only accepted from the local application"
@@ -1495,7 +1499,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if uuid.UUID(task_id).hex != task_id:
                 return self.send_json(404, {"ok": False, "error": "Task not found"})
-            if self.headers.get("Origin") not in (None, "", "null"):
+            if not is_trusted_local_request(
+                self.headers.get("Host", ""), self.headers.get("Origin")
+            ):
                 return self.send_json(403, {"ok": False, "error": "Local approval required"})
             length = self.get_content_length()
             if length is None or length < 1 or length > 10000:
@@ -2247,9 +2253,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Cache-Control", "no-cache, no-transform")
                 self.send_header("Connection", "keep-alive")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                origin = self.headers.get("Origin")
+                if origin in ALLOWED_LOCAL_ORIGINS:
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Vary", "Origin")
+                    self.send_header("Access-Control-Allow-Headers", "Content-Type")
+                    self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
                 self.send_header("X-Accel-Buffering", "no")
                 self.end_headers()
 
