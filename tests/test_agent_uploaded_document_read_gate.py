@@ -71,19 +71,40 @@ class UploadedDocumentReadGateTests(unittest.TestCase):
 
     def test_rejects_out_of_order_document_chunks(self):
         responses = [
-            self.make_call("read-1", 4),
-            {"role": "assistant", "content": "لا يمكنني تأكيد اكتمال قراءة الملف."},
+            self.make_call("read-bad", 4),
+            self.make_call("read-1", 0),
+            self.make_call("read-2", 4),
+            {"role": "assistant", "content": "تمت القراءة بعد تصحيح التسلسل."},
         ]
 
         def reader(attachment_id, offset=0, limit=8000):
+            content = "efgh" if offset == 4 else "abcd"
+            next_offset = offset + len(content)
             return {
                 "ok": True,
                 "attachment_id": attachment_id,
-                "content": "efgh",
-                "offset": 4,
-                "next_offset": 8,
+                "content": content,
+                "offset": 4 if offset == 4 and not getattr(reader, "bad_sent", False) else offset,
+                "next_offset": next_offset,
                 "total_chars": 8,
-                "eof": True,
+                "eof": next_offset == 8,
+            }
+
+        calls = {"count": 0}
+        def reader_with_bad_first_chunk(attachment_id, offset=0, limit=8000):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return {
+                    "ok": True, "attachment_id": attachment_id,
+                    "content": "efgh", "offset": 4, "next_offset": 8,
+                    "total_chars": 8, "eof": True,
+                }
+            content = "abcd" if offset == 0 else "efgh"
+            next_offset = offset + len(content)
+            return {
+                "ok": True, "attachment_id": attachment_id, "content": content,
+                "offset": offset, "next_offset": next_offset,
+                "total_chars": 8, "eof": next_offset == 8,
             }
 
         with patch("tool.agent._call_model_stream", side_effect=responses):
@@ -95,11 +116,12 @@ class UploadedDocumentReadGateTests(unittest.TestCase):
                     {"role": "system", "content": "test"},
                     {"role": "user", "content": "اقرأ الملف"},
                 ],
-                extra_handlers={"read_uploaded_document": reader},
+                extra_handlers={"read_uploaded_document": reader_with_bad_first_chunk},
                 required_document_ids=["a" * 32],
             )
 
-        self.assertIn("الحد الأقصى لجولات الوكيل", result)
+        self.assertEqual(result, "تمت القراءة بعد تصحيح التسلسل.")
+        self.assertEqual(calls["count"], 3)
 
 
 if __name__ == "__main__":
