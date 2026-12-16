@@ -90,6 +90,16 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
+                if ("http".equals(uri.getScheme())
+                    && "127.0.0.1".equals(uri.getHost())
+                    && uri.getPath() != null
+                    && uri.getPath().startsWith("/api/tasks/")
+                    && uri.getPath().contains("/outputs/")) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) { }
+                    return true;
+                }
                 return !("https".equals(uri.getScheme())
                     && "appassets.androidplatform.net".equals(uri.getHost()));
             }
@@ -97,6 +107,16 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 Uri uri = Uri.parse(url);
+                if ("http".equals(uri.getScheme())
+                    && "127.0.0.1".equals(uri.getHost())
+                    && uri.getPath() != null
+                    && uri.getPath().startsWith("/api/tasks/")
+                    && uri.getPath().contains("/outputs/")) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) { }
+                    return true;
+                }
                 return !("https".equals(uri.getScheme())
                     && "appassets.androidplatform.net".equals(uri.getHost()));
             }
