@@ -465,7 +465,18 @@ export default function App() {
       } else if (event.type === 'status') {
         setStatus(event.status === 'thinking' ? 'RA7IM يفكر...' : 'RA7IM ينفّذ خطوة...');
       } else if (event.type === 'tool_start') {
-        setStatus('يستخدم الأداة: ' + (event.name || 'أداة محلية'));
+        const toolLabels: Record<string, string> = {
+          search_web: 'يبحث في الويب والمصادر...',
+          open_web_page: 'يقرأ صفحة المصدر...',
+          read_project_file: 'يقرأ ملف مشروع...',
+          search_project_files: 'يبحث داخل ملفات المشروع...',
+          list_project_files: 'يستعرض ملفات المشروع...',
+          read_uploaded_document: 'يقرأ المستند المرفق...',
+          assess_skill_for_task: 'يحلل المهارة ومتطلباتها...',
+          execute_skill_stage: 'ينفذ مرحلة المهارة...',
+          verify_skill_task: 'يتحقق من جودة المخرجات...'
+        };
+        setStatus(toolLabels[event.name] || ('يستخدم الأداة: ' + (event.name || 'أداة محلية')));
       } else if (event.type === 'tool_end') {
         setStatus('يراجع نتيجة الأداة...');
       } else if (event.type === 'question' || event.type === 'requirement_question') {
