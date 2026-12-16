@@ -1128,10 +1128,10 @@ class Handler(BaseHTTPRequestHandler):
             if (
                 not isinstance(item, dict)
                 or set(item) != {"type", "attachment_id"}
-                or item.get("type") != "audio"
+                or item.get("type") not in {"audio", "image", "file"}
                 or not isinstance(item.get("attachment_id"), str)
             ):
-                raise ValueError("Invalid audio attachment")
+                raise ValueError("Invalid input attachment")
 
         if skill_attachment is not None:
             if not isinstance(skill_attachment, dict):
@@ -1293,34 +1293,29 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": "Invalid attachments"})
 
             attachment_summaries = []
-            audio_dir = ROOT / "storage" / "audio"
+            from engine.runtime.skill_workspace import _resolve_input_attachment
             for item in attachments:
-                if not isinstance(item, dict) or item.get("type") != "audio":
-                    return self.send_json(400, {"ok": False, "error": "Unsupported attachment"})
-                attachment_id = item.get("attachment_id")
-                if not isinstance(attachment_id, str):
-                    return self.send_json(400, {"ok": False, "error": "Invalid audio attachment"})
+                if (
+                    not isinstance(item, dict)
+                    or set(item) != {"type", "attachment_id"}
+                    or item.get("type") not in {"audio", "image", "file"}
+                ):
+                    return self.send_json(400, {"ok": False, "error": "Unsupported input attachment"})
                 try:
-                    attachment_uuid = uuid.UUID(attachment_id).hex
-                except ValueError:
-                    return self.send_json(400, {"ok": False, "error": "Invalid audio attachment"})
-
-                audio_path = next(
-                    (audio_dir / f"{attachment_uuid}{ext}"
-                     for ext in (".mp3", ".wav", ".m4a")
-                     if (audio_dir / f"{attachment_uuid}{ext}").is_file()),
-                    None
-                )
-                if audio_path is None or audio_path.resolve().parent != audio_dir.resolve():
-                    return self.send_json(400, {"ok": False, "error": "Audio attachment not found"})
-
+                    input_path = _resolve_input_attachment(item)
+                    attachment_uuid = uuid.UUID(item["attachment_id"]).hex
+                except (ValueError, OSError, TypeError, AttributeError) as exc:
+                    return self.send_json(400, {
+                        "ok": False,
+                        "error": "Invalid or unavailable input attachment: " + str(exc)[:200],
+                    })
                 attachment_summaries.append({
                     "attachment_id": attachment_uuid,
-                    "name": audio_path.name,
-                    "format": audio_path.suffix.lstrip("."),
-                    "size": audio_path.stat().st_size,
-                    "type": "audio",
-                    "verified": True
+                    "name": input_path.name,
+                    "format": input_path.suffix.lstrip("."),
+                    "size": input_path.stat().st_size,
+                    "type": item["type"],
+                    "verified": True,
                 })
 
             skill_id_clean = skill_id.strip()
@@ -1471,13 +1466,33 @@ class Handler(BaseHTTPRequestHandler):
                 })
 
             if attachment_summaries:
-                audio_terms = ("audio", "narration", "voice", "speech", "صوت", "تسجيل")
+                attachment_terms = {
+                    "audio": (
+                        "audio", "narration", "voice", "speech", "sound",
+                        "صوت", "تسجيل", "تعليق صوتي",
+                    ),
+                    "image": (
+                        "image", "photo", "picture", "illustration",
+                        "reference image", "صورة", "صور", "رسم",
+                    ),
+                    "file": (
+                        "file", "document", "spreadsheet", "pdf",
+                        "document", "ملف", "مستند", "وثيقة", "جدول",
+                    ),
+                }
+                available_types = {item["type"] for item in attachment_summaries}
                 for required_input in analysis.get("inputs", []):
-                    input_text = str(required_input).lower()
-                    if any(term in input_text for term in audio_terms):
-                        if required_input not in available_inputs and len(available_inputs) < 20:
-                            available_inputs.append(required_input)
-                        break
+                    if not isinstance(required_input, dict):
+                        continue
+                    required_value = str(required_input.get("value", "")).strip()
+                    input_text = required_value.lower()
+                    matched_types = [
+                        kind for kind in available_types
+                        if any(term in input_text for term in attachment_terms[kind])
+                    ]
+                    if matched_types and required_value and len(available_inputs) < 20:
+                        if required_value not in available_inputs:
+                            available_inputs.append(required_value)
 
             environment = check_skill_environment(analysis)
             compatibility = evaluate_compatibility(
