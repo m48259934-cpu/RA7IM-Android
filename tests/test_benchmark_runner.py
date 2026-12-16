@@ -29,6 +29,27 @@ class FakeHandler(BaseHTTPRequestHandler):
         pass
 
 
+class ToolCycleHandler(BaseHTTPRequestHandler):
+    requests = []
+    assert_tool_result = False
+    def do_POST(self):
+        length = int(self.headers.get('Content-Length', '0'))
+        body = json.loads(self.rfile.read(length).decode('utf-8'))
+        type(self).requests.append(body)
+        if len(type(self).requests) == 1:
+            message = {'role': 'assistant', 'content': None, 'tool_calls': [{'id': 'call-1', 'type': 'function', 'function': {'name': 'lookup_order', 'arguments': '{"order_id": "ORD-2048"}'}}]}
+        else:
+            tool_messages = [item for item in body['messages'] if item.get('role') == 'tool']
+            type(self).assert_tool_result = bool(tool_messages and 'shipped' in tool_messages[-1]['content'])
+            message = {'role': 'assistant', 'content': 'الطلب ORD-2048 حالته shipped.'}
+        payload = json.dumps({'choices': [{'message': message}], 'usage': {'total_tokens': 5}}, ensure_ascii=False).encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+    def log_message(self, *_args): pass
+
 class BenchmarkRunnerTests(unittest.TestCase):
     def test_sanitizes_credentials_and_query(self):
         self.assertEqual(
@@ -45,6 +66,32 @@ class BenchmarkRunnerTests(unittest.TestCase):
         suite = load_cases()
         self.assertGreaterEqual(len(suite["cases"]), 8)
         self.assertEqual(len({case["id"] for case in suite["cases"]}), len(suite["cases"]))
+
+    def test_multi_turn_tool_cycle_uses_mock_result_before_final_answer(self):
+        ToolCycleHandler.requests = []
+        ToolCycleHandler.assert_tool_result = False
+        server = HTTPServer(('127.0.0.1', 0), ToolCycleHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            endpoint = 'http://127.0.0.1:%d/v1/chat/completions' % server.server_port
+            with tempfile.TemporaryDirectory() as tmp:
+                cases = Path(tmp) / 'cases.json'
+                cases.write_text(json.dumps({'version': 1, 'cases': [{
+                    'id': 'cycle', 'prompt': 'تحقق من الطلب ORD-2048',
+                    'tools': [{'type': 'function', 'function': {'name': 'lookup_order', 'description': 'Lookup order', 'parameters': {'type': 'object', 'properties': {'order_id': {'type': 'string'}}, 'required': ['order_id']}}}],
+                    'tool_cycle': {'mock_tool_results': {'lookup_order': {'status': 'shipped'}}, 'expected_tool_arguments': {'lookup_order': {'order_id': 'ORD-2048'}}},
+                    'checks': {'required_substrings': ['shipped']}
+                }]}), encoding='utf-8')
+                report = run_benchmark(endpoint, 'fake-model', cases_path=cases)
+            self.assertEqual(len(ToolCycleHandler.requests), 2)
+            self.assertTrue(ToolCycleHandler.assert_tool_result)
+            self.assertEqual(report['results'][0]['tool_trace'][0]['mock_result']['status'], 'shipped')
+            self.assertTrue(report['results'][0]['deterministic']['passed'])
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+            server.server_close()
 
     def test_fake_endpoint_run_and_report_redaction(self):
         server = HTTPServer(("127.0.0.1", 0), FakeHandler)
