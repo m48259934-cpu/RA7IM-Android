@@ -6,12 +6,12 @@ from tool import agent
 
 
 class FakeResponse:
-    def __init__(self, events):
+    def __init__(self, events, done=True):
         self.headers = {"Content-Type": "text/event-stream"}
         self._lines = [
             ("data: " + json.dumps(event) + "\n").encode("utf-8")
             for event in events
-        ] + [b"data: [DONE]\n"]
+        ] + ([b"data: [DONE]\n"] if done else [])
 
     def __enter__(self):
         return self
@@ -70,6 +70,24 @@ class AgentStreamReassemblyTests(unittest.TestCase):
             [item["id"] for item in message["tool_calls"]],
             ["call_0", "call_1"]
         )
+
+    def test_stream_without_done_marker_is_rejected_as_incomplete(self):
+        response = FakeResponse([
+            {"choices": [{"delta": {"content": "إجابة مبتورة"}}]}
+        ], done=False)
+        with patch.object(agent, "_open_request", return_value=response):
+            with self.assertRaisesRegex(ValueError, "response is incomplete"):
+                agent._call_model_stream(
+                    "https://example.invalid", "key", "model", []
+                )
+
+    def test_provider_stream_error_is_rejected(self):
+        response = FakeResponse([{"error": {"message": "model overloaded"}}])
+        with patch.object(agent, "_open_request", return_value=response):
+            with self.assertRaisesRegex(ValueError, "stream returned an error"):
+                agent._call_model_stream(
+                    "https://example.invalid", "key", "model", []
+                )
 
     def test_ambiguous_idless_fragment_is_rejected(self):
         response = FakeResponse([
