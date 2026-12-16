@@ -490,18 +490,20 @@ def _extract_stages(skill_lines):
     section_kind = None
 
     section_patterns = [
-        ("workflow", r"^(?:workflow|سير العمل)(?:\s|$|[:：])"),
-        ("pipeline", r"^(?:pipeline|خط الإنتاج|مسار العمل)(?:\s|$|[:：])"),
-        ("stages", r"^(?:stages?|المراحل)(?:\s|$|[:：])"),
-        ("steps", r"^(?:steps?|الخطوات|خطوات العمل)(?:\s|$|[:：])"),
+        ("workflow", r"^(?:workflow|work flow|flujo de trabajo|flux de travail|arbeitsablauf|سير العمل)(?:\s|$|[:：])"),
+        ("pipeline", r"^(?:pipeline|process|procedure|proceso|procédure|ablauf|خط الإنتاج|مسار العمل)(?:\s|$|[:：])"),
+        ("stages", r"^(?:stages?|phases?|etapas|étapes|phasen|المراحل|مرحلة)(?:\s|$|[:：])"),
+        ("steps", r"^(?:steps?|pasos|etapes|schritte|الخطوات|خطوات العمل)(?:\s|$|[:：])"),
     ]
 
-    heading_pattern = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+    heading_pattern = re.compile(r"^(#{1,6}\s+)?(.+?)\s*#*\s*$")
     numbered_heading = re.compile(
-        r"^(?:\d+[\).:]?\s+|step\s+\d+\b|phase\s+\d+\b)",
+        r"^(?:\d+[\).:]?\s+|step\s+\d+\b|phase\s+\d+\b|"
+        r"étape\s+\d+\b|paso\s+\d+\b|schritt\s+\d+\b|"
+        r"مرحلة\s*\d+\b|خطوة\s*\d+\b)",
         re.I,
     )
-    numbered_list = re.compile(r"^\s*\d+[.)]\s+(.+?)\s*$")
+    numbered_list = re.compile(r"^\s*(?:\d+[.)]\s+|[-*+]\s+)(.+?)\s*$")
 
     current_source = None
     for item in skill_lines:
@@ -514,7 +516,7 @@ def _extract_stages(skill_lines):
         heading = heading_pattern.match(text)
 
         if heading:
-            level = len(heading.group(1))
+            level = len(heading.group(1) or "")
             title = heading.group(2).strip()
 
             matched_section = None
@@ -533,7 +535,12 @@ def _extract_stages(skill_lines):
                 section_kind = None
                 continue
 
-            if section_kind and numbered_heading.match(title):
+            if numbered_heading.match(title) and (
+                section_kind or re.match(
+                    r"^(?:step|phase|étape|paso|schritt|مرحلة|خطوة)\b",
+                    title, re.I
+                )
+            ):
                 stages.append({
                     "title": title,
                     "source": item["source"],
