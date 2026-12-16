@@ -361,6 +361,30 @@ export default function App() {
   }, [messages, busy, tasks, question]);
 
   useEffect(() => {
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const syncViewport = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const height = viewport?.height || window.innerHeight;
+        document.documentElement.style.setProperty('--ra7im-viewport-height', Math.round(height) + 'px');
+      });
+    };
+    syncViewport();
+    viewport?.addEventListener('resize', syncViewport, { passive: true });
+    viewport?.addEventListener('scroll', syncViewport, { passive: true });
+    window.addEventListener('resize', syncViewport, { passive: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      viewport?.removeEventListener('resize', syncViewport);
+      viewport?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+      document.documentElement.style.removeProperty('--ra7im-viewport-height');
+    };
+  }, []);
+
+  useEffect(() => {
     const field = promptRef.current;
     if (!field) return;
     field.style.height = 'auto';
@@ -739,14 +763,14 @@ export default function App() {
     const minimumThinkingMs = 900;
     const revealStep = () => {
       if (visibleCharCount >= assistantChars.length) return;
-      visibleCharCount = Math.min(assistantChars.length, visibleCharCount + 4);
+      visibleCharCount = Math.min(assistantChars.length, visibleCharCount + 12);
       const visibleText = assistantChars.slice(0, visibleCharCount).join('');
       updateMessages(id, [...history, { role: 'assistant', text: visibleText }]);
     };
     const runReveal = () => {
       revealTimer = null;
       revealStep();
-      if (visibleCharCount < assistantChars.length) revealTimer = window.setTimeout(runReveal, 24);
+      if (visibleCharCount < assistantChars.length) revealTimer = window.setTimeout(runReveal, 40);
     };
     const flushAssistantText = () => {
       if (revealTimer !== null) {
@@ -950,7 +974,7 @@ export default function App() {
       }
       while (visibleCharCount < assistantChars.length) {
         revealStep();
-        if (visibleCharCount < assistantChars.length) await new Promise(resolve => window.setTimeout(resolve, 24));
+        if (visibleCharCount < assistantChars.length) await new Promise(resolve => window.setTimeout(resolve, 40));
       }
       flushAssistantText();
       setBusy(false);
@@ -1432,6 +1456,8 @@ export default function App() {
               Array.from(e.currentTarget.files || []).forEach(file => uploadFile(file, 'file')); e.currentTarget.value = '';
             }} />
             <textarea ref={promptRef} value={prompt} onChange={e => setPrompt(e.target.value)}
+              onFocus={() => document.documentElement.classList.add('ra7im-keyboard-active')}
+              onBlur={() => document.documentElement.classList.remove('ra7im-keyboard-active')}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); busy ? null : send(); } }}
               placeholder="اكتب رسالتك إلى RA7IM..." rows={1} aria-label="رسالتك إلى RA7IM" />
             <button className="icon-btn mic-btn" title="إرفاق تسجيل صوتي" aria-label="إرفاق تسجيل صوتي" onClick={() => audioRef.current?.click()}><AudioLines /></button>
