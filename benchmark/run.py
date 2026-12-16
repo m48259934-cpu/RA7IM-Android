@@ -171,6 +171,10 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
                 total_usage[key] = total_usage.get(key, 0) + value
         calls = response.get("tool_calls") or []
         if not calls:
+            expected_sequence = cycle.get("expected_tool_sequence")
+            actual_sequence = [{"name": item["name"], "arguments": item["arguments"]} for item in history]
+            if expected_sequence is not None and actual_sequence != expected_sequence:
+                raise ValueError("Tool cycle stage sequence mismatch")
             return {
                 "text": response["text"],
                 "tool_names": [item["name"] for item in history],
@@ -181,6 +185,8 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
             }
         if len(history) + len(calls) > max_tool_calls:
             raise RuntimeError("Tool cycle exceeded maximum mock tool calls")
+        if cycle.get("require_sequential_tools") and len(calls) != 1:
+            raise ValueError("Sequential tool cycle requires exactly one stage tool call per model turn")
         messages.append({
             "role": "assistant",
             "content": response["text"] or None,
@@ -205,6 +211,11 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
             expected = cycle.get("expected_tool_arguments", {}).get(name)
             if expected is not None and arguments != expected:
                 raise ValueError("Tool arguments mismatch: " + name)
+            expected_sequence = cycle.get("expected_tool_sequence")
+            if expected_sequence is not None:
+                sequence_index = len(history)
+                if sequence_index >= len(expected_sequence) or expected_sequence[sequence_index] != {"name": name, "arguments": arguments}:
+                    raise ValueError("Tool cycle stage sequence mismatch at index %s" % sequence_index)
             fixture = fixtures[name]
             index = sum(1 for item in history if item["name"] == name)
             if isinstance(fixture, list):
