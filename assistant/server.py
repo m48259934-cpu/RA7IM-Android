@@ -2389,7 +2389,8 @@ class Handler(BaseHTTPRequestHandler):
                         model=model,
                         messages=request_messages,
                         extra_handlers=extra_handlers,
-                        on_event=emit
+                        on_event=emit,
+                        question_task_reference=followup_task_reference
                     )
                     if isinstance(answer, dict):
                         emit({"type": "done", "task_cards": answer.get("task_cards", []),
@@ -2407,7 +2408,8 @@ class Handler(BaseHTTPRequestHandler):
                 key=key,
                 model=model,
                 messages=request_messages,
-                extra_handlers=extra_handlers
+                extra_handlers=extra_handlers,
+                question_task_reference=followup_task_reference
             )
             if isinstance(answer, dict):
                 return self.send_json(200, {

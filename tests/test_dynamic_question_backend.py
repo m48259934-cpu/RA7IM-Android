@@ -69,6 +69,29 @@ class DynamicQuestionBackendTests(unittest.TestCase):
         self.assertEqual(question_events[0]["task_id"], "a" * 32)
         self.assertEqual(question_events[0]["skill_id"], "synthetic-skill")
 
+
+    def test_followup_question_keeps_existing_task_reference_before_reassessment(self):
+        task_id = "a" * 32
+        skill_id = "synthetic-skill"
+        call = {"id": "call_followup_q", "type": "function", "function": {
+            "name": "ask_user_question",
+            "arguments": '{"question":"ما المقاس؟"}'
+        }}
+        events = []
+        with patch("tool.agent._call_model_stream", return_value={
+            "role": "assistant", "content": "", "tool_calls": [call]
+        }):
+            result = run_agent(
+                "unused", "unused", "unused",
+                [{"role": "user", "content": "إجابة السؤال السابق"}],
+                question_task_reference={"task_id": task_id, "skill_id": skill_id},
+                on_event=events.append,
+            )
+        self.assertTrue(result["awaiting_user"])
+        question = next(event for event in events if event.get("type") == "question")
+        self.assertEqual(question["task_id"], task_id)
+        self.assertEqual(question["skill_id"], skill_id)
+
     def test_question_without_assessed_task_has_no_task_reference(self):
         call = {"id": "call_q3", "type": "function", "function": {
             "name": "ask_user_question",

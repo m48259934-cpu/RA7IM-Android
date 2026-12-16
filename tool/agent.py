@@ -406,7 +406,7 @@ def _read_skill_document_bundle(reader, skill_id):
     return documents
 
 
-def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None):
+def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None, question_task_reference=None):
     history = list(messages)
     tool_calls_used = 0
     task_cards = []
@@ -530,6 +530,13 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                                 event["task_id"] = latest_task["task_id"]
                             if isinstance(latest_task.get("skill_id"), str):
                                 event["skill_id"] = latest_task["skill_id"]
+                    # A follow-up turn may ask another clarification before it
+                    # reassesses the task. Preserve the server-validated reference.
+                    if isinstance(question_task_reference, dict):
+                        if "task_id" not in event and isinstance(question_task_reference.get("task_id"), str):
+                            event["task_id"] = question_task_reference["task_id"]
+                        if "skill_id" not in event and isinstance(question_task_reference.get("skill_id"), str):
+                            event["skill_id"] = question_task_reference["skill_id"]
                     emit(event)
                     return {"reply": "", "task_cards": task_cards, "awaiting_user": True}
 
