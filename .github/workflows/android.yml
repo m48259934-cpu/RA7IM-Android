@@ -143,3 +143,5 @@ jobs:
           name: RA7IM-Android-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+# Re-run CI after the chat UI cleanup.
