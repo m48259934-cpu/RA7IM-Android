@@ -1,0 +1,72 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tool import development
+
+
+class ProjectFileChangeApprovalTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.projects = self.root / "storage" / "projects"
+        self.projects.mkdir(parents=True)
+        self.file = self.projects / "notes.md"
+        self.file.write_text("old content", encoding="utf-8")
+        self.root_patch = patch.object(development, "ROOT", self.root)
+        self.root_patch.start()
+
+    def tearDown(self):
+        self.root_patch.stop()
+        self.temp.cleanup()
+
+    def test_proposal_does_not_change_file_until_applied(self):
+        proposal = development.propose_project_file_change(
+            "notes.md", "new content", "Update the project notes"
+        )
+        self.assertEqual(proposal["status"], "awaiting_explicit_approval")
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "old content")
+
+        result = development.apply_engine_change(proposal["draft_id"])
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["status"], "applied")
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "new content")
+        backup = (
+            self.root / "storage" / "development_backups"
+            / proposal["draft_id"] / "storage" / "projects" / "notes.md"
+        )
+        self.assertEqual(backup.read_text(encoding="utf-8"), "old content")
+
+    def test_stale_file_is_not_overwritten(self):
+        proposal = development.propose_project_file_change(
+            "notes.md", "proposed content", "Change notes"
+        )
+        self.file.write_text("changed by user", encoding="utf-8")
+
+        with self.assertRaisesRegex(RuntimeError, "تغير الملف"):
+            development.apply_engine_change(proposal["draft_id"])
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "changed by user")
+
+    def test_path_traversal_and_sensitive_paths_are_rejected(self):
+        for path in ("../outside.md", ".hidden.md", "credentials.json", "secret.pem"):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    development.propose_project_file_change(path, "x", "reason")
+
+    def test_symlinked_project_file_is_rejected(self):
+        outside = self.root / "outside.md"
+        outside.write_text("outside", encoding="utf-8")
+        link = self.projects / "linked.md"
+        link.symlink_to(outside)
+        with self.assertRaises(ValueError):
+            development.propose_project_file_change("linked.md", "changed", "reason")
+
+    def test_proposal_can_only_target_an_existing_project_file(self):
+        with self.assertRaises(FileNotFoundError):
+            development.propose_project_file_change("new.md", "content", "reason")
+
+
+if __name__ == "__main__":
+    unittest.main()
