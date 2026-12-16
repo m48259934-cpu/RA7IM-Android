@@ -13,7 +13,9 @@ def resolve_model_file(relative_path, model_root=None):
     if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
         raise ValueError("Invalid model file path")
     root = Path(model_root) if model_root is not None else MODEL_ROOT
-    if root.is_symlink() or not root.is_dir():
+    if any(path.is_symlink() for path in (root, root.parent, root.parent.parent)):
+        raise ValueError("Symbolic links are not allowed in the model directory")
+    if not root.is_dir():
         raise FileNotFoundError("Local embedding model is not installed")
     current = root
     for part in relative.parts:
