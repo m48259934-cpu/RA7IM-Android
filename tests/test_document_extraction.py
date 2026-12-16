@@ -32,6 +32,9 @@ class DocumentExtractionTests(unittest.TestCase):
         self.assertIn('Project\tStatus', text)
         self.assertIn('RA7IM\t1', text)
 
+    def test_plain_utf8_text_remains_supported(self):
+        self.assertEqual(extract_document_text('مرحبا RA7IM'.encode('utf-8'), '.txt'), 'مرحبا RA7IM')
+
     def test_invalid_office_archive_is_rejected(self):
         with self.assertRaises(ValueError):
             extract_document_text(b'not a zip file', '.docx')
