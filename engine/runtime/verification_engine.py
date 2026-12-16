@@ -214,7 +214,7 @@ def _probe_media_metadata(path):
             [
                 ffprobe, "-v", "error",
                 "-show_entries",
-                "format=duration:stream=codec_type,codec_name,width,height,sample_rate,avg_frame_rate",
+                "format=duration:stream=codec_type,codec_name,width,height,sample_rate,avg_frame_rate,duration",
                 "-of", "json", str(path),
             ],
             stdin=subprocess.DEVNULL,
@@ -242,6 +242,17 @@ def _probe_media_metadata(path):
         return False, "ffprobe timed out while verifying media synchronization"
     except (OSError, ValueError, TypeError) as exc:
         return False, f"Media metadata probe failed: {type(exc).__name__}: {str(exc)[:300]}"
+
+
+def _media_stream_duration(stream):
+    """Return a positive finite stream duration, or None when ffprobe omits it."""
+    if not isinstance(stream, dict):
+        return None
+    try:
+        value = float(stream.get("duration", 0))
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0 else None
 
 
 def _verify_video_audio_sync(workspace, video_names):
@@ -287,6 +298,9 @@ def _verify_video_audio_sync(workspace, video_names):
     ]
     if not source_audio_streams:
         return False, "Source narration file contains no audio stream"
+    source_stream_duration = _media_stream_duration(source_audio_streams[0])
+    if source_stream_duration is None:
+        return False, "Source narration audio stream duration is unavailable"
 
     evidence = []
     for name in video_names:
@@ -317,6 +331,10 @@ def _verify_video_audio_sync(workspace, video_names):
 
         video_duration = video_data["duration"]
         audio_duration = audio_data["duration"]
+        rendered_audio_duration = _media_stream_duration(rendered_audio_streams[0])
+        rendered_video_duration = _media_stream_duration(video_streams[0])
+        if rendered_audio_duration is None or rendered_video_duration is None:
+            return False, f"{name}: rendered audio/video stream duration is unavailable"
         frame_rate = video_streams[0].get("avg_frame_rate", "")
         frame_tolerance = 0.0
         if isinstance(frame_rate, str) and "/" in frame_rate:
@@ -328,16 +346,23 @@ def _verify_video_audio_sync(workspace, video_names):
             except (ValueError, ZeroDivisionError):
                 pass
         tolerance = max(0.12, frame_tolerance)
-        difference = abs(video_duration - audio_duration)
-        if difference > tolerance:
-            return False, (
-                f"{name}: video duration {video_duration:.3f}s differs from "
-                f"source narration {audio_duration:.3f}s by {difference:.3f}s "
-                f"(allowed {tolerance:.3f}s)"
-            )
+        checks = (
+            ("container", video_duration, audio_duration),
+            ("video stream", rendered_video_duration, source_stream_duration),
+            ("audio stream", rendered_audio_duration, source_stream_duration),
+        )
+        deltas = []
+        for label, actual, expected in checks:
+            difference = abs(actual - expected)
+            if difference > tolerance:
+                return False, (
+                    f"{name}: {label} duration {actual:.3f}s differs from "
+                    f"source narration {expected:.3f}s by {difference:.3f}s "
+                    f"(allowed {tolerance:.3f}s)"
+                )
+            deltas.append(f"{label} delta {difference:.3f}s")
         evidence.append(
-            f"{name}: video/audio duration delta {difference:.3f}s "
-            f"(allowed {tolerance:.3f}s)"
+            f"{name}: " + ", ".join(deltas) + f" (allowed {tolerance:.3f}s)"
         )
 
     return True, "; ".join(evidence)
