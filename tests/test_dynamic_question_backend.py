@@ -86,7 +86,7 @@ class DynamicQuestionBackendTests(unittest.TestCase):
         from assistant.server import SYSTEM_PROMPT
         from tool.registry import TOOL_SCHEMAS
 
-        self.assertIn("أدرج وصفها الدقيق ضمن available_inputs", SYSTEM_PROMPT)
+        self.assertIn('بصيغة "اسم المتطلب الكامل: إجابة المستخدم"', SYSTEM_PROMPT)
         self.assertIn("لا تعِد السؤال نفسه بعد الإجابة عنه", SYSTEM_PROMPT)
         self.assertIn("أرسل task_id نفسه", SYSTEM_PROMPT)
         assess = next(
