@@ -18,7 +18,7 @@ class DocumentExtractionTests(unittest.TestCase):
                '<w:body><w:p><w:r><w:t>RA7IM document</w:t></w:r></w:p>'
                '<w:p><w:r><w:t>second paragraph</w:t></w:r></w:p></w:body></w:document>')
         data = self._archive({'word/document.xml': xml})
-        self.assertEqual(extract_document_text(data, '.docx'), 'RA7IM document\\nsecond paragraph')
+        self.assertEqual(extract_document_text(data, '.docx'), 'RA7IM document\nsecond paragraph')
 
     def test_xlsx_shared_and_inline_strings_are_extracted(self):
         shared = ('<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
@@ -29,8 +29,8 @@ class DocumentExtractionTests(unittest.TestCase):
                  '</sheetData></worksheet>')
         data = self._archive({'xl/sharedStrings.xml': shared, 'xl/worksheets/sheet1.xml': sheet})
         text = extract_document_text(data, '.xlsx')
-        self.assertIn('Project\\tStatus', text)
-        self.assertIn('RA7IM\\t1', text)
+        self.assertIn('Project\tStatus', text)
+        self.assertIn('RA7IM\t1', text)
 
     def test_invalid_office_archive_is_rejected(self):
         with self.assertRaises(ValueError):
