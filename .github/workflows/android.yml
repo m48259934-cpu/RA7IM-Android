@@ -49,6 +49,13 @@ jobs:
           npm ci
           npm run build
 
+      - name: Verify semantic memory frontend wiring
+        run: |
+          grep -q "embedLocalText" ra7im-web/src/App.tsx
+          grep -q "semantic_query_embedding" ra7im-web/src/App.tsx
+          grep -q "indexSavedConversations" ra7im-web/src/App.tsx
+          grep -q "search_semantic_memory" assistant/server.py
+
       - name: Install web assets into Android
         run: |
           rm -rf app/src/main/assets/web
