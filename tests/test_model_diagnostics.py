@@ -1,0 +1,68 @@
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from tool.model_diagnostics import probe_model_endpoint
+
+
+class ModelEndpointProbeTests(unittest.TestCase):
+    def test_valid_local_completion_without_api_key(self):
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self):
+                return b'{"choices":[{"message":{"role":"assistant","content":"RA7IM_MODEL_OK"}}]}'
+
+        config = SimpleNamespace(
+            endpoint="http://127.0.0.1:11434/v1/chat/completions",
+            model="local-model", api_key="",
+        )
+        with patch("tool.model_diagnostics.urlopen", return_value=Response()) as opened:
+            result = probe_model_endpoint(config)
+        request = opened.call_args.args[0]
+        self.assertTrue(result["ok"])
+        self.assertFalse(request.has_header("Authorization"))
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["model"], "local-model")
+        self.assertFalse(payload["stream"])
+
+    def test_tool_call_only_completion_is_valid(self):
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self):
+                return b'{"choices":[{"message":{"tool_calls":[{"id":"c1"}]}}]}'
+
+        config = SimpleNamespace(endpoint="https://model.example/v1/chat/completions",
+                                 model="m", api_key="secret")
+        with patch("tool.model_diagnostics.urlopen", return_value=Response()):
+            self.assertTrue(probe_model_endpoint(config)["ok"])
+
+    def test_api_key_is_not_returned(self):
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self):
+                return b'{"choices":[{"message":{"content":"ok"}}]}'
+
+        config = SimpleNamespace(endpoint="https://model.example/v1/chat/completions",
+                                 model="m", api_key="very-secret")
+        with patch("tool.model_diagnostics.urlopen", return_value=Response()) as opened:
+            result = probe_model_endpoint(config)
+        self.assertEqual(opened.call_args.args[0].get_header("Authorization"), "Bearer very-secret")
+        self.assertNotIn("very-secret", json.dumps(result))
+
+    def test_invalid_endpoint_is_rejected_without_network(self):
+        config = SimpleNamespace(endpoint="file:///etc/passwd", model="m", api_key="")
+        with patch("tool.model_diagnostics.urlopen") as opened:
+            result = probe_model_endpoint(config)
+        self.assertFalse(result["ok"])
+        opened.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
