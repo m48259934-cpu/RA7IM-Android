@@ -349,6 +349,7 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - بعد إنشاء المهمة استخدم read_task_skill_file لقراءة أي ملفات إضافية من نسخة مساحة المهمة.
 - مرّر skill_id في الطلب الحالي، أو task_id عند متابعة مهمة محفوظة في رسالة لاحقة.
 - بعد موافقة المستخدم، ابدأ باستدعاء get_execution_task لقراءة الخطة وسجل التنفيذ، ثم اقرأ تعليمات المرحلة المطلوبة باستخدام read_task_skill_file مع task_id نفسه.
+- لا تستدعِ execute_skill_stage قبل قراءة ملف مصدر المرحلة كاملًا باستخدام read_task_skill_file حتى eof=true في الطلب الحالي؛ لا يكفي أنك قرأته قبل الموافقة.
 - إذا كانت النتيجة eof=false، استدعِ الأداة مجددًا باستخدام next_offset الذي أعادته النتيجة، وواصل القراءة حتى eof=true.
 - لا تعتبر الجزء الأول أو أي جزء منفرد ملفًا كاملًا، ولا تلخّص تعليمات المهارة أو تتخذ قرارات اعتمادًا على قراءة جزئية.
 - اجمع الأجزاء بالترتيب، ولا تتجاوز أي جزء أو تكرر جزءًا سبق قراءته.
@@ -484,6 +485,20 @@ def _require_complete_skill_source_read(reads, skill_id, path="SKILL.md"):
     ):
         raise PermissionError(
             "يجب قراءة ملف SKILL.md كاملًا حتى eof=true قبل تقييم المهارة وإنشاء المهمة"
+        )
+    return True
+
+def _require_complete_task_skill_read(reads, task_id, path):
+    """Require this request to read the current stage's source document to EOF."""
+    normalized_path = path.replace(chr(92), "/") if isinstance(path, str) else ""
+    state = reads.get((task_id, normalized_path)) if isinstance(reads, dict) else None
+    if (
+        not isinstance(state, dict)
+        or state.get("complete") is not True
+        or state.get("next_offset") != state.get("total_chars")
+    ):
+        raise PermissionError(
+            "يجب قراءة ملف تعليمات المرحلة كاملًا حتى eof=true قبل تنفيذها"
         )
     return True
 
@@ -2302,6 +2317,7 @@ class Handler(BaseHTTPRequestHandler):
             request_state = {
                 "tasks_by_skill_id": {},
                 "source_skill_reads": {},
+                "task_skill_reads": {},
             }
 
             def assess_skill_handler(
@@ -2385,14 +2401,33 @@ class Handler(BaseHTTPRequestHandler):
                         )
                     task_id = next(iter(unique_task_ids))
 
-                return self.agent_read_task_skill_file(
+                result = self.agent_read_task_skill_file(
                     task_id, path, offset, limit
                 )
+                _record_skill_source_read(
+                    request_state["task_skill_reads"], task_id, path, offset, result
+                )
+                return result
 
             def execute_skill_stage_handler(task_id, stage_id):
                 task = controller.get_task(task_id)
                 if task.get("execution_authorized") is not True:
                     raise PermissionError("Explicit user approval is required")
+                plan = task.get("plan") or {}
+                preparation = plan.get("execution_preparation") or {}
+                prepared_stages = preparation.get("stages") or []
+                stage_matches = [
+                    item for item in prepared_stages
+                    if isinstance(item, dict) and item.get("stage_id") == stage_id
+                ]
+                if len(stage_matches) != 1:
+                    raise ValueError("تعريف المرحلة غير موجود أو ملتبس")
+                stage_source = stage_matches[0].get("source")
+                if not isinstance(stage_source, str) or not stage_source.strip():
+                    raise PermissionError("لا يوجد ملف تعليمات موثق لهذه المرحلة")
+                _require_complete_task_skill_read(
+                    request_state["task_skill_reads"], task_id, stage_source
+                )
                 state = task.get("state")
                 if state == "approved":
                     controller.transition(task_id, "running")
