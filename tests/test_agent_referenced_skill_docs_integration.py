@@ -75,7 +75,7 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
 
         loaded = []
         for message in history[3:6]:
-            payload = message["content"].split("\n", 1)[1]
+            payload = message["content"][message["content"].find("{"): ]
             loaded.append(json.loads(payload))
 
         self.assertEqual(
