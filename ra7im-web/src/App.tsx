@@ -874,9 +874,6 @@ export default function App() {
                 </div>}
               </div>
             </motion.article>)}
-            {busy && <div className="working"><LoaderCircle className="spin" size={16} /><span>{status}</span><button onClick={() => controller.current?.abort()}><CircleStop size={14} /> إيقاف</button></div>}
-            <div ref={bottomRef} />
-          </div>}
           {(busy || toolActivity.length > 0 || tasks.length > 0) && <section className="agent-activity" aria-label="تدفق عمل RA7IM">
             <div className="agent-activity-head">
               <span className="agent-activity-mark"><Sparkles size={15} /></span>
@@ -903,6 +900,9 @@ export default function App() {
               </div>;
             })}
           </section>}
+
+            <div ref={bottomRef} />
+          </div>}
           {question && <div className="question-card">
             <div className="question-label">يحتاج RA7IM إلى إجابتك</div>
             <strong>{question.text}</strong>
