@@ -245,7 +245,7 @@ def _extract_dependencies(lines):
                     record(match.group(1), item, "Dependency declaration: " + value)
 
         elif filename == "package.json":
-            raw = "\\n".join(item["text"] for item in source_lines)
+            raw = "\n".join(item["text"] for item in source_lines)
             try:
                 manifest = json.loads(raw)
             except (ValueError, TypeError):
