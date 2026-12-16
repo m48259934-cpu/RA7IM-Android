@@ -40,7 +40,7 @@ class DocumentExtractionTests(unittest.TestCase):
         data = self._archive({'ppt/slides/slide1.xml': slide})
         self.assertEqual(
             extract_document_text(data, '.pptx'),
-            '[الشريحة 1]\\nRA7IM slide\\nsecond line'
+            '[الشريحة 1]\nRA7IM slide\nsecond line'
         )
         self.assertIn('.pptx', DOCUMENT_EXTENSIONS)
 
