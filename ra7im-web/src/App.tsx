@@ -211,6 +211,13 @@ export default function App() {
     setSelectedProject(project.id);
     setNotice('تم إنشاء المشروع. ستُحفظ المحادثات الجديدة داخله.');
   }
+  function assignChatToProject() {
+    if (!chatId) return;
+    setChats(old => old.map(chat => chat.id === chatId
+      ? { ...chat, project_id: selectedProject || undefined }
+      : chat));
+    setNotice(selectedProject ? 'أُضيفت المحادثة إلى المشروع المحدد.' : 'أُزيلت المحادثة من المشروع.');
+  }
   function renameProject() {
     const project = projects.find(item => item.id === selectedProject);
     if (!project) return;
@@ -487,6 +494,7 @@ export default function App() {
             </select>
             <button onClick={createProject} title="إنشاء مشروع جديد"><Plus size={15} /></button>
             {selectedProject && <button onClick={renameProject} title="إعادة تسمية المشروع"><FileText size={14} /></button>}
+            {chatId && <button onClick={assignChatToProject} title={selectedProject ? 'إضافة المحادثة إلى المشروع' : 'إزالة المحادثة من المشروع'}><MessageSquare size={14} /></button>}
             {selectedProject && <button onClick={deleteProject} title="حذف المشروع"><Trash2 size={14} /></button>}
           </div>
           <div className="side-section-head"><span>{selectedProject ? 'محادثات المشروع' : 'المحادثات'}</span><span className="side-line" /></div>
