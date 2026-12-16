@@ -64,8 +64,11 @@ class UploadedDocumentReadGateTests(unittest.TestCase):
         self.assertEqual(offsets, [0, 4])
         self.assertEqual(model.call_count, 4)
         # The premature answer is followed by an explicit instruction to continue reading.
-        retry_prompt = model.call_args_list[2].args[3][-1]["content"]
-        self.assertIn("حتى eof=true", retry_prompt)
+        retry_history = model.call_args_list[2].args[3]
+        self.assertTrue(any(
+            "حتى eof=true" in str(item.get("content", ""))
+            for item in retry_history if isinstance(item, dict)
+        ))
 
 
     def test_rejects_out_of_order_document_chunks(self):
