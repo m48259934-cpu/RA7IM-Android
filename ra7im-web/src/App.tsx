@@ -520,20 +520,21 @@ export default function App() {
     }
   }
 
-  async function send(text = prompt) {
+  async function send(text = prompt, retryHistory?: Message[], retryAttachments?: Attachment[]) {
     const content = text.trim();
-    if ((!content && attachments.length === 0) || busy) return;
+    const pendingAttachments = retryAttachments ?? attachments;
+    if ((!content && pendingAttachments.length === 0) || busy) return;
     let id = chatId;
     if (!id) {
       id = makeId();
       setChats(old => [{ id, title: safeTitle(content), messages: [], ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
       setChatId(id);
     }
-    const userMessage: Message = { role: 'user', text: content, attachments: [...attachments] };
-    let history = [...(chats.find(c => c.id === id)?.messages || []), userMessage];
+    const userMessage: Message = { role: 'user', text: content, attachments: [...pendingAttachments] };
+    let history = [...(retryHistory ?? (chats.find(c => c.id === id)?.messages || [])), userMessage];
     updateMessages(id, history);
     setPrompt('');
-    attachments.forEach(item => {
+    pendingAttachments.forEach(item => {
       if (item.attachment_id) localAudioFiles.current.delete(item.attachment_id);
     });
     setAttachments([]);
@@ -733,6 +734,22 @@ export default function App() {
     }
   }
 
+  function regenerateResponse(messageIndex: number) {
+    if (busy) return;
+    const sourceIndex = messages.slice(0, messageIndex).map((message, index) => message.role === 'user' ? index : -1).filter(index => index >= 0).pop();
+    if (sourceIndex === undefined) return;
+    const source = messages[sourceIndex];
+    const sourceAttachments = source.attachments || (source.attachment_id ? [{
+      attachment_id: source.attachment_id,
+      name: source.attachment_name || 'مرفق',
+      type: (source.attachment_type || 'file') as Attachment['type']
+    }] : []);
+    setQuestion(null);
+    setAnswer('');
+    setNotice('');
+    void send(source.text, messages.slice(0, sourceIndex), sourceAttachments);
+  }
+
   async function copyMessage(text: string, index: number) {
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
@@ -925,6 +942,7 @@ export default function App() {
                     </div>}
                     {m.role === 'assistant' && m.text && <div className="message-actions">
                       <button onClick={() => copyMessage(m.text, i)}>{copied === i ? <Check size={14} /> : <Copy size={14} />}{copied === i ? 'نُسخ' : 'نسخ'}</button>
+                      <button onClick={() => regenerateResponse(i)} disabled={busy} aria-label="إعادة توليد الرد" title="إعادة توليد الرد"><RefreshCw size={14} /> إعادة المحاولة</button>
                     </div>}
                   </div>
                 </motion.article>
