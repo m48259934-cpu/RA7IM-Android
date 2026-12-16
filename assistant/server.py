@@ -2381,6 +2381,7 @@ class Handler(BaseHTTPRequestHandler):
                 return propose_project_file_change(path, content, reason)
 
             extra_handlers = {
+                "get_execution_task": controller.get_task,
                 "list_task_outputs": list_task_outputs,
                 "read_uploaded_document": read_attached_document_handler,
                 "read_task_output": read_task_output,
