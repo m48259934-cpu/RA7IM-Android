@@ -1085,12 +1085,12 @@ export default function App() {
                         {stages.length > 0 && <div className="activity-progress" role="progressbar" aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={completed}><span style={{width: (Math.min(100, completed / stages.length * 100)) + '%'}} /></div>}
                         {failed && <small className="agent-task-error">توقفت المهمة وتحتاج إلى مراجعة.</small>}
                         {failed && (task.events || []).some((event: any) => event?.event === 'interrupted_after_restart') && (
-                          <button type="button" className="task-recovery-button" onClick={() => prepareTaskRecovery(task)}>
+                          <button type="button" className="task-recovery-button" onClick={() => prepareTaskRecovery(task)} disabled={busy}>
                             تجهيز استعادة المهمة
                           </button>
                         )}
                         {task.state === 'awaiting_approval' && (task.events || []).some((event: any) => event?.event === 'task_recovery_prepared') && (
-                          <button type="button" className="task-recovery-button" onClick={() => approveTaskRecovery(task)}>
+                          <button type="button" className="task-recovery-button" onClick={() => approveTaskRecovery(task)} disabled={busy}>
                             أوافق على استكمال المهمة
                           </button>
                         )}
