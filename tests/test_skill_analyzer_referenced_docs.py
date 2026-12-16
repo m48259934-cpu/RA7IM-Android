@@ -79,29 +79,29 @@ class ReferencedSkillAnalysisTests(unittest.TestCase):
                 {
                     "path": "SKILL.md",
                     "kind": "text",
-                    "content": "# Manifest skill\\nFollow package manifests.",
+                    "content": "# Manifest skill\nFollow package manifests.",
                 },
                 {
                     "path": "package.json",
                     "kind": "text",
                     "content": (
-                        '{\\n  "dependencies": {\\n'
-                        '    "custom-render-kit": "^2.1.0",\\n'
-                        '    "@scope/asset-tool": "1.0.0"\\n'
-                        '  }\\n}'
+                        '{\n  "dependencies": {\n'
+                        '    "custom-render-kit": "^2.1.0",\n'
+                        '    "@scope/asset-tool": "1.0.0"\n'
+                        '  }\n}'
                     ),
                 },
                 {
                     "path": "requirements.txt",
                     "kind": "text",
-                    "content": "specialized-python-lib>=1.2\\n",
+                    "content": "specialized-python-lib>=1.2\n",
                 },
                 {
                     "path": "Cargo.toml",
                     "kind": "text",
                     "content": (
-                        "[dependencies]\\n"
-                        'image_pipeline = "0.4"\\n'
+                        "[dependencies]\n"
+                        'image_pipeline = "0.4"\n'
                     ),
                 },
             ],
