@@ -505,7 +505,15 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 arguments = json.loads(raw_arguments)
                 if name == "ask_user_question":
                     question_event = _normalize_user_question(arguments)
-                    emit({"type": "question", **question_event})
+                    event = {"type": "question", **question_event}
+                    if task_cards:
+                        latest_task = task_cards[-1]
+                        if isinstance(latest_task, dict):
+                            if isinstance(latest_task.get("task_id"), str):
+                                event["task_id"] = latest_task["task_id"]
+                            if isinstance(latest_task.get("skill_id"), str):
+                                event["skill_id"] = latest_task["skill_id"]
+                    emit(event)
                     return {"reply": "", "task_cards": task_cards, "awaiting_user": True}
 
                 result = dispatch_tool(name, arguments, handlers)
