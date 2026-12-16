@@ -765,7 +765,7 @@ export default function App() {
         const piece = typeof event.text === 'string' ? event.text : '';
         if (!piece) return;
         assistantText += piece;
-        assistantChars.push(...Array.from(piece));
+        for (const character of piece) assistantChars.push(character);
         if (revealTimer === null && visibleCharCount < assistantChars.length) {
           const elapsed = Date.now() - responseStartedAt;
           revealTimer = window.setTimeout(runReveal, Math.max(24, minimumThinkingMs - elapsed));
