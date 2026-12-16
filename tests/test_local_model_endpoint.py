@@ -1,0 +1,70 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from tool import agent
+
+
+class FakeJSONResponse:
+    headers = {"Content-Type": "application/json"}
+
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self.payload
+
+
+class LocalEndpointAuthTests(unittest.TestCase):
+    def test_non_streaming_local_endpoint_omits_bearer_header(self):
+        response = FakeJSONResponse({
+            "choices": [{"message": {"role": "assistant", "content": "ok"}}]
+        })
+        with patch.object(agent, "_open_request", return_value=response) as opened:
+            result = agent._call_model(
+                "http://127.0.0.1:11434/v1/chat/completions",
+                "", "local-model", [], tools=[]
+            )
+
+        request = opened.call_args.args[0]
+        self.assertFalse(request.has_header("Authorization"))
+        self.assertEqual(result["content"], "ok")
+
+    def test_streaming_local_endpoint_omits_bearer_header(self):
+        from tests.test_agent_stream_reassembly import FakeResponse
+
+        response = FakeResponse([
+            {"choices": [{"delta": {"role": "assistant", "content": "ok"}}]}
+        ])
+        with patch.object(agent, "_open_request", return_value=response) as opened:
+            result = agent._call_model_stream(
+                "http://127.0.0.1:11434/v1/chat/completions",
+                "", "local-model", [], tools=[]
+            )
+
+        request = opened.call_args.args[0]
+        self.assertFalse(request.has_header("Authorization"))
+        self.assertEqual(result["content"], "ok")
+
+    def test_hosted_endpoint_keeps_bearer_header(self):
+        response = FakeJSONResponse({
+            "choices": [{"message": {"role": "assistant", "content": "ok"}}]
+        })
+        with patch.object(agent, "_open_request", return_value=response) as opened:
+            agent._call_model(
+                "https://provider.example/v1/chat/completions",
+                "test-token", "hosted-model", [], tools=[]
+            )
+
+        request = opened.call_args.args[0]
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
+
+
+if __name__ == "__main__":
+    unittest.main()
