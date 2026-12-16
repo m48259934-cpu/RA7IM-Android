@@ -4,13 +4,15 @@ import os
 import shutil
 import uuid
 import re
+import mimetypes
 from email.parser import BytesParser
 from email.policy import default
 from pathlib import Path
 from assistant.skill_installer import install_skill
 from tool.agent import run_agent
+from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
 from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, apply_engine_change
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 
 from engine.runtime.skill_reader import read_skill
 from engine.runtime.skill_analyzer import analyze_skill_data
@@ -106,6 +108,8 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - read_project_file: قراءة ملف مسموح.
 - search_project_files: البحث داخل الملفات.
 - write_project_file: إنشاء ملف جديد داخل مساحة المشاريع، دون استبدال ملف موجود.
+- list_task_outputs: عرض المخرجات الفعلية لمهمة محددة مع روابط تنزيلها وبصماتها.
+- read_task_output: قراءة أجزاء الملفات النصية التي أنتجتها المهمة من مجلد outputs فقط.
 - list_installed_skills: عرض المهارات المثبتة.
 - read_skill_source_file: قراءة ملفات المهارة المثبتة أو المرفقة قبل إنشاء المهمة، قراءة فقط.
 - assess_skill_for_task: تقييم مهارة وبناء خطة دون تشغيل كودها.
@@ -259,6 +263,44 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "tasks": controller.list_tasks()
             })
+
+        if route.startswith("/api/tasks/"):
+            tail = route[len("/api/tasks/"):]
+            parts = tail.split("/")
+            if len(parts) >= 2 and parts[1] == "outputs":
+                task_id = parts[0]
+                try:
+                    if not task_id or uuid.UUID(task_id).hex != task_id:
+                        return self.send_json(404, {"ok": False, "error": "Task not found"})
+                    task = controller.get_task(task_id)
+                    if len(parts) == 2:
+                        result = list_task_outputs(task_id)
+                        return self.send_json(200, {
+                            **result,
+                            "task_state": task.get("state"),
+                        })
+                    relative_path = "/".join(parts[2:])
+                    target = resolve_task_output(task_id, relative_path)
+                    content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+                    filename = target.name.replace("\\r", "").replace("\\n", "").replace('"', "")
+                    self.send_response(200)
+                    self.send_header("Content-Type", content_type)
+                    self.send_header("Content-Length", str(target.stat().st_size))
+                    self.send_header(
+                        "Content-Disposition",
+                        "attachment; filename=\"" + filename.encode("ascii", "ignore").decode("ascii") + "\"; filename*=UTF-8''" +
+                        __import__("urllib.parse", fromlist=["quote"]).quote(filename, safe="")
+                    )
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.end_headers()
+                    with target.open("rb") as stream:
+                        shutil.copyfileobj(stream, self.wfile, length=64 * 1024)
+                    return
+                except KeyError:
+                    return self.send_json(404, {"ok": False, "error": "Task not found"})
+                except (ValueError, OSError) as exc:
+                    return self.send_json(404, {"ok": False, "error": str(exc)[:300]})
 
         if route.startswith("/api/tasks/"):
             task_id = route[len("/api/tasks/"):]
@@ -1952,6 +1994,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise
 
             extra_handlers = {
+                "list_task_outputs": list_task_outputs,
+                "read_task_output": read_task_output,
                 "list_installed_skills": self.agent_list_installed_skills,
                 "assess_skill_for_task": assess_skill_handler,
                 "read_skill_source_file": read_skill_source_handler,
