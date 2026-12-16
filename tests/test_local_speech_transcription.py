@@ -24,6 +24,7 @@ class LocalSpeechTranscriptionTests(unittest.TestCase):
     def test_model_is_uncompressed_and_native_abi_is_explicit(self):
         self.assertIn("noCompress += ['bin']", self.gradle)
         self.assertIn("abiFilters 'arm64-v8a'", self.gradle)
+        self.assertIn("jvmTarget = '17'", self.gradle)
         self.assertIn("dev.ffmpegkit-maintained:whisper-android:1.0.0", self.gradle)
 
     def test_native_bridge_is_exposed_only_with_local_web_navigation(self):
@@ -38,13 +39,14 @@ class LocalSpeechTranscriptionTests(unittest.TestCase):
         self.assertIn("Whisper.transcribe", self.bridge)
         self.assertIn("WhisperConfig(", self.bridge)
         self.assertIn("language = selectedLanguage", self.bridge)
-        self.assertIn('setOf("mp3", "wav", "m4a", "flac")', self.bridge)
+        self.assertIn('setOf("mp3", "wav", "flac")', self.bridge)
 
     def test_ui_keeps_original_audio_file_for_explicit_local_transcription(self):
         self.assertIn("localAudioFiles", self.ui)
         self.assertIn("transcribeAudioAttachment", self.ui)
         self.assertIn("window.RA7IMNative!.transcribeAudio", self.ui)
         self.assertIn("تفريغ الصوت محليًا", self.ui)
+        self.assertIn("يمكنك إرفاق M4A", self.ui)
 
 
 if __name__ == "__main__":

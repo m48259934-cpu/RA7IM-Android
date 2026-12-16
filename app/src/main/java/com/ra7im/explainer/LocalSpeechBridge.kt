@@ -48,7 +48,7 @@ class LocalSpeechBridge(
 
                 val extension = fileName.substringAfterLast('.', "mp3")
                     .lowercase(Locale.ROOT)
-                    .takeIf { it in setOf("mp3", "wav", "m4a", "flac") } ?: "mp3"
+                    .takeIf { it in setOf("mp3", "wav", "flac") } ?: "mp3"
                 val currentAudioFile = File.createTempFile("ra7im-audio-", ".$extension", appContext.cacheDir)
                 audioFile = currentAudioFile
                 currentAudioFile.writeBytes(audioBytes)
