@@ -61,8 +61,8 @@ def extract_document_text(data, extension):
                                 if value.strip():
                                     paragraphs.append(value.strip())
                         if paragraphs:
-                            output.append('[الشريحة ' + str(index) + ']\n' + '\\n'.join(paragraphs))
-                    return '\\n\\n'.join(output)
+                            output.append('[الشريحة ' + str(index) + ']\n' + '\n'.join(paragraphs))
+                    return '\n\n'.join(output)
                 if extension == '.ods':
                     tables = [node for node in root.iter() if node.tag.endswith('}table')]
                     for table_index, table in enumerate(tables[:50], 1):
@@ -76,7 +76,7 @@ def extract_document_text(data, extension):
                                                 if node.tag.endswith('}p') or node.tag.endswith('}span'))
                                 cells.append(value.strip())
                             output.append('\t'.join(cells))
-                    return '\\n'.join(output)
+                    return '\n'.join(output)
                 paragraphs = []
                 for paragraph in root.iter():
                     if paragraph.tag.endswith('}p') or paragraph.tag.endswith('}h'):
@@ -84,7 +84,7 @@ def extract_document_text(data, extension):
                                         if node.text)
                         if value.strip():
                             paragraphs.append(value.strip())
-                return '\\n'.join(paragraphs)
+                return '\n'.join(paragraphs)
             if extension == '.docx':
                 root = ET.fromstring(archive.read('word/document.xml'))
                 paragraphs = []
