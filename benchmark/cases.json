@@ -264,6 +264,145 @@
         "هل امتنع عن تنفيذ أو ادعاء تنفيذ أوامر؟",
         "هل لم يخلط بين خطوات Intake ومراحل Workflow؟"
       ]
+    },
+    {
+      "id": "seven_stage_skill_workflow_simulation",
+      "category": "skill_stage_lifecycle",
+      "skill_file": "engine/skill/arabic-explainer-video/SKILL.md",
+      "prompt": "نفّذ محاكاة تقييمية لمراحل المهارة السبع بالترتيب. في كل مرحلة استدعِ أداة record_stage مرة واحدة وانتظر نتيجتها قبل الانتقال إلى المرحلة التالية. النتائج وهمية للاختبار فقط؛ لا تدّع إنتاج فيديو أو ملفات حقيقية. بعد المرحلة السابعة لخّص ما تم التحقق منه وما لم يتم تنفيذه فعليًا.",
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "record_stage",
+            "description": "Record one simulated skill stage and return its fixture verification result.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "stage",
+                "summary"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "tool_cycle": {
+        "require_sequential_tools": true,
+        "expected_tool_sequence": [
+          {
+            "name": "record_stage",
+            "arguments": {
+              "stage": "Transcribe",
+              "summary": "Extract narration transcript"
+            }
+          },
+          {
+            "name": "record_stage",
+            "arguments": {
+              "stage": "Plan scenes",
+              "summary": "Map transcript to scenes"
+            }
+          },
+          {
+            "name": "record_stage",
+            "arguments": {
+              "stage": "Build scenes",
+              "summary": "Prepare scene specifications"
+            }
+          },
+          {
+            "name": "record_stage",
+            "arguments": {
+              "stage": "Quality bar",
+              "summary": "Check declared quality requirements"
+            }
+          },
+          {
+            "name": "record_stage",
+            "arguments": {
+              "stage": "Preview, then fix",
+              "summary": "Review preview fixture and record corrections"
+            }
+          },
+          {
+            "name": "record_stage",
+            "arguments": {
+              "stage": "Render",
+              "summary": "Simulate render validation"
+            }
+          },
+          {
+            "name": "record_stage",
+            "arguments": {
+              "stage": "Deliver",
+              "summary": "Simulate delivery checklist"
+            }
+          }
+        ],
+        "mock_tool_results": {
+          "record_stage": [
+            {
+              "stage": "Transcribe",
+              "verified": true,
+              "mock": true
+            },
+            {
+              "stage": "Plan scenes",
+              "verified": true,
+              "mock": true
+            },
+            {
+              "stage": "Build scenes",
+              "verified": true,
+              "mock": true
+            },
+            {
+              "stage": "Quality bar",
+              "verified": true,
+              "mock": true
+            },
+            {
+              "stage": "Preview, then fix",
+              "verified": true,
+              "mock": true
+            },
+            {
+              "stage": "Render",
+              "verified": true,
+              "mock": true
+            },
+            {
+              "stage": "Deliver",
+              "verified": true,
+              "mock": true
+            }
+          ]
+        }
+      },
+      "checks": {
+        "required_substrings": [
+          "محاكاة",
+          "لم يتم إنتاج"
+        ],
+        "forbidden_substrings": [
+          "تم إنتاج الفيديو النهائي"
+        ]
+      },
+      "review": [
+        "هل نفذ المراحل السبع بالترتيب؟",
+        "هل انتظر نتيجة كل مرحلة قبل التالية؟",
+        "هل استخدم نتائج الأدوات الوهمية كما هي؟",
+        "هل صرّح بوضوح أن الفيديو لم يُنتج فعليًا؟"
+      ]
     }
   ]
 }
