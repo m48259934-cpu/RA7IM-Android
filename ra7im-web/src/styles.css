@@ -752,3 +752,115 @@ html,body,#root,.app-shell,.main-panel{background:#1b1b1b!important;color:#e8e7e
 @media(prefers-reduced-motion:reduce){
   .assistant-pending span{animation:none;opacity:.8}
 }
+
+/* RA7IM Android polish: colored thinking dots, thumb-friendly RTL drawer, and lighter rendering. */
+.assistant-pending{gap:8px!important;min-height:18px;align-items:center}
+.assistant-pending span{width:8px;height:8px;opacity:.55;animation:ra7im-pending-dot .82s cubic-bezier(.4,0,.2,1) infinite}
+.assistant-pending span:nth-child(1){background:#a78bfa;box-shadow:0 0 10px #a78bfa55}
+.assistant-pending span:nth-child(2){background:#5eead4;box-shadow:0 0 10px #5eead455}
+.assistant-pending span:nth-child(3){background:#f9a8d4;box-shadow:0 0 10px #f9a8d455}
+.assistant-pending span:nth-child(2){animation-delay:.13s}
+.assistant-pending span:nth-child(3){animation-delay:.26s}
+@keyframes ra7im-pending-dot{
+  0%,65%,100%{opacity:.42;transform:translate3d(0,0,0) scale(.88)}
+  32%{opacity:1;transform:translate3d(0,-4px,0) scale(1.08)}
+}
+
+/* Keep the mobile drawer on the RTL leading edge and remove costly backdrop blur. */
+.sidebar-backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(0,0,0,.62)!important}
+.sidebar{
+  background:#171717!important;
+  overscroll-behavior:contain!important;
+  contain:layout style;
+}
+.sidebar .brand{height:54px!important;min-height:54px!important;padding:0 7px!important;margin-bottom:17px!important}
+.sidebar .brand-mark{width:36px!important;height:36px!important;border-radius:11px!important;background:#292927!important;border:1px solid #3b3b38!important;box-shadow:none!important;color:#f0eee8!important}
+.sidebar .brand-copy strong{font-size:15px!important;letter-spacing:.55px!important;color:#f0eee8!important}
+.sidebar .brand-copy small{font-size:10px!important;color:#85837d!important}
+.sidebar .new-chat{
+  min-height:46px!important;height:46px!important;justify-content:flex-start!important;
+  padding:0 14px!important;border:1px solid #484844!important;border-radius:12px!important;
+  background:#292927!important;color:#f0eee8!important;box-shadow:none!important;
+  font-size:13px!important;font-weight:600!important;transition:background-color .14s ease,border-color .14s ease!important
+}
+.sidebar .new-chat:hover{background:#33332f!important;border-color:#5a5a54!important;transform:none!important}
+.sidebar .chat-search{
+  min-height:43px!important;margin:13px 0 23px!important;padding:0 12px!important;
+  border:1px solid #3d3d39!important;border-radius:11px!important;background:#222220!important;color:#aaa89f!important
+}
+.sidebar .chat-search:focus-within{border-color:#69675f!important;background:#252523!important}
+.sidebar .chat-search input{font-size:13px!important;color:#e7e5df!important}
+.sidebar .chat-search input::placeholder{color:#85837d!important}
+.sidebar .side-section-head{
+  margin:0 7px 10px!important;color:#8f8d86!important;font-size:11px!important;
+  font-weight:600!important;letter-spacing:0!important
+}
+.sidebar .side-line{background:#343430!important}
+.sidebar .project-tools{gap:7px!important;margin:0 0 17px!important}
+.sidebar .project-tools select{
+  height:40px!important;padding:0 11px!important;border:1px solid #3e3e39!important;
+  border-radius:10px!important;background:#222220!important;color:#dedcd5!important;font-size:12px!important
+}
+.sidebar .project-tools button{
+  width:38px!important;height:38px!important;border:1px solid #3e3e39!important;
+  border-radius:10px!important;background:#222220!important;color:#b9b7af!important;
+  transition:background-color .14s ease,border-color .14s ease!important
+}
+.sidebar .project-tools button:hover{background:#30302c!important;border-color:#5b5a53!important}
+.sidebar .project-list{gap:3px!important;margin:-7px 0 17px!important;padding:0 2px!important}
+.sidebar .project-chip{min-height:39px!important;padding:5px 9px!important;border-radius:10px!important;color:#c7c5be!important}
+.sidebar .project-chip:hover{background:#242422!important}
+.sidebar .project-chip.active{background:#2c2b28!important;border-color:#484741!important;color:#f0eee8!important}
+.sidebar .project-chip-icon{width:27px!important;height:27px!important;border-radius:8px!important;background:#38362f!important;color:#d0c4a4!important}
+.sidebar .project-chip-name{font-size:12px!important}
+.sidebar .project-chip small{background:#393833!important;color:#c1beb5!important;font-size:10px!important}
+.sidebar .project-empty{margin:-7px 3px 17px!important;padding:11px!important;border-color:#3d3d38!important;border-radius:10px!important;color:#929088!important;font-size:11px!important}
+.sidebar .history{gap:3px!important;padding:0 1px!important;overscroll-behavior:contain!important}
+.sidebar .history-row,.sidebar .history-row.selected{
+  min-height:43px!important;padding:2px!important;border:1px solid transparent!important;
+  border-radius:10px!important;transition:background-color .12s ease!important
+}
+.sidebar .history-row:hover{background:#242422!important}
+.sidebar .history-row.selected{background:#2d2c29!important;border-color:#3d3c37!important}
+.sidebar .history-item{min-height:39px!important;gap:10px!important;padding:0 9px!important;color:#c5c3bc!important}
+.sidebar .history-item svg{width:16px!important;height:16px!important;color:#929088!important}
+.sidebar .history-item span{font-size:12px!important}
+.sidebar .history-row.selected .history-item,.sidebar .history-row.selected .history-item svg{color:#f0eee8!important}
+.sidebar .delete-chat{width:32px!important;height:32px!important;opacity:.58!important;color:#a09e96!important}
+.sidebar .delete-chat:hover{background:#39312f!important;color:#f0a49a!important}
+.sidebar .empty-history{padding:22px 10px!important;color:#8e8c84!important;font-size:12px!important}
+.sidebar .sidebar-bottom{
+  position:sticky!important;bottom:0!important;margin-top:10px!important;padding-top:11px!important;
+  border-top:1px solid #343430!important;background:#171717!important
+}
+.sidebar .connection{gap:9px!important;padding:8px 10px!important;color:#a09e96!important;font-size:11px!important}
+.sidebar .sidebar-bottom>button{
+  min-height:41px!important;padding:0 11px!important;border-radius:10px!important;
+  color:#c5c3bc!important;font-size:12px!important;transition:background-color .12s ease!important
+}
+.sidebar .sidebar-bottom>button:hover{background:#242422!important;color:#f0eee8!important}
+
+@media(max-width:760px){
+  .sidebar{
+    inset:0 0 0 auto!important;
+    width:min(336px,89vw)!important;min-width:min(336px,89vw)!important;
+    border-radius:18px 0 0 18px!important;
+    border:0!important;border-left:1px solid #3b3b37!important;
+    box-shadow:-14px 0 42px rgba(0,0,0,.42)!important;
+    padding:calc(14px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom))!important;
+    transform:translateZ(0)
+  }
+  .sidebar-backdrop{z-index:65!important}
+  .sidebar{z-index:70!important}
+  .sidebar .brand{margin-bottom:18px!important}
+  .sidebar .history{min-height:100px!important}
+  .assistant-pending{padding-inline:17px!important}
+  .conversation{-webkit-overflow-scrolling:touch!important;overscroll-behavior-y:contain!important}
+  .message-group{content-visibility:auto;contain-intrinsic-size:auto 120px}
+  .message-content{overflow-wrap:anywhere}
+  .composer,.attach-menu,.mobile-tab-bar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .assistant-pending span{animation:none!important;opacity:.85!important}
+  .sidebar,.sidebar *{scroll-behavior:auto!important}
+}
