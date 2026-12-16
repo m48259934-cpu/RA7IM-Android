@@ -57,6 +57,7 @@ type TaskCard = {
   stages?: any[];
   stage_progress?: any[];
   events?: any[];
+  approving?: boolean;
 };
 type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
 type DocumentPreview = { attachment_id: string; name: string; content: string; total_chars: number; next_offset: number; eof: boolean; loading: boolean; error: string };
@@ -692,6 +693,33 @@ export default function App() {
       );
     } catch (error) {
       setNotice('تم حفظ الموافقة، لكن تعذر إرسال طلب المتابعة. يمكنك المحاولة مجددًا: ' + errorText(error));
+    }
+  }
+
+  async function approveExecutionTask(task: TaskCard) {
+    if (task.state !== 'awaiting_approval' || task.plan_status !== 'ready_for_review') return;
+    setTasks(old => old.map(item => item.task_id === task.task_id ? { ...item, approving: true } : item));
+    try {
+      const response = await fetch(apiBase + '/api/tasks/' + encodeURIComponent(task.task_id) + '/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approved: true })
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'تعذرت الموافقة على الخطة');
+      await loadTasks();
+      setNotice('تم اعتماد الخطة. يجري الآن إبلاغ Gemini ببدء التنفيذ.');
+      await send(
+        'أوافق صراحةً على تنفيذ الخطة المعتمدة للمهمة ذات task_id=' + task.task_id +
+        '. ابدأ باستدعاء get_execution_task لقراءة الخطة وسجل التنفيذ. ' +
+        'اقرأ تعليمات المهارة اللازمة باستخدام read_task_skill_file مع task_id نفسه. ' +
+        'بعد ذلك نفّذ مرحلة واحدة مؤهلة فقط في كل مرة، وراجع نتيجة كل مرحلة قبل الانتقال إلى التالية. ' +
+        'لا تعِد أي مرحلة verified أو أي أمر مكتمل، وتوقف عند أي فشل أو حالة غير مؤكدة.'
+      );
+    } catch (error) {
+      setNotice('تعذرت الموافقة أو متابعة المهمة: ' + errorText(error));
+    } finally {
+      setTasks(old => old.map(item => item.task_id === task.task_id ? { ...item, approving: false } : item));
     }
   }
 
@@ -1363,8 +1391,18 @@ export default function App() {
                       const completed = progress.filter((x: any) => ['verified','completed'].includes(String(x?.status))).length;
                       const failed = String(task.state) === 'failed';
                       const running = ['running','verifying','approved','analyzing','checking','planning'].includes(String(task.state));
+                      const recoveryPrepared = (task.events || []).some((event: any) => event?.event === 'task_recovery_prepared');
+                      const canApprove = task.state === 'awaiting_approval' && task.plan_status === 'ready_for_review' && !recoveryPrepared;
                       return <div className="agent-task-progress" key={task.task_id}>
                         <div className="agent-task-line"><b>{task.skill_name || 'مهمة RA7IM'}</b><small>{stages.length ? completed + ' من ' + stages.length + ' مراحل' : (task.summary || task.state || 'قيد التحضير')}</small></div>
+                        {task.summary && <p className="agent-task-summary">{task.summary}</p>}
+                        {canApprove && stages.length > 0 && <ol className="agent-task-plan-stages">
+                          {stages.map((stage: any, index: number) => <li key={String(stage?.stage_id || index)}>{String(stage?.title || stage?.name || stage?.description || ('المرحلة ' + (index + 1)))}</li>)}
+                        </ol>}
+                        {canApprove && task.reasons?.length > 0 && <ul className="agent-task-plan-reasons">{task.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>}
+                        {canApprove && <button type="button" className="task-approval-button" onClick={() => approveExecutionTask(task)} disabled={busy || !!task.approving}>
+                          {task.approving ? 'جارٍ اعتماد الخطة...' : 'موافقة على الخطة وبدء التنفيذ'}
+                        </button>}
                         {stages.length > 0 && <div className="activity-progress" role="progressbar" aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={completed}><span style={{width: (Math.min(100, completed / stages.length * 100)) + '%'}} /></div>}
                         {failed && <small className="agent-task-error">توقفت المهمة وتحتاج إلى مراجعة.</small>}
                         {failed && (task.events || []).some((event: any) => event?.event === 'interrupted_after_restart') && (
