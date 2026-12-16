@@ -246,7 +246,7 @@ def _record_skill_source_read(reads, skill_id, path, offset, result):
     if not isinstance(eof, bool) or eof != (next_offset == total_chars):
         raise ValueError("Skill source EOF marker is inconsistent")
 
-    key = (skill_id, path.replace("\\\\", "/"))
+    key = (skill_id, path.replace(chr(92), "/"))
     previous = reads.get(key)
     if offset == 0:
         previous = {"next_offset": 0, "total_chars": total_chars, "complete": False}
