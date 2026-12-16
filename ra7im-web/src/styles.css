@@ -654,3 +654,6 @@ html,body,#root,.app-shell,.main-panel{background:#1b1b1b!important;color:#e8e7e
 @media(prefers-reduced-motion:no-preference){
  .message,.message-group{animation:none!important}
 }
+
+/* Keep only actionable review/recovery panels; suppress passive task activity. */
+.agent-activity:has(.project-change-review),.agent-activity:has(.task-recovery-button){display:block!important}
