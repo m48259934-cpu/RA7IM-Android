@@ -271,7 +271,7 @@ export default function App() {
         if (event.question) {
           const questionText = String(event.question).trim();
           const optionLines = Array.isArray(event.options) && event.options.length
-            ? '\\n\\nالخيارات: ' + event.options.map(String).join('، ')
+            ? '\n\nالخيارات: ' + event.options.map(String).join('، ')
             : '';
           const questionMessage: Message = { role: 'assistant', text: questionText + optionLines };
           // Preserve the exact question in the transcript for the next model turn.
