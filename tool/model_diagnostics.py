@@ -31,8 +31,9 @@ def probe_model_endpoint(config, timeout=20):
         with urlopen(request, timeout=timeout) as response:
             status = response.status
             result = json.loads(response.read().decode("utf-8"))
-        choices = result.get("choices")
-        message = choices[0].get("message") if isinstance(choices, list) and choices else None
+        choices = result.get("choices") if isinstance(result, dict) else None
+        first_choice = choices[0] if isinstance(choices, list) and choices else None
+        message = first_choice.get("message") if isinstance(first_choice, dict) else None
         valid = isinstance(message, dict) and (
             isinstance(message.get("content"), str) or isinstance(message.get("tool_calls"), list)
         )
