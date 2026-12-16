@@ -40,7 +40,7 @@ DEPENDENCY_PATTERNS = [
 
 LABEL_PATTERN = re.compile(
     r"(?i)(?<![\w-])"
-    r"(input|inputs|required input|user input|"
+    r"(input|inputs|required input|user input|optional input|optional inputs|"
     r"output|outputs|result|deliverable|livrable|livrables|"
     r"المدخلات|المدخل|المخرجات|المخرج|النتيجة|"
     r"entradas|entrada|entrées|entrée|entrees|entree|eingaben|eingabe|"
@@ -124,7 +124,7 @@ def _source_lines(files, markdown_only=False):
 # Structured skill metadata uses a deliberately small, safe data-only parser.
 # YAML is loaded with safe_load; no constructors, imports, or skill code run.
 INPUT_KEYS = {
-    "input", "inputs", "required_input", "required_inputs",
+    "input", "inputs", "required_input", "required_inputs", "optional input", "optional inputs",
     "optional_input", "optional_inputs", "user_input", "user_inputs",
     "parameters", "parametres", "parametros", "entradas", "entrada", "entrées", "entrée",
     "entrees", "entree", "eingaben", "eingabe",
@@ -312,7 +312,7 @@ def _extract_section_labeled(skill_lines):
     found = []
     section_pattern = re.compile(
         r"^(?:#{1,6}\s+)?"
-        r"(input|inputs|required input|user input|"
+        r"(input|inputs|required input|user input|optional input|optional inputs|"
         r"output|outputs|result|deliverable|"
         r"entradas|entrada|entrées|entrée|entrees|entree|eingaben|eingabe|"
         r"salidas|salida|sorties|sortie|ausgaben|ausgabe|livrable|livrables|"
