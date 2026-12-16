@@ -70,6 +70,14 @@ class ToolSchemaValidationTests(unittest.TestCase):
                 {"path": "SKILL.md", "offset": True},
             )
 
+    def test_task_skill_file_can_be_read_by_saved_task_id(self):
+        result = validate_tool_arguments(
+            "read_task_skill_file",
+            {"task_id": "a" * 32, "path": "references/guide.md", "offset": 0},
+        )
+        self.assertEqual(result["task_id"], "a" * 32)
+        self.assertEqual(result["path"], "references/guide.md")
+
     def test_execution_task_inspection_requires_a_full_task_id(self):
         with self.assertRaises(ValueError):
             validate_tool_arguments(
