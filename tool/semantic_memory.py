@@ -172,3 +172,19 @@ def format_semantic_memory_context(results):
             )
         )
     return "\n".join(lines)[:7000]
+
+
+def delete_semantic_conversation(conversation_id, db_path=None):
+    """Delete semantic excerpts when their source conversation is deleted."""
+    if not _valid_conversation_id(conversation_id):
+        raise ValueError("Invalid conversation ID")
+    db = _connect(db_path)
+    try:
+        with db:
+            cursor = db.execute(
+                "DELETE FROM semantic_memory WHERE conversation_id=?",
+                (conversation_id,),
+            )
+        return cursor.rowcount
+    finally:
+        db.close()
