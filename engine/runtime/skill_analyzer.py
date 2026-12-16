@@ -494,7 +494,7 @@ def _extract_stages(skill_lines):
     ]
 
     markdown_heading_pattern = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
-    plain_section_heading_pattern = re.compile(r"^(.{2,80}?)\s*[:：]\s*$")
+    plain_section_heading_pattern = re.compile(r"^()(.{2,80}?)\s*[:：]\s*$")
     numbered_heading = re.compile(
         r"^(?:\d+[\).:]?\s+|step\s+\d+\b|phase\s+\d+\b|"
         r"étape\s+\d+\b|paso\s+\d+\b|schritt\s+\d+\b|"
