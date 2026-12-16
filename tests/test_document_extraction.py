@@ -58,7 +58,7 @@ class DocumentExtractionTests(unittest.TestCase):
                             '<draw:page><text:p>شريحة أولى</text:p></draw:page>'
                             '</office:presentation></office:body></office:document-content>')
         self.assertIn('محتوى المستند', extract_document_text(self._archive({'content.xml': text_xml}), '.odt'))
-        self.assertIn('اسم\\tقيمة', extract_document_text(self._archive({'content.xml': sheet_xml}), '.ods'))
+        self.assertIn('اسم\tقيمة', extract_document_text(self._archive({'content.xml': sheet_xml}), '.ods'))
         self.assertIn('شريحة أولى', extract_document_text(self._archive({'content.xml': presentation_xml}), '.odp'))
         for extension in ('.odt', '.ods', '.odp'):
             self.assertIn(extension, DOCUMENT_EXTENSIONS)
