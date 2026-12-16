@@ -55,6 +55,7 @@ type TaskCard = {
   reasons?: string[];
   stages?: any[];
   stage_progress?: any[];
+  events?: any[];
 };
 type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
 type DocumentPreview = { attachment_id: string; name: string; content: string; total_chars: number; next_offset: number; eof: boolean; loading: boolean; error: string };
@@ -223,7 +224,8 @@ export default function App() {
           summary: plan.summary || t.summary,
           reasons: plan.reasons || t.reasons || [],
           stages: plan.stages || t.stages || [],
-          stage_progress: t.stage_progress || plan.stage_progress || []
+          stage_progress: t.stage_progress || plan.stage_progress || [],
+          events: Array.isArray(t.events) ? t.events : []
         };
       }).filter((t: TaskCard) => !!t.task_id);
       setTasks(normalized);
@@ -536,6 +538,38 @@ export default function App() {
     } catch (error) {
       setProjectChanges(old => old.map(item => item.draft_id === change.draft_id
         ? { ...item, preview_loading: false, error: errorText(error) } : item));
+    }
+  }
+
+  async function prepareTaskRecovery(task: TaskCard) {
+    try {
+      const response = await fetch(apiBase + '/api/tasks/' + encodeURIComponent(task.task_id) + '/recover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prepare: true })
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'تعذر تجهيز الاستعادة');
+      await loadTasks();
+      setNotice('تم تجهيز استعادة المهمة. راجعها ثم وافق على استكمالها.');
+    } catch (error) {
+      setNotice('تعذر استعادة المهمة: ' + errorText(error));
+    }
+  }
+
+  async function approveTaskRecovery(task: TaskCard) {
+    try {
+      const response = await fetch(apiBase + '/api/tasks/' + encodeURIComponent(task.task_id) + '/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approved: true })
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'تعذرت الموافقة');
+      await loadTasks();
+      setNotice('تمت الموافقة على الاستعادة. لم يبدأ التنفيذ تلقائيًا؛ سيكمل الوكيل المراحل المتبقية.');
+    } catch (error) {
+      setNotice('تعذرت الموافقة على الاستعادة: ' + errorText(error));
     }
   }
 
@@ -1043,6 +1077,16 @@ export default function App() {
                         <div className="agent-task-line"><b>{task.skill_name || 'مهمة RA7IM'}</b><small>{stages.length ? completed + ' من ' + stages.length + ' مراحل' : (task.summary || task.state || 'قيد التحضير')}</small></div>
                         {stages.length > 0 && <div className="activity-progress" role="progressbar" aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={completed}><span style={{width: (Math.min(100, completed / stages.length * 100)) + '%'}} /></div>}
                         {failed && <small className="agent-task-error">توقفت المهمة وتحتاج إلى مراجعة.</small>}
+                        {failed && (task.events || []).some((event: any) => event?.event === 'interrupted_after_restart') && (
+                          <button type="button" className="task-recovery-button" onClick={() => prepareTaskRecovery(task)}>
+                            تجهيز استعادة المهمة
+                          </button>
+                        )}
+                        {task.state === 'awaiting_approval' && (task.events || []).some((event: any) => event?.event === 'task_recovery_prepared') && (
+                          <button type="button" className="task-recovery-button" onClick={() => approveTaskRecovery(task)}>
+                            أوافق على استكمال المهمة
+                          </button>
+                        )}
                         {!failed && !running && task.state === 'completed' && <small className="agent-task-done">اكتملت المهمة.</small>}
                       </div>;
                     })}
