@@ -203,54 +203,59 @@ OUTPUT_TEXT_EXTENSIONS = {
     ".html", ".htm", ".py", ".js", ".ts", ".tsx", ".jsx", ".css",
     ".yaml", ".yml", ".log", ".sql", ".toml", ".ini",
 }
-OUTPUT_EXCLUDED_DIRS = {
-    ".git", ".venv", "venv", "node_modules", "__pycache__",
-    ".pytest_cache", ".runtime_home", ".runtime_tmp",
-}
-MAX_OUTPUT_FILES = 2000
+MAX_OUTPUT_FILES = 200
 MAX_OUTPUT_BYTES = 500 * 1024 * 1024
 MAX_OUTPUT_READ = 512 * 1024
 
 
-def _task_output_root(task_id):
-    from engine.runtime.skill_workspace import get_workspace
+def _verified_artifact_paths(task_id):
+    from engine.runtime.execution_controller import controller
 
-    workspace = get_workspace(task_id)
-    raw = workspace / "outputs"
-    if raw.is_symlink() or not raw.exists() or not raw.is_dir():
-        raise ValueError("مجلد مخرجات المهمة غير موجود أو غير آمن")
-    root = raw.resolve(strict=True)
-    if root.parent != workspace.resolve(strict=True):
-        raise ValueError("مسار مخرجات المهمة غير آمن")
-    return root
+    task = controller.get_task(task_id)
+    verification = task.get("verification_result")
+    if task.get("state") != "completed" or not isinstance(verification, dict) or verification.get("ok") is not True:
+        raise ValueError("لا يمكن عرض المخرجات قبل اكتمال التحقق النهائي بنجاح")
+    artifacts = verification.get("artifacts")
+    if not isinstance(artifacts, list):
+        return []
+    return [item for item in artifacts if isinstance(item, str)]
 
 
-def _safe_output_path(task_id, relative):
+def _safe_task_artifact_path(task_id, relative, artifacts=None):
     if not isinstance(relative, str) or not relative.strip():
         raise ValueError("مسار المخرج غير صالح")
     if "\\" in relative or "\x00" in relative:
         raise ValueError("صيغة مسار المخرج غير مسموحة")
     raw = Path(relative)
-    if raw.is_absolute() or any(part in ("", ".", "..") for part in raw.parts):
+    if raw.is_absolute() or not raw.parts or any(part in ("", ".", "..") for part in raw.parts):
         raise ValueError("المسار المطلق أو الرجوع للخلف غير مسموح")
-    if any(
-        part.startswith(".")
-        or part.casefold() in BLOCKED
-        or Path(part).suffix.casefold() in BLOCKED_SUFFIXES
-        for part in raw.parts
+    if (
+        raw.parts[0] == "inputs"
+        or any(
+            part.startswith(".")
+            or part.casefold() in BLOCKED
+            or Path(part).suffix.casefold() in BLOCKED_SUFFIXES
+            for part in raw.parts
+        )
     ):
         raise ValueError("الوصول إلى الملفات المخفية أو الحساسة ممنوع")
 
-    root = _task_output_root(task_id)
-    candidate = root.joinpath(*raw.parts)
-    current = root
+    allowed = artifacts if artifacts is not None else _verified_artifact_paths(task_id)
+    if relative not in allowed:
+        raise ValueError("الملف ليس ضمن المخرجات التي اجتازت التحقق")
+
+    from engine.runtime.skill_workspace import get_workspace
+
+    workspace = get_workspace(task_id).resolve(strict=True)
+    candidate = workspace.joinpath(*raw.parts)
+    current = workspace
     for part in raw.parts:
         current = current / part
         if current.is_symlink():
             raise ValueError("الروابط الرمزية غير مسموحة في المخرجات")
     resolved = candidate.resolve(strict=True)
-    if not _inside(resolved, root) or not resolved.is_file():
-        raise ValueError("ملف المخرج غير موجود")
+    if not _inside(resolved, workspace) or not resolved.is_file():
+        raise ValueError("ملف المخرج غير موجود داخل مساحة المهمة")
     size = resolved.stat().st_size
     if size <= 0 or size > MAX_OUTPUT_BYTES:
         raise ValueError("حجم ملف المخرج غير صالح")
@@ -276,51 +281,35 @@ def list_task_outputs(task_id, limit=200):
     if not 1 <= limit <= MAX_OUTPUT_FILES:
         raise ValueError("حد عدد المخرجات خارج النطاق")
 
-    root = _task_output_root(task_id)
+    artifacts = _verified_artifact_paths(task_id)
     results = []
+    seen = set()
     total_bytes = 0
-    for current, dirs, names in os.walk(root, followlinks=False):
-        current_path = Path(current)
-        safe_dirs = []
-        for name in dirs:
-            child = current_path / name
-            if name.startswith(".") or name in OUTPUT_EXCLUDED_DIRS or child.is_symlink():
-                continue
-            safe_dirs.append(name)
-        dirs[:] = safe_dirs
-
-        for name in sorted(names):
-            item = current_path / name
-            if item.is_symlink() or name.startswith(".") or not item.is_file():
-                continue
-            if name.casefold() in BLOCKED or item.suffix.casefold() in BLOCKED_SUFFIXES:
-                continue
-            try:
-                resolved = item.resolve(strict=True)
-                if not _inside(resolved, root):
-                    continue
-                size = resolved.stat().st_size
-                if size <= 0:
-                    continue
-                total_bytes += size
-                if total_bytes > MAX_OUTPUT_BYTES:
-                    raise ValueError("إجمالي حجم المخرجات يتجاوز الحد المسموح")
-                relative = resolved.relative_to(root).as_posix()
-                results.append({
-                    "path": relative,
-                    "name": resolved.name,
-                    "size": size,
-                    "sha256": _hash_output(resolved),
-                    "content_type": guess_type(resolved.name)[0] or "application/octet-stream",
-                    "download_url": (
-                        f"/api/tasks/{task_id}/outputs/{quote(relative, safe='/')}"
-                    ),
-                })
-                if len(results) >= limit:
-                    return {"ok": True, "task_id": task_id, "outputs": results,
-                            "count": len(results), "truncated": True}
-            except OSError:
-                continue
+    for relative in artifacts:
+        if relative in seen:
+            continue
+        seen.add(relative)
+        try:
+            target = _safe_task_artifact_path(task_id, relative, artifacts)
+        except (ValueError, OSError):
+            continue
+        size = target.stat().st_size
+        total_bytes += size
+        if total_bytes > MAX_OUTPUT_BYTES:
+            raise ValueError("إجمالي حجم المخرجات يتجاوز الحد المسموح")
+        results.append({
+            "path": relative,
+            "name": target.name,
+            "size": size,
+            "sha256": _hash_output(target),
+            "content_type": guess_type(target.name)[0] or "application/octet-stream",
+            "download_url": (
+                f"/api/tasks/{task_id}/outputs/{quote(relative, safe='/')}"
+            ),
+        })
+        if len(results) >= limit:
+            return {"ok": True, "task_id": task_id, "outputs": results,
+                    "count": len(results), "truncated": len(artifacts) > len(results)}
 
     return {"ok": True, "task_id": task_id, "outputs": results,
             "count": len(results), "truncated": False}
@@ -331,7 +320,7 @@ def read_task_output(task_id, path, offset=0, limit=8000):
         raise ValueError("موضع القراءة غير صالح")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 8000:
         raise ValueError("حجم جزء القراءة خارج النطاق")
-    target = _safe_output_path(task_id, path)
+    target = _safe_task_artifact_path(task_id, path)
     if target.suffix.casefold() not in OUTPUT_TEXT_EXTENSIONS:
         raise ValueError("قراءة المحتوى النصي غير متاحة لهذا النوع من الملفات")
     if target.stat().st_size > MAX_OUTPUT_READ:
@@ -344,7 +333,7 @@ def read_task_output(task_id, path, offset=0, limit=8000):
     return {
         "ok": True,
         "task_id": task_id,
-        "path": target.relative_to(_task_output_root(task_id)).as_posix(),
+        "path": path,
         "offset": offset,
         "next_offset": next_offset,
         "total_chars": len(content),
@@ -354,8 +343,7 @@ def read_task_output(task_id, path, offset=0, limit=8000):
 
 
 def resolve_task_output(task_id, path):
-    return _safe_output_path(task_id, path)
-
+    return _safe_task_artifact_path(task_id, path)
 
 
 TOOLS = {
