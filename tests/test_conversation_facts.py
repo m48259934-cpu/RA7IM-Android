@@ -39,6 +39,7 @@ class ConversationFactsTests(unittest.TestCase):
         self.assertEqual(facts[0]["conversation_id"], self.conversation_id)
         self.assertEqual(facts[0]["message_index"], 0)
         self.assertIn("أفضل الردود", facts[0]["source_text"])
+        self.assertIn("ngrams", facts[0]["match_method"])
 
     def test_sync_is_idempotent_and_preserves_distinct_versions(self):
         save_conversation({
