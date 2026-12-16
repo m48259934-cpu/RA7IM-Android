@@ -1052,12 +1052,13 @@ class Handler(BaseHTTPRequestHandler):
                 })
 
             from engine.runtime.skill_workspace import prepare_workspace
-            workspace_info = prepare_workspace(
+            workspace_info_from_prepare = prepare_workspace(
                 skill_id_clean,
                 task_id,
                 attachments,
                 skill_attachment_id=skill_attachment_id,
             )
+            workspace_info = workspace_info_from_prepare
             if existing_task is None:
                 controller.transition(task_id, "planning")
             else:
@@ -1065,6 +1066,19 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(existing_workspace, dict):
                     raise ValueError("Existing task workspace metadata is missing")
                 workspace_info = dict(existing_workspace)
+                previous_attachments = workspace_info.get("attachments", [])
+                if not isinstance(previous_attachments, list):
+                    previous_attachments = []
+                new_attachments = (
+                    workspace_info_from_prepare.get("attachments", [])
+                    if isinstance(workspace_info_from_prepare, dict) else []
+                )
+                merged_attachments = {
+                    item.get("path"): item
+                    for item in previous_attachments + new_attachments
+                    if isinstance(item, dict) and isinstance(item.get("path"), str)
+                }
+                workspace_info["attachments"] = list(merged_attachments.values())
                 workspace_info["resumed"] = True
 
             analysis = analyze_skill_data(skill_data)
