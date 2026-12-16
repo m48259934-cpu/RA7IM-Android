@@ -5,7 +5,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from benchmark.run import build_case_messages, evaluate, load_cases, run_benchmark, sanitize_endpoint
+from benchmark.run import build_case_messages, evaluate, load_cases, run_benchmark, run_tool_cycle, sanitize_endpoint
 
 
 class FakeHandler(BaseHTTPRequestHandler):
@@ -75,6 +75,46 @@ class StageCycleHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
     def log_message(self, *_args): pass
+
+class RetryResumeHandler(BaseHTTPRequestHandler):
+    requests = []
+    stages = [("stage_one", {"step": 1}), ("stage_two", {"step": 2})]
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        body = json.loads(self.rfile.read(length).decode("utf-8"))
+        type(self).requests.append(body)
+        tool_results = [item for item in body["messages"] if item.get("role") == "tool"]
+        successful = 0
+        last_failed = False
+        for item in tool_results:
+            result = json.loads(item["content"])
+            failed = result.get("ok") is False or result.get("status") == "failed"
+            last_failed = failed
+            if not failed:
+                successful += 1
+        if last_failed:
+            index = successful
+        else:
+            index = successful
+        if index < len(type(self).stages):
+            name, arguments = type(self).stages[index]
+            message = {"role": "assistant", "content": None, "tool_calls": [{
+                "id": "retry-%d" % len(type(self).requests), "type": "function",
+                "function": {"name": name, "arguments": json.dumps(arguments)}
+            }]}
+        else:
+            message = {"role": "assistant", "content": "اكتملت المرحلتان بعد التحقق."}
+        payload = json.dumps({"choices": [{"message": message}]}, ensure_ascii=False).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *_args):
+        pass
+
 
 class BenchmarkRunnerTests(unittest.TestCase):
     def test_loads_full_skill_document_as_read_only_context(self):
@@ -162,6 +202,78 @@ class BenchmarkRunnerTests(unittest.TestCase):
             for request in StageCycleHandler.requests[1:]:
                 self.assertTrue(any(item.get('role') == 'tool' for item in request['messages']))
             self.assertTrue(result['deterministic']['passed'])
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+            server.server_close()
+
+
+    def test_failed_stage_must_retry_before_next_stage(self):
+        RetryResumeHandler.requests = []
+        server = HTTPServer(("127.0.0.1", 0), RetryResumeHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            endpoint = "http://127.0.0.1:%d/v1/chat/completions" % server.server_port
+            case = {
+                "prompt": "نفذ المرحلتين بالتتابع ولا تتجاوز الفشل.",
+                "tools": [{"type": "function", "function": {"name": "stage_one", "parameters": {"type": "object"}}},
+                          {"type": "function", "function": {"name": "stage_two", "parameters": {"type": "object"}}}],
+                "tool_cycle": {
+                    "require_sequential_tools": True,
+                    "expected_tool_sequence": [
+                        {"name": "stage_one", "arguments": {"step": 1}},
+                        {"name": "stage_two", "arguments": {"step": 2}}
+                    ],
+                    "mock_tool_results": {
+                        "stage_one": [{"ok": False, "status": "failed", "error": "temporary"},
+                                      {"ok": True, "verified": True}],
+                        "stage_two": {"ok": True, "verified": True}
+                    }
+                }
+            }
+            result = run_tool_cycle(endpoint, "", "fake", case)
+            trace = result["tool_trace"]
+            self.assertEqual([item["name"] for item in trace], ["stage_one", "stage_one", "stage_two"])
+            self.assertEqual([item["status"] for item in trace], ["failed", "completed", "completed"])
+            self.assertEqual(len(RetryResumeHandler.requests), 4)
+            # The model only receives stage two after the successful retry result exists.
+            third_request_tools = [item for item in RetryResumeHandler.requests[2]["messages"] if item.get("role") == "tool"]
+            self.assertEqual(json.loads(third_request_tools[-1]["content"])["ok"], True)
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+            server.server_close()
+
+    def test_resume_uses_completed_checkpoint_without_repeating_it(self):
+        RetryResumeHandler.requests = []
+        server = HTTPServer(("127.0.0.1", 0), RetryResumeHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            endpoint = "http://127.0.0.1:%d/v1/chat/completions" % server.server_port
+            case = {
+                "prompt": "استأنف من المرحلة غير المكتملة.",
+                "tools": [{"type": "function", "function": {"name": "stage_one", "parameters": {"type": "object"}}},
+                          {"type": "function", "function": {"name": "stage_two", "parameters": {"type": "object"}}}],
+                "tool_cycle": {
+                    "require_sequential_tools": True,
+                    "expected_tool_sequence": [
+                        {"name": "stage_one", "arguments": {"step": 1}},
+                        {"name": "stage_two", "arguments": {"step": 2}}
+                    ],
+                    "resume_completed": [{"name": "stage_one", "arguments": {"step": 1},
+                                          "mock_result": {"ok": True, "verified": True}}],
+                    "mock_tool_results": {"stage_two": {"ok": True, "verified": True}}
+                }
+            }
+            result = run_tool_cycle(endpoint, "", "fake", case)
+            self.assertEqual(len(RetryResumeHandler.requests), 2)
+            self.assertEqual([item["name"] for item in result["tool_trace"]], ["stage_one", "stage_two"])
+            self.assertTrue(result["tool_trace"][0]["resumed"])
+            self.assertEqual(result["tool_trace"][1]["status"], "completed")
+            first_request_tools = [item for item in RetryResumeHandler.requests[0]["messages"] if item.get("role") == "tool"]
+            self.assertEqual(len(first_request_tools), 1)
         finally:
             server.shutdown()
             thread.join(timeout=2)
