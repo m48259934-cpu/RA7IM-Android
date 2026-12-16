@@ -1,0 +1,83 @@
+import unittest
+from unittest.mock import patch
+
+from engine.runtime.environment_checker import _probe
+from engine.runtime.skill_analyzer import analyze_skill_data
+
+
+class GenericSkillDependencyTests(unittest.TestCase):
+    def test_manifest_dependencies_are_not_limited_to_known_video_tools(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "generic-manifest-skill",
+            "skill_md": "# Generic skill",
+            "files": [
+                {
+                    "path": "SKILL.md",
+                    "kind": "text",
+                    "content": "# Generic skill\nUse the manifests to resolve dependencies.",
+                },
+                {
+                    "path": "package.json",
+                    "kind": "text",
+                    "content": (
+                        '{\n'
+                        '  "dependencies": {\n'
+                        '    "custom-render-kit": "^2.1.0",\n'
+                        '    "@scope/asset-tool": "1.0.0"\n'
+                        '  }\n'
+                        '}'
+                    ),
+                },
+                {
+                    "path": "requirements.txt",
+                    "kind": "text",
+                    "content": "specialized-python-lib>=1.2\n",
+                },
+                {
+                    "path": "Cargo.toml",
+                    "kind": "text",
+                    "content": '[dependencies]\nimage_pipeline = "0.4"\n',
+                },
+            ],
+        })
+
+        names = {item["name"] for item in result["dependencies"]}
+        self.assertTrue({
+            "custom-render-kit",
+            "@scope/asset-tool",
+            "specialized-python-lib",
+            "image_pipeline",
+        }.issubset(names))
+
+    def test_unknown_executable_is_discovered_without_running_it(self):
+        with patch(
+            "engine.runtime.environment_checker.shutil.which",
+            return_value="/usr/local/bin/custom-renderer",
+        ), patch(
+            "engine.runtime.environment_checker.subprocess.run"
+        ) as run:
+            result = _probe("custom-renderer")
+
+        self.assertEqual(result["status"], "available")
+        self.assertEqual(result["probe"], "generic_executable_discovery")
+        self.assertIsNone(result["operational"])
+        run.assert_not_called()
+
+    def test_unknown_dependency_is_reported_as_unknown_not_missing(self):
+        with patch(
+            "engine.runtime.environment_checker.shutil.which",
+            return_value=None,
+        ), patch(
+            "engine.runtime.environment_checker.importlib.util.find_spec",
+            return_value=None,
+        ):
+            result = _probe("unknown-specialized-tool")
+
+        self.assertEqual(result["status"], "unknown")
+        self.assertIsNone(result["operational"])
+        self.assertEqual(result["verification_status"], "unsupported_probe")
+
+
+if __name__ == "__main__":
+    unittest.main()
