@@ -160,7 +160,7 @@ def _extract_section_labeled(skill_lines):
 
             text = following["text"].strip()
 
-            next_heading = re.match(r"^#{1,6}\\s+", text)
+            next_heading = re.match(r"^#{1,6}\s+", text)
             if next_heading:
                 break
 
