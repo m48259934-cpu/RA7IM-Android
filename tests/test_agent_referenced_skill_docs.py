@@ -46,6 +46,16 @@ class ReferencedSkillDocumentationTests(unittest.TestCase):
             ["references/workflow.md"],
         )
 
+    def test_extracts_reference_definitions_with_plain_targets_and_indentation(self):
+        content = (
+            "   [setup]: references/setup.yaml \"Setup details\"\n"
+            "[workflow]: docs/workflow.md\n"
+        )
+        self.assertEqual(
+            _extract_skill_document_references(content, "SKILL.md"),
+            ["references/setup.yaml", "docs/workflow.md"],
+        )
+
     def test_resolves_nested_links_without_escaping_skill_root(self):
         content = "[Details](details.md) [Root](../overview.md) [Escape](../../outside.md)"
         self.assertEqual(
