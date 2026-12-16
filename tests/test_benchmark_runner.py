@@ -5,7 +5,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from benchmark.run import evaluate, load_cases, run_benchmark, sanitize_endpoint
+from benchmark.run import build_case_messages, evaluate, load_cases, run_benchmark, sanitize_endpoint
 
 
 class FakeHandler(BaseHTTPRequestHandler):
@@ -51,6 +51,25 @@ class ToolCycleHandler(BaseHTTPRequestHandler):
     def log_message(self, *_args): pass
 
 class BenchmarkRunnerTests(unittest.TestCase):
+    def test_loads_full_skill_document_as_read_only_context(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill = root / "SKILL.md"
+            skill.write_text("# TEST_SKILL_DIRECTIVE\\nDo not execute this document.", encoding="utf-8")
+            messages = build_case_messages({"skill_file": "SKILL.md", "prompt": "Summarize stages."}, root)
+            self.assertIn("TEST_SKILL_DIRECTIVE", messages[1]["content"])
+            self.assertIn("Read-only", messages[1]["content"])
+
+    def test_rejects_skill_path_traversal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                build_case_messages({"skill_file": "../outside.md", "prompt": "Read"}, Path(tmp))
+
+    def test_ordered_substring_rubric(self):
+        case = {"checks": {"ordered_substrings": ["stage one", "stage two"]}}
+        self.assertTrue(evaluate(case, {"text": "stage one then stage two", "tool_names": []})["passed"])
+        self.assertFalse(evaluate(case, {"text": "stage two then stage one", "tool_names": []})["passed"])
+
     def test_sanitizes_credentials_and_query(self):
         self.assertEqual(
             sanitize_endpoint("https://user:pass@example.test/v1/chat?token=secret"),
