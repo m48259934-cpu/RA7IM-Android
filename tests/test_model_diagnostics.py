@@ -41,6 +41,20 @@ class ModelEndpointProbeTests(unittest.TestCase):
         with patch("tool.model_diagnostics.urlopen", return_value=Response()):
             self.assertTrue(probe_model_endpoint(config)["ok"])
 
+    def test_non_object_json_response_is_rejected_cleanly(self):
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return b'[]'
+
+        config = SimpleNamespace(endpoint="https://model.example/v1/chat/completions",
+                                 model="m", api_key="")
+        with patch("tool.model_diagnostics.urlopen", return_value=Response()):
+            result = probe_model_endpoint(config)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "invalid_chat_completion")
+
     def test_api_key_is_not_returned(self):
         class Response:
             status = 200
