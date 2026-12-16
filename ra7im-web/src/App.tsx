@@ -828,9 +828,6 @@ export default function App() {
             ? documentPreview.content.split(new RegExp('(' + escapeRegExp(documentSearch) + ')', 'ig')).map((part, index) =>
                 part.toLocaleLowerCase() === documentSearch.toLocaleLowerCase()
                   ? <mark key={index}>{part}</mark> : part)
-            : documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>') + ')', 'ig')).map((part, index) =>
-                part.toLocaleLowerCase() === documentSearch.toLocaleLowerCase()
-                  ? <mark key={index}>{part}</mark> : part)
             : documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>
           <div className="document-preview-actions">
             {!documentPreview.eof && <button className="settings-secondary" disabled={documentPreview.loading} onClick={loadMoreDocumentText}>
