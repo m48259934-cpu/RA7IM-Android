@@ -1742,7 +1742,7 @@ class Handler(BaseHTTPRequestHandler):
                     allowed_extensions = {
                         ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
                         ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
-                        ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx"
+                        ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx", ".pptx"
                     }
                     matches = [
                         p for p in document_dir.glob(attachment_id + ".*")
