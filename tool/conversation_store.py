@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,18 @@ def _connect(db_path=None):
         "ON conversations(updated_at DESC)"
     )
     return connection
+
+
+
+
+@contextmanager
+def _database(db_path=None):
+    db = _connect(db_path)
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 
 def _normalize_messages(messages):
@@ -108,7 +121,7 @@ def save_conversation(payload, db_path=None):
     if isinstance(updated_at, bool) or not isinstance(updated_at, int) or updated_at < 0:
         raise ValueError("تاريخ تحديث المحادثة غير صالح")
     messages_json = _normalize_messages(payload.get("messages"))
-    with _connect(db_path) as db:
+    with _database(db_path) as db:
         existing = db.execute(
             "SELECT created_at, updated_at FROM conversations WHERE id=?",
             (conversation_id,),
@@ -135,7 +148,7 @@ def save_conversation(payload, db_path=None):
 def get_conversation(conversation_id, db_path=None):
     if not _valid_id(conversation_id):
         raise ValueError("معرّف المحادثة غير صالح")
-    with _connect(db_path) as db:
+    with _database(db_path) as db:
         row = db.execute(
             "SELECT * FROM conversations WHERE id=?", (conversation_id,)
         ).fetchone()
@@ -150,7 +163,7 @@ def get_conversation(conversation_id, db_path=None):
 
 
 def list_conversations(db_path=None):
-    with _connect(db_path) as db:
+    with _database(db_path) as db:
         rows = db.execute(
             "SELECT * FROM conversations ORDER BY updated_at DESC LIMIT ?",
             (MAX_CONVERSATIONS,),
@@ -166,6 +179,6 @@ def list_conversations(db_path=None):
 def delete_conversation(conversation_id, db_path=None):
     if not _valid_id(conversation_id):
         raise ValueError("معرّف المحادثة غير صالح")
-    with _connect(db_path) as db:
+    with _database(db_path) as db:
         cursor = db.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
         return cursor.rowcount > 0
