@@ -9,6 +9,7 @@ class LocalBuildScriptTests(unittest.TestCase):
         cls.script = (root / "tools/build_ui_apk.py").read_text(encoding="utf-8")
         cls.ignore = (root / ".gitignore").read_text(encoding="utf-8")
         cls.readme = (root / "README-ANDROID-REBUILD-AR.md").read_text(encoding="utf-8")
+        cls.gradle = (root / "app/build.gradle").read_text(encoding="utf-8")
 
     def test_build_uses_current_react_and_gradle_sources(self):
         self.assertIn('"npm", "ci"', self.script)
@@ -34,6 +35,11 @@ class LocalBuildScriptTests(unittest.TestCase):
     def test_generated_large_assets_are_not_committed(self):
         self.assertIn("ra7im-web/node_modules/", self.ignore)
         self.assertIn("/app/src/main/assets/models/ggml-tiny.bin", self.ignore)
+
+    def test_release_variant_uses_the_existing_local_keystore_when_present(self):
+        self.assertIn('tools/ra7im-test.keystore', self.gradle)
+        self.assertIn('RA7IM_APK_KS_PASS', self.gradle)
+        self.assertIn('signingConfig signingConfigs.release', self.gradle)
 
     def test_readme_documents_local_transcription_constraints(self):
         self.assertIn("تفريغ محلي", self.readme)
