@@ -125,7 +125,8 @@ export default function App() {
   const documentRef = useRef<HTMLInputElement>(null);
   const skillRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const promptRef = useRef<HTMLTextAreaElement>(null);\n  const attachWrapRef = useRef<HTMLDivElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const attachWrapRef = useRef<HTMLDivElement>(null);
 
   const active = chats.find(c => c.id === chatId);
   const messages = active?.messages || [];
