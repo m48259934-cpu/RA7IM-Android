@@ -1274,7 +1274,7 @@ export default function App() {
           <div className="top-brand"><span className="top-brand-mark"><Ra7imMark /></span><strong>RA7IM</strong><small>AI WORKSPACE</small></div>
           {messages.length > 0 && <button className="icon-btn share-chat" onClick={shareConversation} aria-label="مشاركة المحادثة" title="مشاركة المحادثة"><Share2 size={17} /></button>}
           <button className="icon-btn top-settings" onClick={() => { setApiDraft(apiBase); setSettingsOpen(true); }} aria-label="إعدادات الاتصال" title="إعدادات الاتصال"><Settings size={18} /></button>
-          <div className="top-status"><span className={'connection-dot ' + health} />{status}</div>
+          {!busy && <div className="top-status"><span className={'connection-dot ' + health} />{status}</div>}
         </header>
 
         <section className="conversation">
