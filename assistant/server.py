@@ -150,6 +150,7 @@ DOCUMENT_EXTENSIONS = {
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 MAX_DOCUMENT_CHARS = 500_000
 MAX_DOCUMENT_PREVIEW_CHARS = 8000
+DOCUMENT_EXTRACTION_EXTENSIONS = {\n    ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"\n}
 
 
 def read_uploaded_document(attachment_id, offset=0, limit=8000):
@@ -887,7 +888,7 @@ class Handler(BaseHTTPRequestHandler):
             if not data or len(data) > 10 * 1024 * 1024:
                 return self.send_json(400, {"ok": False, "error": "الملف فارغ أو يتجاوز 10MB"})
             try:
-                if extension in {".pdf", ".docx", ".xlsx", ".pptx"}:
+                if extension in DOCUMENT_EXTRACTION_EXTENSIONS:
                     decoded = extract_document_text(data, extension)
                 else:
                     if b"\x00" in data:
@@ -916,7 +917,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, OSError) as exc:
             return self.send_json(400, {"ok": False, "error": str(exc)})
         except Exception:
-            return self.send_json(500, {"ok": False, "error": "تعذر حفظ الملف النصي"})
+            return self.send_json(500, {"ok": False, "error": "تعذر حفظ المستند المرفق"})
 
     def upload_image(self):
         try:
