@@ -1145,6 +1145,45 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(messages, list) or not messages:
                 return self.send_json(400, {"error": "Messages are required"})
 
+            # Expand a multi-attachment chat turn into validated, attachment-bearing
+            # messages while keeping the user's actual prompt only once.
+            expanded_messages = []
+            for original in messages:
+                if not isinstance(original, dict):
+                    return self.send_json(400, {"error": "Invalid message"})
+                attached = original.get("attachments")
+                if attached is None:
+                    expanded_messages.append(original)
+                    continue
+                if not isinstance(attached, list) or not attached or len(attached) > 10:
+                    return self.send_json(400, {"error": "Invalid attachments list"})
+                for index, item in enumerate(attached):
+                    if not isinstance(item, dict):
+                        return self.send_json(400, {"error": "Invalid attachment entry"})
+                    kind = item.get("type")
+                    name = Path(str(item.get("name", "attachment"))).name
+                    content = original.get("content", "") if index == 0 else (
+                        "[مرفق إضافي من المستخدم: " + name + "]"
+                    )
+                    expanded = {"role": original.get("role"), "content": content}
+                    if kind == "skill":
+                        expanded.update({
+                            "attachment_type": "skill",
+                            "skill_attachment_id": item.get("skill_attachment_id"),
+                            "skill_id": item.get("skill_id"),
+                            "attachment_name": name,
+                        })
+                    elif kind in ("audio", "image", "file"):
+                        expanded.update({
+                            "attachment_type": kind,
+                            "attachment_id": item.get("attachment_id"),
+                            "attachment_name": name,
+                        })
+                    else:
+                        return self.send_json(400, {"error": "Unsupported attachment type"})
+                    expanded_messages.append(expanded)
+            messages = expanded_messages
+
             key = os.environ.get("RA7IM_AI_API_KEY")
             endpoint = os.environ.get("RA7IM_AI_ENDPOINT")
             model = os.environ.get("RA7IM_AI_MODEL")
