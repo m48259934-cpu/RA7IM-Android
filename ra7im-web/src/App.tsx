@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm';
 import {
   Plus, Send, Square, Menu, MessageSquare, Sparkles, X,
   LoaderCircle, AudioLines, FileArchive, Image as ImageIcon, FileText,
-  Copy, Check, Trash2, RefreshCw, ChevronDown,
+  Copy, Check, Trash2, RefreshCw, ChevronDown, Pencil,
   ListTodo, Search, Settings, Save, ExternalLink, Share2
 } from 'lucide-react';
 import './styles.css';
@@ -734,6 +734,24 @@ export default function App() {
     }
   }
 
+  function editUserMessage(messageIndex: number) {
+    if (busy || !chatId) return;
+    const source = messages[messageIndex];
+    if (!source || source.role !== 'user') return;
+    const sourceAttachments = source.attachments || (source.attachment_id ? [{
+      attachment_id: source.attachment_id,
+      name: source.attachment_name || 'مرفق',
+      type: (source.attachment_type || 'file') as Attachment['type']
+    }] : []);
+    setPrompt(source.text || '');
+    setAttachments(sourceAttachments);
+    updateMessages(chatId, messages.slice(0, messageIndex));
+    setQuestion(null);
+    setAnswer('');
+    setNotice('عدّل رسالتك ثم أرسلها لمتابعة المحادثة من هذه النقطة.');
+    window.setTimeout(() => promptRef.current?.focus(), 0);
+  }
+
   function regenerateResponse(messageIndex: number) {
     if (busy) return;
     const sourceIndex = messages.slice(0, messageIndex).map((message, index) => message.role === 'user' ? index : -1).filter(index => index >= 0).pop();
@@ -943,6 +961,9 @@ export default function App() {
                     {m.role === 'assistant' && m.text && <div className="message-actions">
                       <button onClick={() => copyMessage(m.text, i)}>{copied === i ? <Check size={14} /> : <Copy size={14} />}{copied === i ? 'نُسخ' : 'نسخ'}</button>
                       <button onClick={() => regenerateResponse(i)} disabled={busy} aria-label="إعادة توليد الرد" title="إعادة توليد الرد"><RefreshCw size={14} /> إعادة المحاولة</button>
+                    </div>}
+                    {m.role === 'user' && <div className="message-actions user-message-actions">
+                      <button onClick={() => editUserMessage(i)} disabled={busy} aria-label="تعديل الرسالة" title="تعديل الرسالة"><Pencil size={14} /> تعديل</button>
                     </div>}
                   </div>
                 </motion.article>
