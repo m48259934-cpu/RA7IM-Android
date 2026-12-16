@@ -328,8 +328,10 @@ export default function App() {
         loading: false, error: ''
       });
     } catch (error) {
-      setDocumentPreview(current => current?.attachment_id === file.attachment_id
-        ? { ...current, loading: false, error: errorText(error) } : current);
+      setDocumentPreview(current => {
+        if (!current || current.attachment_id !== file.attachment_id) return current;
+        return { ...current, loading: false, error: errorText(error) };
+      });
     }
   }
 
@@ -342,16 +344,21 @@ export default function App() {
         + '?offset=' + current.next_offset + '&limit=8000');
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || 'تعذرت متابعة قراءة المستند');
-      setDocumentPreview(latest => latest?.attachment_id === current.attachment_id ? {
-        ...latest,
-        content: latest.content + String(data.content || ''),
-        total_chars: Number(data.total_chars || latest.total_chars),
-        next_offset: Number(data.next_offset || latest.next_offset),
-        eof: data.eof === true, loading: false, error: ''
-      } : latest);
+      setDocumentPreview(latest => {
+        if (!latest || latest.attachment_id !== current.attachment_id) return latest;
+        return {
+          ...latest,
+          content: latest.content + String(data.content || ''),
+          total_chars: Number(data.total_chars || latest.total_chars),
+          next_offset: Number(data.next_offset || latest.next_offset),
+          eof: data.eof === true, loading: false, error: ''
+        };
+      });
     } catch (error) {
-      setDocumentPreview(latest => latest?.attachment_id === current.attachment_id
-        ? { ...latest, loading: false, error: errorText(error) } : latest);
+      setDocumentPreview(latest => {
+        if (!latest || latest.attachment_id !== current.attachment_id) return latest;
+        return { ...latest, loading: false, error: errorText(error) };
+      });
     }
   }
 
