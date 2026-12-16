@@ -2,7 +2,7 @@ import io
 import unittest
 import zipfile
 
-from assistant.server import extract_document_text
+from assistant.server import DOCUMENT_EXTENSIONS, extract_document_text
 
 
 class DocumentExtractionTests(unittest.TestCase):
@@ -31,6 +31,18 @@ class DocumentExtractionTests(unittest.TestCase):
         text = extract_document_text(data, '.xlsx')
         self.assertIn('Project\tStatus', text)
         self.assertIn('RA7IM\t1', text)
+
+    def test_pptx_slide_text_is_extracted_and_supported_for_chat(self):
+        slide = ('<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+                 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                 '<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>RA7IM slide</a:t></a:r></a:p>'
+                 '<a:p><a:r><a:t>second line</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>')
+        data = self._archive({'ppt/slides/slide1.xml': slide})
+        self.assertEqual(
+            extract_document_text(data, '.pptx'),
+            '[الشريحة 1]\\nRA7IM slide\\nsecond line'
+        )
+        self.assertIn('.pptx', DOCUMENT_EXTENSIONS)
 
     def test_plain_utf8_text_remains_supported(self):
         self.assertEqual(extract_document_text('مرحبا RA7IM'.encode('utf-8'), '.txt'), 'مرحبا RA7IM')
