@@ -808,7 +808,7 @@ export default function App() {
           initial={{ x: 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }}
           exit={{ x: 24, opacity: 0 }} transition={{ duration: .18 }}>
           <div className="brand">
-            <div className="brand-mark">R</div>
+            <div className="brand-mark"><Ra7imMark /></div>
             <div className="brand-copy"><strong>RA7IM</strong><small>مساعدك الذكي</small></div>
             <button className="icon-btn close-side" onClick={() => setSidebar(false)} aria-label="إغلاق القائمة"><X /></button>
           </div>
