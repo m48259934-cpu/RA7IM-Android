@@ -30,6 +30,13 @@ class CommandClassificationTests(unittest.TestCase):
         self.assertEqual(result[0]["stage_id"], "stage_001")
         self.assertTrue(result[0]["eligible_for_execution"])
 
+    def test_custom_cli_install_command_is_blocked(self):
+        result = classify_and_map_commands(
+            self.analysis("custom-tool install extension")
+        )
+        self.assertEqual(result[0]["category"], "installation")
+        self.assertFalse(result[0]["eligible_for_execution"])
+
     def test_validation_command_is_never_production(self):
         result = classify_and_map_commands(self.analysis("python tools/validate_project.py"))
         self.assertEqual(result[0]["category"], "validation")
