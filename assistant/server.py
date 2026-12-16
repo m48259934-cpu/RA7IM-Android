@@ -3,6 +3,7 @@ import base64
 import os
 import shutil
 import uuid
+import re
 from email.parser import BytesParser
 from email.policy import default
 from pathlib import Path
@@ -168,6 +169,33 @@ def load_project_context():
     # لا تُحمّل المهارات المرفوعة أو مراجع تخصص بعينه داخل تعليمات النظام.
     # تُضاف بيانات المهارة المختارة لاحقًا إلى سياق منفصل بوصفها محتوى غير موثوق.
     return SYSTEM_PROMPT
+
+def _latest_followup_task_reference(messages):
+    """Return the task reference only when the latest user turn directly answers a prior agent question."""
+    if not isinstance(messages, list) or len(messages) < 2:
+        return None
+    latest_user = messages[-1]
+    previous_assistant = messages[-2]
+    if (
+        not isinstance(latest_user, dict)
+        or latest_user.get("role") != "user"
+        or not isinstance(previous_assistant, dict)
+        or previous_assistant.get("role") != "assistant"
+    ):
+        return None
+    content = previous_assistant.get("content")
+    if not isinstance(content, str):
+        return None
+    match = re.search(
+        r"(?:\\\\n|\\s)*مرجع المهمة الحالي:\\s*task_id=([a-f0-9]{32})"
+        r"\\s*;\\s*skill_id=([A-Za-z0-9][A-Za-z0-9_-]{0,79})",
+        content,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    return {"task_id": match.group(1).lower(), "skill_id": match.group(2)}
+
 
 class Handler(BaseHTTPRequestHandler):
     def send_json(self, status, data):
@@ -1268,6 +1296,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(messages, list) or not messages:
                 return self.send_json(400, {"error": "Messages are required"})
 
+            followup_task_reference = _latest_followup_task_reference(messages)
+
             # Expand a multi-attachment chat turn into validated, attachment-bearing
             # messages while keeping the user's actual prompt only once.
             expanded_messages = []
@@ -1728,6 +1758,17 @@ class Handler(BaseHTTPRequestHandler):
             def assess_skill_handler(
                 skill_id, available_inputs=None, attachments=None, task_id=None
             ):
+                # The UI's immediately preceding clarification carries the stable task
+                # reference. Reuse it if the model omits task_id; reject conflicting IDs.
+                if (
+                    followup_task_reference
+                    and followup_task_reference.get("skill_id") == skill_id
+                ):
+                    expected_task_id = followup_task_reference["task_id"]
+                    if task_id is None:
+                        task_id = expected_task_id
+                    elif task_id != expected_task_id:
+                        raise ValueError("متابعة الإجابة يجب أن تستخدم معرّف المهمة السابق نفسه")
                 attached_skill = skill_by_id.get(skill_id)
                 result = self.agent_assess_skill_for_task(
                     skill_id,
