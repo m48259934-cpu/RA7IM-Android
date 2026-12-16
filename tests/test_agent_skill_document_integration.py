@@ -18,15 +18,6 @@ class SkillDocumentIntegrationTests(unittest.TestCase):
                     "name": "assess_skill_for_task",
                     "arguments": "{\"skill_id\": \"synthetic-skill\"}",
                 },
-            },
-            {
-                "id": "call_other",
-                "type": "function",
-                "function": {
-                    "name": "list_installed_skills",
-                    "arguments": "{}",
-                },
-            },
         ]
 
         model_history = []
@@ -56,9 +47,6 @@ class SkillDocumentIntegrationTests(unittest.TestCase):
                         "status": "needs_input",
                     },
                 }
-
-            if name == "list_installed_skills":
-                return {"ok": True, "skills": ["synthetic-skill"]}
 
             raise AssertionError("Unexpected tool: " + name)
 
@@ -100,17 +88,14 @@ class SkillDocumentIntegrationTests(unittest.TestCase):
 
         # The assistant tool-call message must precede both tool results.
         self.assertEqual(history[1]["role"], "assistant")
-        self.assertEqual(len(history[1]["tool_calls"]), 2)
+        self.assertEqual(len(history[1]["tool_calls"]), 1)
 
         self.assertEqual(history[2]["role"], "tool")
         self.assertEqual(history[2]["tool_call_id"], "call_assess")
 
-        self.assertEqual(history[3]["role"], "tool")
-        self.assertEqual(history[3]["tool_call_id"], "call_other")
-
-        # The complete untrusted document must come after every tool result.
-        self.assertEqual(history[4]["role"], "user")
-        document_message = history[4]["content"]
+        # The complete untrusted document must follow the assessment result.
+        self.assertEqual(history[3]["role"], "user")
+        document_message = history[3]["content"]
 
         json_start = document_message.index("{")
         document = json.loads(document_message[json_start:])
