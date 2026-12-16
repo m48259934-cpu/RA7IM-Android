@@ -72,7 +72,11 @@ class UploadedDocumentReadGateTests(unittest.TestCase):
 
 
     def test_combined_documents_cannot_exceed_request_read_limit(self):
-        responses = [self.make_call("read-a", 0)]
+        call_b = self.make_call("read-b", 0)
+        call_b["tool_calls"][0]["function"]["arguments"] = (
+            '{"attachment_id": "' + ("b" * 32) + '", "offset": 0, "limit": 4}'
+        )
+        responses = [self.make_call("read-a", 0), call_b]
         def reader(attachment_id, offset=0, limit=8000):
             return {
                 "ok": True,
