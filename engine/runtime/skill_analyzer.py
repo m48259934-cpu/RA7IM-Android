@@ -511,6 +511,18 @@ def _extract_stages(skill_lines):
             section_kind = None
 
         text = item["text"].strip()
+        if re.match(
+            r"^(?:step|phase|étape|paso|schritt|مرحلة|خطوة)\s+\d+\b",
+            text, re.I
+        ):
+            stages.append({
+                "title": text,
+                "source": item["source"],
+                "line": item["line"],
+                "confidence": "numbered_stage_detected",
+            })
+            continue
+
         heading = markdown_heading_pattern.match(text)
         if heading is None and not re.match(r"^\d+[.)]\s+", text):
             heading = plain_section_heading_pattern.match(text)
