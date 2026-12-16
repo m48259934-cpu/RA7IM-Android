@@ -9,7 +9,7 @@ import {
   ListTodo, Search, Settings, Save, ExternalLink, Share2
 } from 'lucide-react';
 import './styles.css';
-import { testLocalEmbeddingModel } from './localEmbeddings';
+import { embedLocalText, testLocalEmbeddingModel } from './localEmbeddings';
 
 declare global {
   interface Window {
@@ -79,6 +79,14 @@ function safeTitle(text: string) {
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
+function semanticFingerprint(value: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return value.length.toString(36) + ':' + (hash >>> 0).toString(36);
+}
 function escapeRegExp(value: string) {
   const special = new Set(['.', '*', '+', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\']);
   return Array.from(value, char => special.has(char) ? '\\' + char : char).join('');
@@ -117,6 +125,7 @@ export default function App() {
   const [settingsError, setSettingsError] = useState('');
   const [modelTest, setModelTest] = useState<{ state: 'idle' | 'testing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
   const [localEmbeddingTest, setLocalEmbeddingTest] = useState<{ state: 'idle' | 'testing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
+  const [semanticIndexStatus, setSemanticIndexStatus] = useState<{ state: 'idle' | 'indexing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
   const [modelProvider, setModelProvider] = useState('openai_compatible');
   const [modelEndpoint, setModelEndpoint] = useState('');
   const [modelName, setModelName] = useState('');
@@ -151,6 +160,13 @@ export default function App() {
   const [documentPreview, setDocumentPreview] = useState<DocumentPreview | null>(null);
   const [documentSearch, setDocumentSearch] = useState('');
   const localAudioFiles = useRef<Map<string, File>>(new Map());
+  const semanticIndexRunning = useRef(false);
+  const semanticIndexedRef = useRef<Map<string, string>>(new Map((() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('ra7im_semantic_indexed_v1') || '{}');
+      return saved && typeof saved === 'object' ? Object.entries(saved) as [string, string][] : [];
+    } catch { return []; }
+  })()));
 
   const controller = useRef<AbortController | null>(null);
   const audioRef = useRef<HTMLInputElement>(null);
@@ -431,6 +447,10 @@ export default function App() {
   function deleteChat(id: string) {
     if (busy) return;
     setChats(old => old.filter(c => c.id !== id));
+    for (const key of semanticIndexedRef.current.keys()) {
+      if (key.startsWith(id + ':')) semanticIndexedRef.current.delete(key);
+    }
+    try { localStorage.setItem('ra7im_semantic_indexed_v1', JSON.stringify(Object.fromEntries(semanticIndexedRef.current))); } catch {}
     if (chatId === id) setChatId(chats.find(c => c.id !== id)?.id || '');
   }
 
@@ -825,11 +845,21 @@ export default function App() {
     };
 
     try {
+      let semanticQueryEmbedding: number[] | undefined;
+      if (content) {
+        try {
+          setStatus('RA7IM يسترجع الذاكرة المحلية...');
+          semanticQueryEmbedding = await embedLocalText(content, 'query', apiBase);
+        } catch (memoryError) {
+          console.warn('[RA7IM] Local semantic query embedding unavailable:', memoryError);
+        }
+      }
       const r = await fetch(apiBase + '/api/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           conversation_id: id,
+          ...(semanticQueryEmbedding ? { semantic_query_embedding: semanticQueryEmbedding } : {}),
           messages: history.map(m => ({
             role: m.role,
             content: m.role === 'assistant' && m.question_task_id
@@ -972,6 +1002,77 @@ export default function App() {
     setQuestion(null);
     setAnswer('');
     send(value);
+  }
+
+  async function indexSavedConversations() {
+    if (semanticIndexRunning.current) return;
+    semanticIndexRunning.current = true;
+    setSemanticIndexStatus({ state: 'indexing', message: 'جارٍ تجهيز قائمة المحادثات للفهرسة...' });
+    try {
+      const pending: Array<{ conversation_id: string; message_index: number; role: 'user' | 'assistant'; text: string; fingerprint: string }> = [];
+      for (const chat of [...chats].sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0))) {
+        for (let index = 0; index < chat.messages.length; index++) {
+          const message = chat.messages[index];
+          if (!message || (message.role !== 'user' && message.role !== 'assistant')) continue;
+          const clean = String(message.text || '').trim().slice(0, 4000);
+          if (clean.length < 3) continue;
+          const fingerprint = semanticFingerprint(clean);
+          const key = chat.id + ':' + index;
+          if (semanticIndexedRef.current.get(key) === fingerprint) continue;
+          pending.push({ conversation_id: chat.id, message_index: index, role: message.role, text: clean, fingerprint });
+        }
+      }
+      if (!pending.length) {
+        setSemanticIndexStatus({ state: 'success', message: 'كل الرسائل النصية المتاحة مفهرسة بالفعل.' });
+        return;
+      }
+      const batchLimit = 5000;
+      const selected = pending.slice(0, batchLimit);
+      let indexed = 0;
+      for (let offset = 0; offset < selected.length; offset += 12) {
+        const chunk = selected.slice(offset, offset + 12);
+        const records = [];
+        for (const item of chunk) {
+          const embedding = await embedLocalText(item.text, 'passage', apiBase);
+          records.push({
+            conversation_id: item.conversation_id,
+            message_index: item.message_index,
+            role: item.role,
+            text: item.text,
+            embedding
+          });
+        }
+        const response = await fetch(apiBase + '/api/memory/index', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ records })
+        });
+        const result = await response.json();
+        if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'تعذر حفظ دفعة الذاكرة الدلالية');
+        for (const item of chunk) {
+          semanticIndexedRef.current.set(item.conversation_id + ':' + item.message_index, item.fingerprint);
+        }
+        indexed += Number(result.indexed || chunk.length);
+        try {
+          localStorage.setItem('ra7im_semantic_indexed_v1', JSON.stringify(Object.fromEntries(semanticIndexedRef.current)));
+        } catch {}
+        setSemanticIndexStatus({
+          state: 'indexing',
+          message: 'تمت فهرسة ' + indexed.toLocaleString('ar') + ' من ' + selected.length.toLocaleString('ar') + ' رسالة في هذه الجولة...'
+        });
+        await new Promise(resolve => window.setTimeout(resolve, 0));
+      }
+      const remaining = pending.length - selected.length;
+      setSemanticIndexStatus({
+        state: 'success',
+        message: 'اكتملت فهرسة ' + indexed.toLocaleString('ar') + ' رسالة.' +
+          (remaining > 0 ? ' بقيت ' + remaining.toLocaleString('ar') + ' رسالة؛ اضغط الفهرسة مرة أخرى للمتابعة.' : '')
+      });
+    } catch (error) {
+      setSemanticIndexStatus({ state: 'error', message: 'توقفت الفهرسة: ' + errorText(error) + '. يمكنك إعادة المحاولة؛ الدفعات المكتملة محفوظة.' });
+    } finally {
+      semanticIndexRunning.current = false;
+    }
   }
 
   return (
@@ -1121,6 +1222,13 @@ export default function App() {
           </div>
           {modelTest.message && <div className={modelTest.state === 'error' ? 'settings-error' : 'settings-help'} role="status">{modelTest.message}</div>}
           {localEmbeddingTest.message && <div className={localEmbeddingTest.state === 'error' ? 'settings-error' : 'settings-help'} role="status">{localEmbeddingTest.message}</div>}
+          <div className="settings-help">فهرسة المحادثات: ينشئ RA7IM متجهات محلية للرسائل المحفوظة ثم يستخدمها لاسترجاع السياق ذي الصلة عند إرسال سؤال جديد. لا تُرسل الرسائل إلى مزود خارجي لإنشاء هذه المتجهات.</div>
+          <div className="settings-actions">
+            <button className="settings-secondary" disabled={semanticIndexStatus.state === 'indexing' || modelSaving} onClick={indexSavedConversations}>
+              {semanticIndexStatus.state === 'indexing' ? 'جارٍ فهرسة المحادثات...' : 'فهرسة المحادثات المحفوظة'}
+            </button>
+          </div>
+          {semanticIndexStatus.message && <div className={semanticIndexStatus.state === 'error' ? 'settings-error' : 'settings-help'} role="status">{semanticIndexStatus.message}</div>}
           <div className="settings-actions"><button className="settings-secondary" onClick={() => setApiDraft(DEFAULT_API)}>استعادة عنوان الخادم الافتراضي</button></div>
           <a className="settings-doc" href="https://github.com/m48259934-cpu/RA7IM-Android" target="_blank" rel="noreferrer"><ExternalLink size={13} /> مستودع المشروع</a>
         </section>
