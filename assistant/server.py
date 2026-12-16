@@ -1972,12 +1972,16 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Workspace verification returned an invalid report")
                     report["checks"].append(verify_execution_result(execution_result))
                     evidence = report.get("evidence") or {}
-                    report["checks"].append(verify_declared_outputs(
+                    output_check = verify_declared_outputs(
                         workspace, plan.get("outputs", []), evidence.get("changed_files", [])
-                    ))
+                    )
+                    report["checks"].append(output_check)
                     report["ok"] = bool(report["checks"]) and all(
                         isinstance(check, dict) and check.get("passed") is True
                         for check in report["checks"]
+                    )
+                    report["artifacts"] = (
+                        output_check.get("matched_files", []) if report["ok"] else []
                     )
                     controller.record_verification_result(task_id, report)
                     controller.transition(task_id, "completed" if report["ok"] else "failed")
