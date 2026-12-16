@@ -14,8 +14,8 @@ Design changes:
 - Plus attachment menu integrated into the composer with larger audio/ZIP choices.
 - Dedicated microphone button. It uses Web Speech Recognition when the WebView exposes it;
   if not supported, it focuses the keyboard and tells the user to use the keyboard's dictation mic.
-- Existing Gemini streaming endpoint, saved chats, skill/audio upload routes, approval routes,
-  Markdown rendering, and response action functions are preserved.
+- The configured RA7IM model endpoint (OpenAI-compatible Chat Completions), saved chats,
+  skill/audio upload routes, approval routes, Markdown rendering, and response action functions are preserved.
 
 Install source on the phone:
 1. Copy this ZIP to /storage/emulated/0/Download/.
