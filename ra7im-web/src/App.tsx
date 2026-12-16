@@ -79,6 +79,7 @@ export default function App() {
   });
   const [apiDraft, setApiDraft] = useState(apiBase);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsError, setSettingsError] = useState('');
   const [chatSearch, setChatSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('جارٍ الاتصال...');
@@ -434,6 +435,7 @@ export default function App() {
           <div className="side-section-head"><span>مساحة العمل</span><span className="side-line" /></div>
           <div className="history">
             {chats.length === 0 && <div className="empty-history">ستظهر محادثاتك هنا</div>}
+            {chats.length > 0 && chatSearch.trim() && !chats.some(c => c.title.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()) || c.messages.some(m => m.text.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()))) && <div className="empty-history">لا توجد محادثات تطابق البحث</div>}
             {chats.filter(c => !chatSearch.trim() || c.title.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()) || c.messages.some(m => m.text.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()))).map(c => <div key={c.id} className={'history-row ' + (c.id === chatId ? 'selected' : '')}>
               <button className="history-item" onClick={() => openChat(c.id)}>
                 <MessageSquare size={16} /><span>{c.title}</span>
@@ -454,7 +456,8 @@ export default function App() {
           <div className="settings-head"><div><span className="settings-kicker">RA7IM WORKSPACE</span><h2 id="settings-title">إعدادات الاتصال</h2></div><button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label="إغلاق"><X size={18} /></button></div>
           <p>حدد عنوان خادم RA7IM الذي يستقبل المحادثات والملفات والمهام.</p>
           <label htmlFor="api-base">عنوان الخادم</label>
-          <input id="api-base" dir="ltr" value={apiDraft} onChange={e => setApiDraft(e.target.value)} placeholder="http://127.0.0.1:8765" />
+          <input id="api-base" dir="ltr" value={apiDraft} onChange={e => { setApiDraft(e.target.value); setSettingsError(''); }} placeholder="http://127.0.0.1:8765" />
+          {settingsError && <div className="settings-error" role="alert">{settingsError}</div>}
           <div className="settings-help">في الإعداد الافتراضي يعمل الخادم على Termux في الجهاز نفسه. لا تضع مسار API في نهاية العنوان.</div>
           <div className="settings-actions"><button className="settings-secondary" onClick={() => setApiDraft(DEFAULT_API)}>استعادة الافتراضي</button><button className="settings-save" onClick={() => {
             try {
@@ -463,10 +466,10 @@ export default function App() {
               const next = parsed.origin.replace(/\/$/, '');
               setApiBase(next);
               try { localStorage.setItem('ra7im_api_base', next); } catch {}
+              setSettingsError('');
               setSettingsOpen(false);
               setNotice('تم حفظ عنوان الخادم. جارٍ اختبار الاتصال...');
-              checkHealth();
-            } catch { setNotice('عنوان الخادم غير صالح. استخدم عنوانًا يبدأ بـ http:// أو https://'); }
+            } catch { setSettingsError('عنوان غير صالح. استخدم http:// أو https:// متبوعًا بعنوان الخادم والمنفذ، دون مسار إضافي.'); }
           }}><Save size={15} /> حفظ الاتصال</button></div>
           <a className="settings-doc" href="https://github.com/m48259934-cpu/RA7IM-Android" target="_blank" rel="noreferrer"><ExternalLink size={13} /> مستودع المشروع</a>
         </section>
