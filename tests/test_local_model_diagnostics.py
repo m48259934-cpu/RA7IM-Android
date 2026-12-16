@@ -5,6 +5,7 @@ from unittest.mock import patch
 from tools.diagnose_local_model import (
     _is_loopback,
     collect_diagnostics,
+    evaluate_model_storage,
     probe_chat_endpoint,
 )
 
@@ -16,6 +17,12 @@ class LocalModelDiagnosticsTests(unittest.TestCase):
         self.assertIn("memory", result)
         self.assertIn("storage", result)
         self.assertIn("free_gb", result["storage"])
+
+    def test_model_storage_preflight_includes_headroom(self):
+        self.assertTrue(evaluate_model_storage(3.2)["sufficient"])
+        self.assertFalse(evaluate_model_storage(3.0)["sufficient"])
+        self.assertFalse(evaluate_model_storage(None)["sufficient"])
+        self.assertEqual(evaluate_model_storage(3.2)["recommended_free_gb"], 3.08)
 
     def test_probe_sends_openai_compatible_chat_request(self):
         class Response:
