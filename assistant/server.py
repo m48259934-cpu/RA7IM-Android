@@ -13,7 +13,7 @@ from tool.agent import run_agent
 from tool.conversation_store import save_conversation, list_conversations, get_conversation, delete_conversation
 from tool.conversation_memory import search_conversation_memory, format_memory_context
 from tool.conversation_facts import sync_conversation_facts, search_facts, format_fact_context
-from tool.semantic_memory import index_semantic_memories, search_semantic_memory, format_semantic_memory_context
+from tool.semantic_memory import index_semantic_memories, search_semantic_memory, format_semantic_memory_context, delete_semantic_conversation
 from tool.local_model_files import resolve_model_file
 from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page
@@ -713,7 +713,11 @@ class Handler(BaseHTTPRequestHandler):
         conversation_id = route[len("/api/conversations/"):]
         try:
             removed = delete_conversation(conversation_id)
-            return self.send_json(200, {"ok": True, "deleted": removed})
+            deleted_vectors = delete_semantic_conversation(conversation_id)
+            return self.send_json(200, {
+                "ok": True, "deleted": removed,
+                "semantic_memories_deleted": deleted_vectors,
+            })
         except ValueError as exc:
             return self.send_json(400, {"ok": False, "error": str(exc)})
 
@@ -2115,6 +2119,24 @@ class Handler(BaseHTTPRequestHandler):
                             if isinstance(part, dict) and isinstance(part.get("text"), str)
                         )
                     break
+            # Semantic retrieval is optional: a missing local embedding must never block chat.
+            semantic_query_embedding = payload.get("semantic_query_embedding")
+            if semantic_query_embedding is not None:
+                try:
+                    semantic_results = search_semantic_memory(
+                        semantic_query_embedding,
+                        current_conversation_id=conversation_id,
+                        limit=5,
+                    )
+                    semantic_context = format_semantic_memory_context(semantic_results)
+                    if semantic_context:
+                        request_messages.insert(1, {
+                            "role": "system",
+                            "content": semantic_context,
+                        })
+                except (ValueError, TypeError, OSError) as semantic_error:
+                    print("[RA7IM] Semantic memory retrieval skipped:", repr(semantic_error), flush=True)
+
             try:
                 memories = search_conversation_memory(
                     latest_user_text,
