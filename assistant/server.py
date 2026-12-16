@@ -38,7 +38,7 @@ def extract_document_text(data, extension):
         reader = PdfReader(BytesIO(data))
         if len(reader.pages) > 100: raise ValueError('ملف PDF يتجاوز حد 100 صفحة')
         return '\n'.join((page.extract_text() or '') for page in reader.pages)
-    if extension not in {'.docx', '.xlsx'}: return data.decode('utf-8-sig')
+    if extension not in {'.docx', '.xlsx', '.pptx'}: return data.decode('utf-8-sig')
     try:
         with zipfile.ZipFile(BytesIO(data)) as archive:
             infos = archive.infolist()
@@ -51,7 +51,7 @@ def extract_document_text(data, extension):
                     if paragraph.tag.endswith('}p'):
                         parts = [node.text or '' for node in paragraph.iter() if node.tag.endswith('}t')]
                         if parts: paragraphs.append(''.join(parts))
-                return '\\n'.join(paragraphs)
+                return '\n'.join(paragraphs)
             if extension == '.pptx':
                 slide_names = sorted(
                     (name for name in archive.namelist()
