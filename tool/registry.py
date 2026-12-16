@@ -175,7 +175,7 @@ TOOL_SCHEMAS = [
                         "items": {
                             "type": "object",
                             "properties": {
-                                "type": {"type": "string", "enum": ["audio"]},
+                                "type": {"type": "string", "enum": ["audio", "image", "file"]},
                                 "attachment_id": {"type": "string"}
                             },
                             "required": ["type", "attachment_id"],
