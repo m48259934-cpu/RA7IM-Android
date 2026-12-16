@@ -115,6 +115,12 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState('');
   const [modelTest, setModelTest] = useState<{ state: 'idle' | 'testing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
+  const [modelProvider, setModelProvider] = useState('openai_compatible');
+  const [modelEndpoint, setModelEndpoint] = useState('');
+  const [modelName, setModelName] = useState('');
+  const [modelApiKey, setModelApiKey] = useState('');
+  const [modelKeyConfigured, setModelKeyConfigured] = useState(false);
+  const [modelSaving, setModelSaving] = useState(false);
   const [chatSearch, setChatSearch] = useState('');
   const [projects, setProjects] = useState<Project[]>(() => {
     try { const value = JSON.parse(localStorage.getItem('ra7im_projects') || '[]'); return Array.isArray(value) ? value : []; }
@@ -944,7 +950,19 @@ export default function App() {
           </div>
           <div className="sidebar-bottom">
             <div className="connection"><span className={'connection-dot ' + health} /><span>{status}</span></div>
-            <button onClick={() => { setApiDraft(apiBase); setSettingsOpen(true); }}><Settings size={15} /> إعدادات الاتصال</button>
+            <button onClick={async () => {
+              setApiDraft(apiBase); setSettingsError(''); setModelApiKey(''); setModelTest({ state: 'idle', message: '' });
+              setSettingsOpen(true);
+              try {
+                const response = await fetch(apiBase + '/api/model/config');
+                const data = await response.json();
+                if (!response.ok || !data.ok) throw new Error(data.error || 'تعذر تحميل إعدادات النموذج');
+                setModelProvider(data.provider || 'openai_compatible');
+                setModelEndpoint(data.endpoint || '');
+                setModelName(data.model || '');
+                setModelKeyConfigured(data.api_key_configured === true);
+              } catch (error) { setSettingsError(error instanceof Error ? error.message : 'تعذر تحميل إعدادات النموذج'); }
+            }}><Settings size={15} /> إعدادات الاتصال</button>
             <button onClick={() => { checkHealth(); loadTasks(); }}><RefreshCw size={15} /> تحديث الاتصال والمهام</button>
           </div>
         </motion.aside>}
@@ -952,15 +970,30 @@ export default function App() {
 
       {settingsOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setSettingsOpen(false); }}>
         <section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-          <div className="settings-head"><div><span className="settings-kicker">RA7IM WORKSPACE</span><h2 id="settings-title">إعدادات الاتصال</h2></div><button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label="إغلاق"><X size={18} /></button></div>
-          <p>حدد عنوان خادم RA7IM الذي يستقبل المحادثات والملفات والمهام.</p>
-          <label htmlFor="api-base">عنوان الخادم</label>
+          <div className="settings-head"><div><span className="settings-kicker">RA7IM WORKSPACE</span><h2 id="settings-title">إعدادات الاتصال والنموذج</h2></div><button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label="إغلاق"><X size={18} /></button></div>
+          <p>عنوان خادم RA7IM المحلي، ثم إعداد النموذج الذي يستخدمه العقل.</p>
+          <label htmlFor="api-base">عنوان خادم RA7IM</label>
           <input id="api-base" dir="ltr" value={apiDraft} onChange={e => { setApiDraft(e.target.value); setSettingsError(''); }} placeholder="http://127.0.0.1:8765" />
+          <div className="settings-help">هذا عنوان خادم Termux، وليس عنوان مزود النموذج.</div>
+          <label htmlFor="model-provider">مزود النموذج</label>
+          <select id="model-provider" value={modelProvider} onChange={e => setModelProvider(e.target.value)}>
+            <option value="openai_compatible">متوافق مع OpenAI API</option>
+            <option value="ollama">Ollama محلي</option>
+            <option value="lmstudio">LM Studio محلي</option>
+            <option value="vllm">vLLM</option>
+            <option value="other">مزود آخر متوافق</option>
+          </select>
+          <label htmlFor="model-endpoint">عنوان النموذج (Base URL أو Chat Completions)</label>
+          <input id="model-endpoint" dir="ltr" value={modelEndpoint} onChange={e => setModelEndpoint(e.target.value)} placeholder="http://127.0.0.1:11434" />
+          <label htmlFor="model-name">اسم النموذج</label>
+          <input id="model-name" dir="ltr" value={modelName} onChange={e => setModelName(e.target.value)} placeholder="اسم النموذج كما يعرفه المزود" />
+          <label htmlFor="model-api-key">مفتاح API {modelKeyConfigured ? '· يوجد مفتاح محفوظ' : '· اختياري للنماذج المحلية'}</label>
+          <input id="model-api-key" dir="ltr" type="password" autoComplete="new-password" value={modelApiKey} onChange={e => setModelApiKey(e.target.value)} placeholder={modelKeyConfigured ? 'اتركه فارغًا للإبقاء على المفتاح المحفوظ' : 'أدخل المفتاح إن كان المزود يتطلبه'} />
+          {modelKeyConfigured && <div className="settings-help">المفتاح محفوظ على الجهاز ولا يُعاد إرساله إلى الواجهة. اترك الحقل فارغًا للاحتفاظ به.</div>}
           {settingsError && <div className="settings-error" role="alert">{settingsError}</div>}
-          <div className="settings-help">في الإعداد الافتراضي يعمل الخادم على Termux في الجهاز نفسه. لا تضع مسار API في نهاية العنوان.</div>
-          <div className="settings-help">اختبار النموذج يرسل طلبًا قصيرًا إلى النموذج المضبوط على خادم RA7IM، ولا يعرض مفتاح API أو نص الاستجابة.</div>
+          <div className="settings-help">يُحفظ المفتاح في ملف محلي بصلاحيات مقيدة، ولا يُخزن في ذاكرة المتصفح. حفظ الإعداد لا يشغّل النموذج؛ استخدم الاختبار للتحقق من الاتصال.</div>
           <div className="settings-actions">
-            <button className="settings-secondary" disabled={modelTest.state === 'testing'} onClick={async () => {
+            <button className="settings-secondary" disabled={modelTest.state === 'testing' || modelSaving} onClick={async () => {
               setModelTest({ state: 'testing', message: 'جارٍ اختبار النموذج...' });
               try {
                 const response = await fetch(apiDraft.trim().replace(/\/$/, '') + '/api/model/test', { method: 'POST' });
@@ -972,20 +1005,33 @@ export default function App() {
                 setModelTest({ state: 'error', message: error instanceof Error ? error.message : 'فشل اختبار النموذج' });
               }
             }}>{modelTest.state === 'testing' ? 'جارٍ الاختبار...' : 'اختبار اتصال النموذج'}</button>
+            <button className="settings-save" disabled={modelSaving} onClick={async () => {
+              setModelSaving(true); setSettingsError('');
+              try {
+                const parsed = new URL(apiDraft.trim());
+                if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.host || parsed.username || parsed.password) throw new Error('عنوان خادم RA7IM غير صالح');
+                const nextApi = parsed.origin.replace(/\/$/, '');
+                const response = await fetch(nextApi + '/api/model/config', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ provider: modelProvider, endpoint: modelEndpoint, model: modelName, api_key: modelApiKey })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'تعذر حفظ إعدادات النموذج');
+                setApiBase(nextApi);
+                try { localStorage.setItem('ra7im_api_base', nextApi); } catch {}
+                setModelApiKey('');
+                setModelKeyConfigured(result.api_key_configured === true);
+                setModelEndpoint(result.endpoint || modelEndpoint);
+                setModelTest({ state: 'idle', message: '' });
+                setNotice('حُفظت إعدادات النموذج محليًا على خادم RA7IM.');
+                setSettingsOpen(false);
+                checkHealth();
+              } catch (error) { setSettingsError(error instanceof Error ? error.message : 'تعذر حفظ الإعدادات'); }
+              finally { setModelSaving(false); }
+            }}>{modelSaving ? 'جارٍ الحفظ...' : <><Save size={15} /> حفظ إعدادات النموذج</>}</button>
           </div>
           {modelTest.message && <div className={modelTest.state === 'error' ? 'settings-error' : 'settings-help'} role="status">{modelTest.message}</div>}
-          <div className="settings-actions"><button className="settings-secondary" onClick={() => setApiDraft(DEFAULT_API)}>استعادة الافتراضي</button><button className="settings-save" onClick={() => {
-            try {
-              const parsed = new URL(apiDraft.trim());
-              if (!['http:','https:'].includes(parsed.protocol) || !parsed.host) throw new Error('عنوان غير صالح');
-              const next = parsed.origin.replace(/\/$/, '');
-              setApiBase(next);
-              try { localStorage.setItem('ra7im_api_base', next); } catch {}
-              setSettingsError('');
-              setSettingsOpen(false);
-              setNotice('تم حفظ عنوان الخادم. جارٍ اختبار الاتصال...');
-            } catch { setSettingsError('عنوان غير صالح. استخدم http:// أو https:// متبوعًا بعنوان الخادم والمنفذ، دون مسار إضافي.'); }
-          }}><Save size={15} /> حفظ الاتصال</button></div>
+          <div className="settings-actions"><button className="settings-secondary" onClick={() => setApiDraft(DEFAULT_API)}>استعادة عنوان الخادم الافتراضي</button></div>
           <a className="settings-doc" href="https://github.com/m48259934-cpu/RA7IM-Android" target="_blank" rel="noreferrer"><ExternalLink size={13} /> مستودع المشروع</a>
         </section>
       </div>}
