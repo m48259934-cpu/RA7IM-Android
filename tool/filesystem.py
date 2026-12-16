@@ -206,6 +206,7 @@ OUTPUT_TEXT_EXTENSIONS = {
 MAX_OUTPUT_FILES = 200
 MAX_OUTPUT_BYTES = 500 * 1024 * 1024
 MAX_OUTPUT_READ = 512 * 1024
+OUTPUT_DOWNLOAD_BASE = "http://127.0.0.1:8765"
 
 
 def _verified_artifact_paths(task_id):
@@ -304,7 +305,7 @@ def list_task_outputs(task_id, limit=200):
             "sha256": _hash_output(target),
             "content_type": guess_type(target.name)[0] or "application/octet-stream",
             "download_url": (
-                f"/api/tasks/{task_id}/outputs/{quote(relative, safe='/')}"
+                f"{OUTPUT_DOWNLOAD_BASE}/api/tasks/{task_id}/outputs/{quote(relative, safe='/')}"
             ),
         })
         if len(results) >= limit:
