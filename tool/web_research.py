@@ -145,7 +145,7 @@ class _PageTextParser(HTMLParser):
         if tag in ("script", "style", "noscript", "svg", "nav", "footer", "header"):
             self.skip_depth += 1
         if tag in ("p", "div", "br", "li", "h1", "h2", "h3", "tr"):
-            self.text_parts.append("\\n")
+            self.text_parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag == "title":
@@ -153,13 +153,13 @@ class _PageTextParser(HTMLParser):
         if tag in ("script", "style", "noscript", "svg", "nav", "footer", "header") and self.skip_depth:
             self.skip_depth -= 1
         if tag in ("p", "div", "br", "li", "h1", "h2", "h3", "tr"):
-            self.text_parts.append("\\n")
+            self.text_parts.append("\n")
 
     def handle_data(self, data):
         if self.in_title:
             self.title_parts.append(data)
         if not self.skip_depth:
-            value = re.sub(r"\\s+", " ", data).strip()
+            value = re.sub(r"\s+", " ", data).strip()
             if value:
                 self.text_parts.append(value)
 
@@ -192,9 +192,9 @@ def search_web(query, limit=5):
             continue
         seen.add(normalized)
         results.append({
-            "title": re.sub(r"\\s+", " ", html.unescape(item["title"])).strip()[:300],
+            "title": re.sub(r"\s+", " ", html.unescape(item["title"])).strip()[:300],
             "url": normalized,
-            "snippet": re.sub(r"\\s+", " ", html.unescape(item["snippet"])).strip()[:1000],
+            "snippet": re.sub(r"\s+", " ", html.unescape(item["snippet"])).strip()[:1000],
         })
         if len(results) >= limit:
             break
@@ -214,14 +214,14 @@ def open_web_page(url):
     page, final_url = _fetch_bytes(url)
     parser = _PageTextParser()
     parser.feed(page)
-    text = re.sub(r"[ \\t]+", " ", "".join(parser.text_parts))
-    text = re.sub(r"\\n\\s*\\n+", "\\n\\n", text).strip()
+    text = re.sub(r"[ \t]+", " ", "".join(parser.text_parts))
+    text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
     if not text:
         raise ValueError("لم يُعثر على نص قابل للقراءة في الصفحة")
     return {
         "ok": True,
         "url": final_url,
-        "title": re.sub(r"\\s+", " ", " ".join(parser.title_parts)).strip()[:300],
+        "title": re.sub(r"\s+", " ", " ".join(parser.title_parts)).strip()[:300],
         "description": html.unescape(parser.description).strip(),
         "content": text[:MAX_PAGE_CHARS],
         "truncated": len(text) > MAX_PAGE_CHARS,
