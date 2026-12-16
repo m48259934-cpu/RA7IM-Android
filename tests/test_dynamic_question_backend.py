@@ -82,6 +82,20 @@ class DynamicQuestionBackendTests(unittest.TestCase):
         event = next(event for event in events if event.get("type") == "question")
         self.assertNotIn("task_id", event)
 
+    def test_system_prompt_maps_answers_to_inputs_and_reuses_partial_task(self):
+        from assistant.server import SYSTEM_PROMPT
+        from tool.registry import TOOL_SCHEMAS
+
+        self.assertIn("أدرج وصفها الدقيق ضمن available_inputs", SYSTEM_PROMPT)
+        self.assertIn("لا تعِد السؤال نفسه بعد الإجابة عنه", SYSTEM_PROMPT)
+        self.assertIn("أرسل task_id نفسه", SYSTEM_PROMPT)
+        assess = next(
+            item["function"] for item in TOOL_SCHEMAS
+            if item["function"]["name"] == "assess_skill_for_task"
+        )
+        self.assertIn("task_id", assess["parameters"]["properties"])
+        self.assertNotIn("task_id", assess["parameters"].get("required", []))
+
     def test_question_tool_is_registered(self):
         from tool.registry import TOOL_SCHEMAS
         self.assertIn("ask_user_question", [x["function"]["name"] for x in TOOL_SCHEMAS])
