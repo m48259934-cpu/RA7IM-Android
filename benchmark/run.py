@@ -341,6 +341,8 @@ def run_comparison(endpoint_a, model_a, endpoint_b, model_b, api_key_a="",
             right = _run_case(endpoint_b, model_b, api_key_b, case, cases_path, timeout)
             left = _run_case(endpoint_a, model_a, api_key_a, case, cases_path, timeout)
             pair_orders.append("b_then_a")
+        if left.get("case_id") != case["id"] or right.get("case_id") != case["id"]:
+            raise ValueError("Comparison runners did not return the same ordered cases")
         results_a.append(left)
         results_b.append(right)
 
