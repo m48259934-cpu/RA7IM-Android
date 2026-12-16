@@ -667,6 +667,7 @@ async function sendMessage(){
     if(!t?.task_id)return;
     current.push({type:'execution_review',task_id:String(t.task_id),skill_id:String(t.skill_id||''),skill_name:String(t.skill_name||t.skill_id||'مهارة'),state:String(t.state||'unknown'),plan_status:String(t.plan_status||'unknown'),summary:String(t.summary||''),reasons:Array.isArray(t.reasons)?t.reasons:[],stages:Array.isArray(t.stages)?t.stages:[]});
    });
+   setTimeout(()=>refreshExecutionReviews(),250);
   }else if(event.type==='error'){
    showDelta((assistantItem?.text?'\n\n':'')+'تعذر إكمال الرد: '+(event.error||'خطأ غير معروف'));
   }
