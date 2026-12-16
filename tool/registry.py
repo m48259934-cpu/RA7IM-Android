@@ -105,7 +105,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "assess_skill_for_task",
-            "description": "تقييم مهارة مثبتة أو مرفقة وإنشاء خطة مراجعة للمهمة دون تثبيت المهارة أو تشغيل كودها.",
+            "description": "تقييم مهارة مثبتة أو مرفقة وإنشاء خطة مراجعة دون تثبيت أو تشغيل كودها. إذا أُرسل task_id لمهمة جزئية سابقة، حدّث الخطة نفسها بدل إنشاء مهمة جديدة.",
             "parameters": {
                 "type": "object",
                 "properties": {
