@@ -10,6 +10,7 @@ from email.policy import default
 from pathlib import Path
 from assistant.skill_installer import install_skill
 from tool.agent import run_agent
+from tool.conversation_store import save_conversation, list_conversations, get_conversation, delete_conversation
 from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
@@ -540,6 +541,24 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/model/config":
             return self.send_json(200, public_model_config(load_model_config()))
 
+        if route == "/api/conversations":
+            try:
+                return self.send_json(200, {
+                    "ok": True, "conversations": list_conversations()
+                })
+            except (OSError, ValueError):
+                return self.send_json(500, {"ok": False, "error": "تعذر استعادة المحادثات"})
+
+        if route.startswith("/api/conversations/"):
+            conversation_id = route[len("/api/conversations/"):]
+            try:
+                conversation = get_conversation(conversation_id)
+                if conversation is None:
+                    return self.send_json(404, {"ok": False, "error": "المحادثة غير موجودة"})
+                return self.send_json(200, {"ok": True, "conversation": conversation})
+            except ValueError as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
+
 
         if route in ("", "/"):
             from pathlib import Path
@@ -656,6 +675,19 @@ class Handler(BaseHTTPRequestHandler):
                 "skills_count": len(self.list_skills())
             })
         return self.send_json(404, {"error": "Not found"})
+
+    def do_DELETE(self):
+        if self.reject_untrusted_request():
+            return
+        route = urlsplit(self.path).path
+        if not route.startswith("/api/conversations/"):
+            return self.send_json(404, {"ok": False, "error": "Not found"})
+        conversation_id = route[len("/api/conversations/"):]
+        try:
+            removed = delete_conversation(conversation_id)
+            return self.send_json(200, {"ok": True, "deleted": removed})
+        except ValueError as exc:
+            return self.send_json(400, {"ok": False, "error": str(exc)})
 
     def do_OPTIONS(self):
         if self.reject_untrusted_request():
@@ -1716,6 +1748,19 @@ class Handler(BaseHTTPRequestHandler):
 
         if route.startswith("/api/development/") and route.endswith("/approve"):
             return self.approve_engine_change()
+        if route == "/api/conversations":
+            try:
+                length = self.get_content_length()
+                if length is None or length < 1 or length > 3 * 1024 * 1024:
+                    return self.send_json(400, {"ok": False, "error": "حجم المحادثة غير صالح"})
+                payload = json.loads(self.rfile.read(length))
+                saved = save_conversation(payload)
+                return self.send_json(200, {"ok": True, "conversation": saved})
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
+            except OSError:
+                return self.send_json(500, {"ok": False, "error": "تعذر حفظ المحادثة"})
+
         if route == "/api/model/config":
             try:
                 length = self.get_content_length()
