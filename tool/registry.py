@@ -91,6 +91,40 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "list_task_outputs",
+            "description": "اعرض ملفات المخرجات الفعلية داخل مجلد outputs لمهمة محددة بعد إنشائها. أعد المسارات والأحجام والبصمات وروابط التنزيل؛ لا تخترع ملفات.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 200}
+                },
+                "required": ["task_id"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_task_output",
+            "description": "اقرأ جزءًا من ملف نصي أنتجته المهمة من مجلد outputs فقط. تابع offset حتى eof=true. لا تقرأ ملفات ثنائية بهذه الأداة.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "offset": {"type": ["integer", "null"], "minimum": 0},
+                    "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 8000}
+                },
+                "required": ["task_id", "path"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "list_installed_skills",
             "description": "عرض ملخصات المهارات المثبتة المتاحة للاختيار. لا ينفذ ملفاتها.",
             "parameters": {
