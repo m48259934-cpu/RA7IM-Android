@@ -51,6 +51,18 @@ jobs:
           mkdir -p app/src/main/assets/web
           cp -r ra7im-web/dist/. app/src/main/assets/web/
 
+      - name: Download and verify bundled Whisper tiny multilingual model
+        run: |
+          mkdir -p app/src/main/assets/models
+          MODEL=app/src/main/assets/models/ggml-tiny.bin
+          if [ ! -s "$MODEL" ]; then
+            curl -fL --retry 4 --retry-delay 2 \
+              "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true" \
+              -o "$MODEL"
+          fi
+          echo "bd577a113a864445d4c299885e0cb97d4ba92b5f  $MODEL" | sha1sum -c -
+          test "$(stat -c%s "$MODEL")" -ge $((70 * 1024 * 1024))
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:

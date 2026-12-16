@@ -10,6 +10,15 @@ import {
 } from 'lucide-react';
 import './styles.css';
 
+declare global {
+  interface Window {
+    RA7IMNative?: {
+      transcribeAudio(dataUrl: string, fileName: string, language: string, requestId: string): void;
+    };
+    __ra7imSpeechResult?: (requestId: string, transcript: string | null, error: string | null) => void;
+  }
+}
+
 const DEFAULT_API = 'http://127.0.0.1:8765';
 
 type Message = {
@@ -102,6 +111,8 @@ export default function App() {
   const [attachMenu, setAttachMenu] = useState(false);
   const [copied, setCopied] = useState(-1);
   const [health, setHealth] = useState<'online' | 'offline' | 'checking'>('checking');
+  const [transcribingId, setTranscribingId] = useState('');
+  const localAudioFiles = useRef<Map<string, File>>(new Map());
 
   const controller = useRef<AbortController | null>(null);
   const audioRef = useRef<HTMLInputElement>(null);
@@ -264,13 +275,72 @@ export default function App() {
       const nextAttachment: Attachment = kind === 'skill'
         ? { name: file.name, type: 'skill', skill_attachment_id: d.scan_id, skill_id: d.skill?.id || '' }
         : { name: d.name || file.name, type: kind, attachment_id: d.attachment_id };
-      setAttachments(old => old.length >= 10 ? old : [...old, nextAttachment]);
+      if (attachments.length < 10) {
+        if (kind === 'audio' && nextAttachment.attachment_id) {
+          localAudioFiles.current.set(nextAttachment.attachment_id, file);
+        }
+        setAttachments(old => old.length >= 10 ? old : [...old, nextAttachment]);
+      }
       if (attachments.length >= 10) setNotice('وصلت إلى الحد الأقصى: 10 مرفقات.');
       setNotice(kind === 'skill'
         ? 'أُرفقت المهارة للمحادثة. لم يتم تثبيتها أو تشغيل كودها.'
         : kind === 'audio' ? 'تم رفع الصوت وإرفاقه بالمحادثة.' : kind === 'image' ? 'تم رفع الصورة وإرفاقها بالمحادثة.' : 'تم رفع الملف النصي وإرفاقه بالمحادثة.');
     } catch (e) {
       setNotice('تعذر رفع الملف: ' + errorText(e));
+    }
+  }
+
+  async function transcribeAudioAttachment(attachment: Attachment) {
+    const attachmentId = attachment.attachment_id || '';
+    const file = localAudioFiles.current.get(attachmentId);
+    if (!file) {
+      setNotice('أعد إرفاق الملف الصوتي لاستخدام التفريغ المحلي.');
+      return;
+    }
+    if (!window.RA7IMNative?.transcribeAudio) {
+      setNotice('ميزة التفريغ المحلي غير متاحة في هذا الإصدار من التطبيق.');
+      return;
+    }
+
+    setTranscribingId(attachmentId);
+    setNotice('جارٍ تجهيز الصوت للتفريغ المحلي على الجهاز...');
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string'
+          ? resolve(reader.result) : reject(new Error('تعذر قراءة الملف الصوتي'));
+        reader.onerror = () => reject(new Error('تعذر قراءة الملف الصوتي'));
+        reader.readAsDataURL(file);
+      });
+      const requestId = makeId();
+      const transcript = await new Promise<string>((resolve, reject) => {
+        const timeout = window.setTimeout(() => {
+          window.__ra7imSpeechResult = undefined;
+          reject(new Error('انتهت مهلة التفريغ المحلي'));
+        }, 180000);
+        window.__ra7imSpeechResult = (returnedId, text, error) => {
+          if (returnedId !== requestId) return;
+          window.clearTimeout(timeout);
+          window.__ra7imSpeechResult = undefined;
+          if (error) reject(new Error(error));
+          else resolve(text || '');
+        };
+        try {
+          window.RA7IMNative!.transcribeAudio(dataUrl, file.name, 'auto', requestId);
+        } catch (error) {
+          window.clearTimeout(timeout);
+          window.__ra7imSpeechResult = undefined;
+          reject(error);
+        }
+      });
+      if (!transcript.trim()) throw new Error('لم يتم استخراج نص من التسجيل');
+      setPrompt(current => (current.trim() ? current.trim() + '\\n\\n' : '')
+        + 'تفريغ الصوت محليًا (' + file.name + '):\\n' + transcript);
+      setNotice('اكتمل التفريغ محليًا. راجع النص في مربع الرسالة قبل إرساله.');
+    } catch (error) {
+      setNotice('تعذر التفريغ المحلي: ' + errorText(error));
+    } finally {
+      setTranscribingId('');
     }
   }
 
@@ -296,6 +366,9 @@ export default function App() {
     let history = [...(chats.find(c => c.id === id)?.messages || []), userMessage];
     updateMessages(id, history);
     setPrompt('');
+    attachments.forEach(item => {
+      if (item.attachment_id) localAudioFiles.current.delete(item.attachment_id);
+    });
     setAttachments([]);
     setNotice('');
     setBusy(true);
@@ -654,7 +727,16 @@ export default function App() {
             {attachments.map((file, index) => <div className="attached" key={file.attachment_id || file.skill_attachment_id || index}>
               {file.type === 'skill' ? <FileArchive size={17} /> : file.type === 'audio' ? <AudioLines size={17} /> : file.type === 'image' ? <ImageIcon size={17} /> : <FileText size={17} />}
               <span><b>{file.name}</b><small>{file.type === 'skill' ? 'مهارة مرفقة — لم تثبّت' : file.type === 'audio' ? 'صوت مرفق' : file.type === 'image' ? 'صورة مرفقة' : 'مستند مرفق'}</small></span>
-              <button onClick={() => setAttachments(old => old.filter((_, i) => i !== index))} aria-label="إزالة المرفق"><X size={16} /></button>
+              {file.type === 'audio' && <button
+                className="transcribe-audio-btn"
+                title="تفريغ الصوت محليًا على الجهاز"
+                disabled={transcribingId === file.attachment_id}
+                onClick={() => transcribeAudioAttachment(file)}
+              >{transcribingId === file.attachment_id ? <LoaderCircle className="spin" size={14} /> : <FileText size={14} />}<span>تفريغ محلي</span></button>}
+              <button onClick={() => {
+                if (file.attachment_id) localAudioFiles.current.delete(file.attachment_id);
+                setAttachments(old => old.filter((_, i) => i !== index));
+              }} aria-label="إزالة المرفق"><X size={16} /></button>
             </div>)}
           </div>}
           {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice('')}><X size={14} /></button></div>}
