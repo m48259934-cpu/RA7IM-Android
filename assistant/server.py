@@ -150,7 +150,9 @@ DOCUMENT_EXTENSIONS = {
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 MAX_DOCUMENT_CHARS = 500_000
 MAX_DOCUMENT_PREVIEW_CHARS = 8000
-DOCUMENT_EXTRACTION_EXTENSIONS = {\n    ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"\n}
+DOCUMENT_EXTRACTION_EXTENSIONS = {
+    ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"
+}
 
 
 def read_uploaded_document(attachment_id, offset=0, limit=8000):
