@@ -21,6 +21,21 @@ class ReferencedSkillDocumentationTests(unittest.TestCase):
             ["references/guide.md", "references/extra.txt"],
         )
 
+    def test_extracts_referenced_structured_configuration_documents(self):
+        content = (
+            "[Config](references/config.yaml) "
+            "[Manifest](docs/manifest.json) "
+            "`docs/settings.toml`"
+        )
+        self.assertEqual(
+            _extract_skill_document_references(content, "SKILL.md"),
+            [
+                "references/config.yaml",
+                "docs/manifest.json",
+                "docs/settings.toml",
+            ],
+        )
+
     def test_resolves_nested_links_without_escaping_skill_root(self):
         content = "[Details](details.md) [Root](../overview.md) [Escape](../../outside.md)"
         self.assertEqual(
