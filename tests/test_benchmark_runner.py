@@ -356,7 +356,7 @@ class BenchmarkRunnerTests(unittest.TestCase):
             "results": [{
                 "case_id": "same-case", "category": "arabic",
                 "response": "إجابة النموذج أ", "tool_names": [], "tool_arguments": {},
-                "tool_trace": [], "usage": None, "latency_seconds": 1.0,
+                "tool_trace": [], "usage": {"total_tokens": 42}, "latency_seconds": 1.0,
                 "deterministic": {"passed": True, "failures": []},
                 "human_review_rubric": ["راجع الدقة"],
             }],
@@ -366,7 +366,7 @@ class BenchmarkRunnerTests(unittest.TestCase):
             "results": [{
                 "case_id": "same-case", "category": "arabic",
                 "response": "إجابة النموذج ب", "tool_names": [], "tool_arguments": {},
-                "tool_trace": [], "usage": None, "latency_seconds": 2.0,
+                "tool_trace": [], "usage": {"total_tokens": 31}, "latency_seconds": 2.0,
                 "deterministic": {"passed": False, "failures": ["missing text"]},
                 "human_review_rubric": ["راجع الدقة"],
             }],
@@ -382,6 +382,10 @@ class BenchmarkRunnerTests(unittest.TestCase):
         })
         self.assertEqual(result["category_summary"]["arabic"]["model_a_passed"], 1)
         self.assertEqual(result["results"][0]["model_b_failures"], ["missing text"])
+        self.assertEqual(result["results"][0]["model_a_total_tokens"], 42)
+        self.assertEqual(result["results"][0]["model_b_total_tokens"], 31)
+        self.assertEqual(result["category_summary"]["arabic"]["model_a_total_tokens"], 42)
+        self.assertEqual(result["category_summary"]["arabic"]["model_b_total_tokens"], 31)
         self.assertIn("Human review is required", result["interpretation"])
 
     def test_paired_comparison_rejects_different_case_sets(self):
