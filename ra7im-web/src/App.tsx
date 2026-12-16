@@ -59,7 +59,7 @@ type TaskCard = {
 type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
 type DocumentPreview = { attachment_id: string; name: string; content: string; total_chars: number; next_offset: number; eof: boolean; loading: boolean; error: string };
 type ToolActivity = { id: string; name: string; label: string; state: 'running' | 'completed' };
-type ProjectChange = { draft_id: string; path: string; reason: string; status: 'awaiting_explicit_approval' | 'applied' | 'error'; error?: string };
+type ProjectChange = { draft_id: string; chat_id?: string; path: string; reason: string; status: 'awaiting_explicit_approval' | 'applying' | 'applied' | 'error'; error?: string };
 
 function makeId() {
   try {
@@ -131,7 +131,7 @@ export default function App() {
   const [projectChanges, setProjectChanges] = useState<ProjectChange[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('ra7im_project_changes') || '[]');
-      return Array.isArray(saved) ? saved.filter(item => item && typeof item.draft_id === 'string') : [];
+      return Array.isArray(saved) ? saved.filter(item => item && typeof item.draft_id === 'string').map(item => ({ ...item, chat_id: item.chat_id || chatId })) : [];
     } catch { return []; }
   });
   const [attachMenu, setAttachMenu] = useState(false);
@@ -524,6 +524,7 @@ export default function App() {
 
   async function approveProjectChange(change: ProjectChange) {
     if (change.status !== 'awaiting_explicit_approval') return;
+    setProjectChanges(old => old.map(item => item.draft_id === change.draft_id ? { ...item, status: 'applying' } : item));
     try {
       const response = await fetch(apiBase + '/api/development/' + encodeURIComponent(change.draft_id) + '/approve', {
         method: 'POST',
@@ -659,7 +660,7 @@ export default function App() {
       } else if (event.type === 'project_change_review' && typeof event.draft_id === 'string') {
         setProjectChanges(old => old.some(item => item.draft_id === event.draft_id) ? old : [
           ...old,
-          { draft_id: event.draft_id, path: String(event.path || ''), reason: String(event.reason || ''), status: 'awaiting_explicit_approval' }
+          { draft_id: event.draft_id, chat_id: id, path: String(event.path || ''), reason: String(event.reason || ''), status: 'awaiting_explicit_approval' }
         ]);
         setStatus('ينتظر موافقتك على تعديل ملف المشروع');
       } else if (event.type === 'task_card' && event.task_id) {
@@ -1003,7 +1004,7 @@ export default function App() {
                   </div>
                 </motion.article>
                 {i === latestUserMessageIndex && (
-                  (busy || toolActivity.length > 0 || tasks.length > 0 || projectChanges.length > 0) && <section className="agent-activity" aria-label="تدفق عمل RA7IM">
+                  (busy || toolActivity.length > 0 || tasks.length > 0 || projectChanges.some(change => change.chat_id === chatId)) && <section className="agent-activity" aria-label="تدفق عمل RA7IM">
                     <div className="agent-activity-head">
                       <span className="agent-activity-mark"><Sparkles size={15} /></span>
                       <span><b>{busy ? 'RA7IM يعمل على طلبك' : 'ملخص العمل'}</b><small>{busy ? status : 'تسلسل الأدوات والعمليات التي نُفذت في هذه المحادثة'}</small></span>
@@ -1028,10 +1029,12 @@ export default function App() {
                         {!failed && !running && task.state === 'completed' && <small className="agent-task-done">اكتملت المهمة.</small>}
                       </div>;
                     })}
-                    {projectChanges.map(change => <div className="project-change-review" key={change.draft_id}>
+                    {projectChanges.filter(change => change.chat_id === chatId).map(change => <div className="project-change-review" key={change.draft_id}>
                       <div><b>تعديل مقترح لملف مشروع</b><small>{change.path}</small><p>{change.reason}</p></div>
                       {change.status === 'awaiting_explicit_approval'
                         ? <button type="button" onClick={() => approveProjectChange(change)} disabled={busy}>موافقة وتطبيق التعديل</button>
+                        : change.status === 'applying'
+                          ? <small>جارٍ تطبيق التعديل…</small>
                         : change.status === 'applied'
                           ? <small className="project-change-success">طُبّق التعديل</small>
                           : <small className="project-change-error">{change.error || 'تعذر التطبيق'}</small>}

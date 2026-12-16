@@ -70,6 +70,14 @@ class ProjectFileChangeApprovalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "رابط رمزي"):
             development.propose_project_file_change("notes.md", "changed", "reason")
 
+    def test_applied_proposal_cannot_be_applied_twice(self):
+        proposal = development.propose_project_file_change(
+            "notes.md", "new content", "Update notes"
+        )
+        development.apply_engine_change(proposal["draft_id"])
+        with self.assertRaisesRegex(ValueError, "عولج سابقًا"):
+            development.apply_engine_change(proposal["draft_id"])
+
     def test_proposal_can_only_target_an_existing_project_file(self):
         with self.assertRaises(FileNotFoundError):
             development.propose_project_file_change("new.md", "content", "reason")
