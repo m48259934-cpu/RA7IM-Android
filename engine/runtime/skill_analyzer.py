@@ -42,7 +42,9 @@ LABEL_PATTERN = re.compile(
     r"(?i)(?<![\w-])"
     r"(input|inputs|required input|user input|"
     r"output|outputs|result|deliverable|"
-    r"المدخلات|المدخل|المخرجات|المخرج|النتيجة)"
+    r"المدخلات|المدخل|المخرجات|المخرج|النتيجة|"
+    r"entradas|entrada|entrees|entree|eingaben|eingabe|"
+    r"salidas|salida|sorties|sortie|ausgaben|ausgabe)"
     r"\s*:\s*"
 )
 
@@ -312,15 +314,17 @@ def _extract_labeled(text, source, line):
 def _extract_section_labeled(skill_lines):
     found = []
     section_pattern = re.compile(
-        r"^(#{1,6})\s+"
+        r"^(?:#{1,6}\s+)?"
         r"(input|inputs|required input|user input|"
         r"output|outputs|result|deliverable|"
+        r"entradas|entrada|entrees|entree|eingaben|eingabe|"
+        r"salidas|salida|sorties|sortie|ausgaben|ausgabe|"
         r"المدخلات|المدخل|المخرجات|المخرج|النتيجة)"
         r"\s*[:：]?\s*$",
         re.I,
     )
     list_pattern = re.compile(
-        r"^\s*(?:[-*+]\s+|\d+[.)]\s+)(.+?)\s*$"
+        r"^\s*(?:[-*+•]\s+|\d+[.)]\s+)(.+?)\s*$"
     )
 
     for index, item in enumerate(skill_lines):
@@ -328,12 +332,8 @@ def _extract_section_labeled(skill_lines):
         if not heading:
             continue
 
-        label = heading.group(2).lower()
-        is_input = label in {
-            "input", "inputs", "required input", "user input",
-            "المدخل", "المدخلات",
-        }
-        heading_level = len(heading.group(1))
+        label = heading.group(1).lower()
+        is_input = label in INPUT_KEYS
 
         for following in skill_lines[index + 1:]:
             # A section belongs to its source document only; never absorb
@@ -343,7 +343,7 @@ def _extract_section_labeled(skill_lines):
 
             text = following["text"].strip()
 
-            next_heading = re.match(r"^#{1,6}\s+", text)
+            next_heading = re.match(r"^#{1,6}\s+", text) or section_pattern.match(text)
             if next_heading:
                 break
 
@@ -360,13 +360,11 @@ def _extract_section_labeled(skill_lines):
 
             requirement = "unspecified"
             if is_input:
-                if re.search(r"\boptional\b", value, re.I):
+                if re.search(r"\b(?:optional|opcional|facultatif|facultative|freiwillig)\b", value, re.I):
                     requirement = "optional"
-                elif re.search(r"\bpreferred\b", value, re.I):
+                elif re.search(r"\b(?:preferred|recommended|recommande|recommandé)\b", value, re.I):
                     requirement = "recommended"
-                elif re.search(r"\b(?:required|must)\b", value, re.I):
-                    requirement = "required"
-                elif re.match(r"narration audio\b", value, re.I):
+                elif re.search(r"\b(?:required|must|obligatoire|obligatorio|erforderlich)\b", value, re.I):
                     requirement = "required"
 
             found.append({
