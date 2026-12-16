@@ -54,6 +54,24 @@ class UploadedDocumentReaderTests(unittest.TestCase):
         self.assertIn("[الشريحة 1]", extracted)
         self.assertIn("[الشريحة 2]", extracted)
 
+    def test_reads_binary_opendocument_upload(self):
+        package = BytesIO()
+        content_xml = (
+            '<office:document-content xmlns:office="urn:office" xmlns:text="urn:text">'
+            '<office:body><office:text><text:p>محتوى ODT</text:p>'
+            '</office:text></office:body></office:document-content>'
+        )
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+            archive.writestr("content.xml", content_xml)
+        self.path.unlink()
+        odt_path = self.files / (self.attachment_id + ".odt")
+        odt_path.write_bytes(package.getvalue())
+        result = server.read_uploaded_document(self.attachment_id)
+        self.assertEqual(result["format"], "odt")
+        self.assertIn("محتوى ODT", result["content"])
+        self.assertTrue(result["eof"])
+
     def test_pptx_is_an_allowed_uploaded_document_format(self):
         self.assertIn(".pptx", server.DOCUMENT_EXTENSIONS)
 
