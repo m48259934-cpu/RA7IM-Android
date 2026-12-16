@@ -1215,6 +1215,7 @@ class Handler(BaseHTTPRequestHandler):
             "stage_dependency_mapping": plan.get(
                 "stage_dependency_mapping", {}
             ),
+            "stage_io_mapping": plan.get("stage_mapping", {}),
         }
 
         assessment = plan.get("assessment") or {}
@@ -1227,11 +1228,24 @@ class Handler(BaseHTTPRequestHandler):
                 "reasons": [str(x)[:500] for x in reasons[:15]],
                 "stages": plan.get("stages", [])[:30],
                 "commands": plan.get("commands", [])[:30],
+                "command_classification": plan.get("command_classification", {}),
+                "stage_io_mapping": plan.get("stage_mapping", {}),
+                "stage_dependency_mapping": plan.get(
+                    "stage_dependency_mapping", {}
+                ),
+                "execution_preparation": {
+                    "status": (plan.get("execution_preparation") or {}).get("status"),
+                    "stages": (plan.get("execution_preparation") or {}).get("stages", [])[:30],
+                    "execution_ready": (plan.get("execution_preparation") or {}).get("execution_ready", False),
+                    "commands_executable": (plan.get("execution_preparation") or {}).get("commands_executable", False),
+                },
                 "environment": assessment.get("environment", {}),
                 "compatibility": assessment.get("compatibility", {}),
                 "inputs": analysis.get("inputs", []),
                 "outputs": analysis.get("outputs", []),
                 "stage_documentation": analysis.get("stage_documentation", []),
+                "quality_checks": analysis.get("quality_checks", []),
+                "user_gates": analysis.get("user_gates", []),
             },
             "approval_required": state == "awaiting_approval",
             "execution_started": False,
