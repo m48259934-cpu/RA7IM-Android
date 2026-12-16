@@ -383,6 +383,7 @@ def verify_declared_outputs(workspace, outputs, changed_files):
         }
 
     results = []
+    matched_files = []
     for output in outputs[:100]:
         value = output.get("value") if isinstance(output, dict) else output
         if not isinstance(value, str) or not value.strip():
@@ -421,6 +422,9 @@ def verify_declared_outputs(workspace, outputs, changed_files):
                 ]
 
         if matched:
+            for name in matched:
+                if name not in matched_files:
+                    matched_files.append(name)
             results.append((True, f"{value}: matched {', '.join(matched[:5])}"))
         else:
             results.append((False, f"{value}: no matching changed file; semantic-only requirements are not assumed"))
@@ -430,4 +434,5 @@ def verify_declared_outputs(workspace, outputs, changed_files):
         "id": "skill_requirements_match",
         "passed": passed,
         "evidence": "; ".join(item[1] for item in results)[:4000],
+        "matched_files": matched_files[:200],
     }
