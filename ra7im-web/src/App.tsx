@@ -208,7 +208,7 @@ export default function App() {
         const merged = [...localById.values()].sort(
           (left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0)
         );
-        syncedChatsRef.current = new Map(merged.map(chat => [chat.id, JSON.stringify(chat)]));
+        syncedChatsRef.current = new Map(remote.filter((item: any) => item && typeof item.id === 'string').map((item: any) => [item.id, JSON.stringify({ id: item.id, title: item.title, messages: item.messages, ...(item.project_id ? { project_id: item.project_id } : {}), updated_at: Number(item.updated_at || 0) })]));
         setChats(merged);
         if (!chatId && merged.length) setChatId(merged[0].id);
       } catch {
