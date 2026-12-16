@@ -486,7 +486,7 @@ export default function App() {
             <input value={chatSearch} onChange={e => setChatSearch(e.target.value)} placeholder="ابحث في المحادثات..." aria-label="البحث في المحادثات" />
             {chatSearch && <button onClick={() => setChatSearch('')} aria-label="مسح البحث"><X size={13} /></button>}
           </div>
-          <div className="side-section-head"><span>المشاريع</span><span className="side-line" /></div>
+          <div className="side-section-head"><span>مساحات المشاريع</span><span className="side-line" /></div>
           <div className="project-tools">
             <select value={selectedProject} onChange={e => setSelectedProject(e.target.value)} aria-label="تصفية حسب المشروع">
               <option value="">كل المحادثات</option>
@@ -497,6 +497,13 @@ export default function App() {
             {chatId && <button onClick={assignChatToProject} title={selectedProject ? 'إضافة المحادثة إلى المشروع' : 'إزالة المحادثة من المشروع'}><MessageSquare size={14} /></button>}
             {selectedProject && <button onClick={deleteProject} title="حذف المشروع"><Trash2 size={14} /></button>}
           </div>
+          {projects.length > 0 ? <div className="project-list">
+            {projects.slice(0, 6).map(project => <button key={project.id} className={'project-chip ' + (selectedProject === project.id ? 'active' : '')} onClick={() => setSelectedProject(project.id)}>
+              <span className="project-chip-icon"><FileText size={13} /></span>
+              <span className="project-chip-name">{project.name}</span>
+              <small>{chats.filter(chat => chat.project_id === project.id).length}</small>
+            </button>)}
+          </div> : <div className="project-empty">أنشئ مساحة لتنظيم محادثاتك وملفات عملك.</div>}
           <div className="side-section-head"><span>{selectedProject ? 'محادثات المشروع' : 'المحادثات'}</span><span className="side-line" /></div>
           <div className="history">
             {chats.length === 0 && <div className="empty-history">ستظهر محادثاتك هنا</div>}
@@ -560,6 +567,12 @@ export default function App() {
               </button>
               <button onClick={() => skillRef.current?.click()}>
                 <span className="suggestion-icon"><FileArchive size={18} /></span><span><b>استخدام مهارة</b><small>أرفق ملف ZIP واطلب ما تريد</small></span>
+              </button>
+              <button onClick={() => documentRef.current?.click()}>
+                <span className="suggestion-icon"><FileText size={18} /></span><span><b>تحليل مستندات</b><small>اقرأ ملفات PDF وWord وExcel معًا</small></span>
+              </button>
+              <button onClick={() => setPrompt('ساعدني في تخطيط مشروع برمجي، وافهم المتطلبات أولًا ثم اقترح مراحل التنفيذ.')}>
+                <span className="suggestion-icon"><ListTodo size={18} /></span><span><b>تخطيط مشروع</b><small>حوّل الفكرة إلى خطة عمل قابلة للمتابعة</small></span>
               </button>
             </div>
           </div> : <div className="message-list">
@@ -645,14 +658,14 @@ export default function App() {
             <input ref={skillRef} type="file" hidden accept=".zip,application/zip" onChange={e => {
               const f = e.target.files?.[0]; if (f) uploadFile(f, 'skill'); e.currentTarget.value = '';
             }} />
-            <input ref={audioRef} type="file" hidden accept="audio/*,.mp3,.wav,.m4a" onChange={e => {
-              const f = e.target.files?.[0]; if (f) uploadFile(f, 'audio'); e.currentTarget.value = '';
+            <input ref={audioRef} type="file" hidden multiple accept="audio/*,.mp3,.wav,.m4a" onChange={e => {
+              Array.from(e.currentTarget.files || []).forEach(file => uploadFile(file, 'audio')); e.currentTarget.value = '';
             }} />
-            <input ref={imageRef} type="file" hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => {
-              const f = e.target.files?.[0]; if (f) uploadFile(f, 'image'); e.currentTarget.value = '';
+            <input ref={imageRef} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => {
+              Array.from(e.currentTarget.files || []).forEach(file => uploadFile(file, 'image')); e.currentTarget.value = '';
             }} />
-            <input ref={documentRef} type="file" hidden accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,.pdf,.docx,.xlsx,text/*,application/json" onChange={e => {
-              const f = e.target.files?.[0]; if (f) uploadFile(f, 'file'); e.currentTarget.value = '';
+            <input ref={documentRef} type="file" hidden multiple accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,.pdf,.docx,.xlsx,text/*,application/json" onChange={e => {
+              Array.from(e.currentTarget.files || []).forEach(file => uploadFile(file, 'file')); e.currentTarget.value = '';
             }} />
             <textarea ref={promptRef} value={prompt} onChange={e => setPrompt(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); busy ? null : send(); } }}
