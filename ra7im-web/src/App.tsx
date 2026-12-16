@@ -136,6 +136,7 @@ export default function App() {
 
   const active = chats.find(c => c.id === chatId);
   const messages = active?.messages || [];
+  const latestUserMessageIndex = messages.reduce((last, message, index) => message.role === 'user' ? index : last, -1);
 
   useEffect(() => {
     const persist = () => {
@@ -148,6 +149,13 @@ export default function App() {
       window.removeEventListener('pagehide', persist);
     };
   }, [chats]);
+
+  useEffect(() => {
+    setToolActivity([]);
+    setTasks([]);
+    setQuestion(null);
+    setAnswer('');
+  }, [chatId]);
 
   useEffect(() => {
     try { localStorage.setItem('ra7im_projects', JSON.stringify(projects)); } catch {}
@@ -907,8 +915,7 @@ export default function App() {
                   <button onClick={() => copyMessage(m.text, i)}>{copied === i ? <Check size={14} /> : <Copy size={14} />}{copied === i ? 'نُسخ' : 'نسخ'}</button>
                 </div>}
               </div>
-            </motion.article>)}
-          {(busy || toolActivity.length > 0 || tasks.length > 0) && <section className="agent-activity" aria-label="تدفق عمل RA7IM">
+            </motion.article>{i === latestUserMessageIndex && {(busy || toolActivity.length > 0 || tasks.length > 0) && <section className="agent-activity" aria-label="تدفق عمل RA7IM">
             <div className="agent-activity-head">
               <span className="agent-activity-mark"><Sparkles size={15} /></span>
               <span><b>{busy ? 'RA7IM يعمل على طلبك' : 'ملخص العمل'}</b><small>{busy ? status : 'تسلسل الأدوات والعمليات التي نُفذت في هذه المحادثة'}</small></span>
@@ -933,7 +940,8 @@ export default function App() {
                 {!failed && !running && task.state === 'completed' && <small className="agent-task-done">اكتملت المهمة.</small>}
               </div>;
             })}
-          </section>}
+          </section>}})
+
 
             <div ref={bottomRef} />
           </div>}
