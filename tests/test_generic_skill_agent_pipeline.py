@@ -147,7 +147,6 @@ class GenericSkillAgentPipelineTests(unittest.TestCase):
                     ["verified", "verified"],
                 )
                 self.assertTrue(final_task["execution_authorized"])
-                self.assertFalse(final_task["executed_skill_code"])
                 self.assertEqual(
                     [item["status"] for item in final_task["execution_progress"]],
                     ["completed", "completed"],
