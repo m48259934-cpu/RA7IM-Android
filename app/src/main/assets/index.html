@@ -483,7 +483,8 @@ function submitRequirementAnswer(index,item){
 }
 function toChatHistoryMessage(item){
  if(item?.type==='requirement_question'){
-  return {role:'assistant',content:'سؤال توضيحي من Gemini: '+String(item.question||'')};
+  const reference=item.task_id?'\nمرجع المهمة الحالي: task_id='+String(item.task_id)+'; skill_id='+String(item.skill_id||''):'';
+  return {role:'assistant',content:'سؤال توضيحي من Gemini: '+String(item.question||'')+reference};
  }
  return {role:item.role==='assistant'?'assistant':'user',content:item.text,...(item.attachment_id?{attachment_id:item.attachment_id,attachment_name:item.attachment_name,attachment_type:item.attachment_type}:{}),...(item.skill_attachment_id?{skill_attachment_id:item.skill_attachment_id,skill_id:item.skill_id,attachment_name:item.attachment_name,attachment_type:'skill'}:{})};
 }
@@ -658,7 +659,7 @@ async function sendMessage(){
    const question=String(event.question||'').trim();
    if(question){
     received=true;think.remove();
-    current.push({type:'requirement_question',question,options:Array.isArray(event.options)?event.options.map(x=>String(x)).filter(Boolean):[],answered:false});
+    current.push({type:'requirement_question',question,options:Array.isArray(event.options)?event.options.map(x=>String(x)).filter(Boolean):[],task_id:typeof event.task_id==='string'?event.task_id:null,skill_id:typeof event.skill_id==='string'?event.skill_id:null,answered:false});
     render();save();
    }
   }else if(event.type==='done'){
