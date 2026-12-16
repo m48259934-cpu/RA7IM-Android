@@ -63,6 +63,13 @@ class ProjectFileChangeApprovalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             development.propose_project_file_change("linked.md", "changed", "reason")
 
+    def test_symlinked_projects_root_is_rejected(self):
+        real = self.root / "storage" / "real-projects"
+        self.projects.rename(real)
+        self.projects.symlink_to(real, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "رابط رمزي"):
+            development.propose_project_file_change("notes.md", "changed", "reason")
+
     def test_proposal_can_only_target_an_existing_project_file(self):
         with self.assertRaises(FileNotFoundError):
             development.propose_project_file_change("new.md", "content", "reason")
