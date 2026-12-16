@@ -815,11 +815,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(500, {"ok": False, "error": "تعذر حفظ الملف الصوتي"})
 
     def upload_document(self):
-        allowed_extensions = {
-            ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
-            ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
-            ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx", ".pptx"
-        }
+        allowed_extensions = DOCUMENT_EXTENSIONS
         try:
             length = self.get_content_length()
             if length is None or length < 1 or length > 10 * 1024 * 1024 + 65536:
@@ -843,7 +839,7 @@ class Handler(BaseHTTPRequestHandler):
             if extension not in allowed_extensions:
                 return self.send_json(415, {
                     "ok": False,
-                    "error": "الصيغ النصية المدعومة: TXT وMD وCSV وJSON وXML وHTML وملفات الشيفرة النصية"
+                    "error": "الصيغ المدعومة: TXT وMD وCSV وJSON وXML وHTML وملفات الشيفرة وPDF وDOCX وXLSX وPPTX"
                 })
             data = uploaded.get_payload(decode=True)
             if not data or len(data) > 10 * 1024 * 1024:
@@ -1739,11 +1735,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif attachment_type == "file":
                     if (ROOT / "storage").is_symlink() or document_dir.is_symlink() or not document_dir.is_dir():
                         return self.send_json(400, {"error": "مسار تخزين الملفات غير آمن أو غير موجود"})
-                    allowed_extensions = {
-                        ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
-                        ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
-                        ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx", ".xlsx", ".pptx"
-                    }
+                    allowed_extensions = DOCUMENT_EXTENSIONS
                     matches = [
                         p for p in document_dir.glob(attachment_id + ".*")
                         if p.suffix.lower() in allowed_extensions
