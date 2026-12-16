@@ -249,3 +249,6 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline:2px 
   .settings-actions { flex-wrap:wrap; }
   .settings-actions button { flex:1; }
 }
+
+.share-chat { border-color:var(--line); }
+.share-chat:hover { color:#dce9de; background:rgba(131,173,141,.1); }
