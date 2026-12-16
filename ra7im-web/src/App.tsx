@@ -57,6 +57,7 @@ type TaskCard = {
   stage_progress?: any[];
 };
 type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
+type DocumentPreview = { attachment_id: string; name: string; content: string; total_chars: number; next_offset: number; eof: boolean; loading: boolean; error: string };
 
 function makeId() {
   try {
@@ -115,6 +116,7 @@ export default function App() {
   const [copied, setCopied] = useState(-1);
   const [health, setHealth] = useState<'online' | 'offline' | 'checking'>('checking');
   const [transcribingId, setTranscribingId] = useState('');
+  const [documentPreview, setDocumentPreview] = useState<DocumentPreview | null>(null);
   const localAudioFiles = useRef<Map<string, File>>(new Map());
 
   const controller = useRef<AbortController | null>(null);
@@ -306,6 +308,50 @@ export default function App() {
         : kind === 'audio' ? 'تم رفع الصوت وإرفاقه بالمحادثة.' : kind === 'image' ? 'تم رفع الصورة وإرفاقها بالمحادثة.' : 'تم رفع الملف النصي وإرفاقه بالمحادثة.');
     } catch (e) {
       setNotice('تعذر رفع الملف: ' + errorText(e));
+    }
+  }
+
+  async function openDocumentPreview(file: Attachment) {
+    if (file.type !== 'file' || !file.attachment_id) return;
+    setDocumentPreview({
+      attachment_id: file.attachment_id, name: file.name, content: '',
+      total_chars: 0, next_offset: 0, eof: false, loading: true, error: ''
+    });
+    try {
+      const response = await fetch(apiBase + '/api/files/' + encodeURIComponent(file.attachment_id) + '?offset=0&limit=8000');
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || 'تعذرت قراءة المستند');
+      setDocumentPreview({
+        attachment_id: file.attachment_id, name: file.name,
+        content: String(data.content || ''), total_chars: Number(data.total_chars || 0),
+        next_offset: Number(data.next_offset || 0), eof: data.eof === true,
+        loading: false, error: ''
+      });
+    } catch (error) {
+      setDocumentPreview(current => current?.attachment_id === file.attachment_id
+        ? { ...current, loading: false, error: errorText(error) } : current);
+    }
+  }
+
+  async function loadMoreDocumentText() {
+    if (!documentPreview || documentPreview.loading || documentPreview.eof) return;
+    const current = documentPreview;
+    setDocumentPreview({ ...current, loading: true, error: '' });
+    try {
+      const response = await fetch(apiBase + '/api/files/' + encodeURIComponent(current.attachment_id)
+        + '?offset=' + current.next_offset + '&limit=8000');
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || 'تعذرت متابعة قراءة المستند');
+      setDocumentPreview(latest => latest?.attachment_id === current.attachment_id ? {
+        ...latest,
+        content: latest.content + String(data.content || ''),
+        total_chars: Number(data.total_chars || latest.total_chars),
+        next_offset: Number(data.next_offset || latest.next_offset),
+        eof: data.eof === true, loading: false, error: ''
+      } : latest);
+    } catch (error) {
+      setDocumentPreview(latest => latest?.attachment_id === current.attachment_id
+        ? { ...latest, loading: false, error: errorText(error) } : latest);
     }
   }
 
@@ -660,6 +706,27 @@ export default function App() {
           <a className="settings-doc" href="https://github.com/m48259934-cpu/RA7IM-Android" target="_blank" rel="noreferrer"><ExternalLink size={13} /> مستودع المشروع</a>
         </section>
       </div>}
+      {documentPreview && <div className="modal-backdrop document-preview-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setDocumentPreview(null); }}>
+        <section className="document-preview-modal" role="dialog" aria-modal="true" aria-labelledby="document-preview-title">
+          <div className="document-preview-head">
+            <div><span className="settings-kicker">RA7IM FILE INTELLIGENCE</span><h2 id="document-preview-title">{documentPreview.name}</h2></div>
+            <button className="icon-btn" onClick={() => setDocumentPreview(null)} aria-label="إغلاق المعاينة"><X size={18} /></button>
+          </div>
+          <div className="document-preview-meta">
+            <span>{documentPreview.total_chars.toLocaleString('ar')} حرف</span>
+            <span>{documentPreview.eof ? 'اكتملت القراءة' : 'قراءة قابلة للمتابعة'}</span>
+          </div>
+          {documentPreview.error && <div className="document-preview-error" role="alert">{documentPreview.error}</div>}
+          <pre className="document-preview-content">{documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>
+          <div className="document-preview-actions">
+            {!documentPreview.eof && <button className="settings-save" disabled={documentPreview.loading} onClick={loadMoreDocumentText}>
+              {documentPreview.loading ? <LoaderCircle className="spin" size={15} /> : <ChevronDown size={15} />}
+              {documentPreview.loading ? 'جارٍ التحميل...' : 'تحميل الجزء التالي'}
+            </button>}
+            <button className="settings-secondary" onClick={() => setDocumentPreview(null)}>إغلاق</button>
+          </div>
+        </section>
+      </div>}
       <main className="main-panel">
         <header className="topbar">
           <button className="icon-btn" onClick={() => setSidebar(v => !v)} aria-label="القائمة"><Menu /></button>
@@ -698,10 +765,10 @@ export default function App() {
                   ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
                   : <div className="user-bubble">{m.text || 'مرفق'}</div>}
                 {(m.attachments?.length || m.attachment_name) && <div className="message-file-list">
-                  {(m.attachments || [{ name: m.attachment_name || '', type: (m.attachment_type || 'file') as Attachment['type'] }]).map((file, fileIndex) => <div className="message-file" key={fileIndex}>
+                  {(m.attachments || [{ name: m.attachment_name || '', type: (m.attachment_type || 'file') as Attachment['type'] }]).map((file, fileIndex) => <button type="button" className="message-file message-file-open" key={fileIndex} onClick={() => file.type === 'file' && file.attachment_id && openDocumentPreview(file)} title={file.type === 'file' ? 'معاينة المستند' : file.name}>
                     {file.type === 'skill' ? <FileArchive size={16} /> : file.type === 'audio' ? <AudioLines size={16} /> : file.type === 'image' ? <ImageIcon size={16} /> : <FileText size={16} />}
                     <span>{file.name}</span><small>{file.type === 'skill' ? 'مهارة' : file.type === 'audio' ? 'صوت' : file.type === 'image' ? 'صورة' : 'مستند'}</small>
-                  </div>)}
+                  </button>)}
                 </div>}
                 {m.role === 'assistant' && m.text && <div className="message-actions">
                   <button onClick={() => copyMessage(m.text, i)}>{copied === i ? <Check size={14} /> : <Copy size={14} />}{copied === i ? 'نُسخ' : 'نسخ'}</button>
