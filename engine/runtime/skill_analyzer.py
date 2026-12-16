@@ -153,6 +153,11 @@ def _extract_section_labeled(skill_lines):
         heading_level = len(heading.group(1))
 
         for following in skill_lines[index + 1:]:
+            # A section belongs to its source document only; never absorb
+            # list items from the next referenced file.
+            if following["source"] != item["source"]:
+                break
+
             text = following["text"].strip()
 
             next_heading = re.match(r"^(#{1,6})\s+", text)
@@ -234,7 +239,13 @@ def _extract_stages(skill_lines):
     )
     numbered_list = re.compile(r"^\s*\d+[.)]\s+(.+?)\s*$")
 
+    current_source = None
     for item in skill_lines:
+        if item["source"] != current_source:
+            current_source = item["source"]
+            section_level = None
+            section_kind = None
+
         text = item["text"].strip()
         heading = heading_pattern.match(text)
 
@@ -311,19 +322,18 @@ def analyze_skill_data(data):
     skill_md = data.get("skill_md", "")
     metadata = _frontmatter(skill_md)
 
-    skill_file_lines = [
-        item for item in all_lines
-        if item["source"].lower().endswith("/skill.md")
-        or item["source"].lower() == "skill.md"
-    ]
+    # Analyze the complete set of successfully read text documents, not
+    # SKILL.md alone. Referenced docs often contain the actual I/O contract,
+    # stage details, commands, approval gates, and quality criteria.
+    documentation_lines = all_lines
 
     labeled = []
-    for item in skill_file_lines:
+    for item in documentation_lines:
         labeled.extend(_extract_labeled(
             item["text"], item["source"], item["line"]
         ))
 
-    labeled.extend(_extract_section_labeled(skill_file_lines))
+    labeled.extend(_extract_section_labeled(documentation_lines))
 
     deduplicated = []
     seen_labels = set()
@@ -407,7 +417,7 @@ def analyze_skill_data(data):
     gates = []
     quality_checks = []
 
-    for item in skill_file_lines:
+    for item in documentation_lines:
         text = item["text"]
         if text.startswith("#") or text.startswith("```"):
             continue
@@ -441,7 +451,7 @@ def analyze_skill_data(data):
             "No known software dependency was detected; this does not prove none are required."
         )
 
-    stages = _extract_stages(skill_file_lines)
+    stages = _extract_stages(documentation_lines)
     stage_documentation = []
 
     for index, stage in enumerate(stages[:100]):
@@ -461,7 +471,7 @@ def analyze_skill_data(data):
         next_line = min(later_lines) if later_lines else None
 
         block = [
-            item for item in skill_file_lines
+            item for item in documentation_lines
             if item["source"] == stage_source
             and int(item["line"]) >= stage_line
             and (next_line is None or int(item["line"]) < next_line)
