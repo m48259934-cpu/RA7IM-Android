@@ -138,7 +138,15 @@ export default function App() {
   const messages = active?.messages || [];
 
   useEffect(() => {
-    try { localStorage.setItem('ra7im_chats', JSON.stringify(chats)); } catch {}
+    const persist = () => {
+      try { localStorage.setItem('ra7im_chats', JSON.stringify(chats)); } catch {}
+    };
+    const timer = window.setTimeout(persist, 260);
+    window.addEventListener('pagehide', persist);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', persist);
+    };
   }, [chats]);
 
   useEffect(() => {
@@ -224,7 +232,7 @@ export default function App() {
   }, [chatId, active?.messages]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    bottomRef.current?.scrollIntoView({ behavior: busy ? 'auto' : 'smooth', block: 'end' });
   }, [messages, busy, tasks, question]);
 
   useEffect(() => {
