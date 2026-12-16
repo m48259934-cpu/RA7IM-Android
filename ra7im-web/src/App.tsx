@@ -114,6 +114,7 @@ export default function App() {
   const [apiDraft, setApiDraft] = useState(apiBase);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState('');
+  const [modelTest, setModelTest] = useState<{ state: 'idle' | 'testing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
   const [chatSearch, setChatSearch] = useState('');
   const [projects, setProjects] = useState<Project[]>(() => {
     try { const value = JSON.parse(localStorage.getItem('ra7im_projects') || '[]'); return Array.isArray(value) ? value : []; }
@@ -957,6 +958,22 @@ export default function App() {
           <input id="api-base" dir="ltr" value={apiDraft} onChange={e => { setApiDraft(e.target.value); setSettingsError(''); }} placeholder="http://127.0.0.1:8765" />
           {settingsError && <div className="settings-error" role="alert">{settingsError}</div>}
           <div className="settings-help">في الإعداد الافتراضي يعمل الخادم على Termux في الجهاز نفسه. لا تضع مسار API في نهاية العنوان.</div>
+          <div className="settings-help">اختبار النموذج يرسل طلبًا قصيرًا إلى النموذج المضبوط على خادم RA7IM، ولا يعرض مفتاح API أو نص الاستجابة.</div>
+          <div className="settings-actions">
+            <button className="settings-secondary" disabled={modelTest.state === 'testing'} onClick={async () => {
+              setModelTest({ state: 'testing', message: 'جارٍ اختبار النموذج...' });
+              try {
+                const response = await fetch(apiDraft.trim().replace(/\/$/, '') + '/api/model/test', { method: 'POST' });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'تعذر الاتصال بالنموذج');
+                const latency = typeof result.latency_seconds === 'number' ? ' · ' + result.latency_seconds + 's' : '';
+                setModelTest({ state: 'success', message: 'النموذج يستجيب: ' + result.model + latency });
+              } catch (error) {
+                setModelTest({ state: 'error', message: error instanceof Error ? error.message : 'فشل اختبار النموذج' });
+              }
+            }}>{modelTest.state === 'testing' ? 'جارٍ الاختبار...' : 'اختبار اتصال النموذج'}</button>
+          </div>
+          {modelTest.message && <div className={modelTest.state === 'error' ? 'settings-error' : 'settings-help'} role="status">{modelTest.message}</div>}
           <div className="settings-actions"><button className="settings-secondary" onClick={() => setApiDraft(DEFAULT_API)}>استعادة الافتراضي</button><button className="settings-save" onClick={() => {
             try {
               const parsed = new URL(apiDraft.trim());
