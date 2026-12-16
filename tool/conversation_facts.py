@@ -11,8 +11,8 @@ from tool.conversation_store import DB_PATH, list_conversations
 
 _MARKERS = {
     "preference": re.compile(
-        r"(?:أفضّل|افضل|أفضل|أحب|لا أحب|لا اريد|لا أريد|أريد|اريد|"
-        r"i prefer|i like|i don't want|i do not want|i want)\s+(.+)",
+        r"(?:أفضّل|افضل|أفضل|أحب|لا أحب|لا اريد|لا أريد|"
+        r"i prefer|i like|i don't want|i do not want)\s+(.+)",
         re.IGNORECASE,
     ),
     "decision": re.compile(
