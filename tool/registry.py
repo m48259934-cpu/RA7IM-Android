@@ -295,7 +295,7 @@ TOOL_SCHEMAS = [
                 "path": {"type": "string", "minLength": 1, "maxLength": 1000},
                 "content": {"type": "string", "maxLength": 524288},
                 "reason": {"type": "string", "minLength": 1, "maxLength": 2000}
-            }, "required": ["path", "content", "reason"], "additionalProperties": false}
+            }, "required": ["path", "content", "reason"], "additionalProperties": False}
         }
     },
     {
