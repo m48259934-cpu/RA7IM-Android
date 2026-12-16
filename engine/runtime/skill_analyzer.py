@@ -504,7 +504,7 @@ def _extract_stages(skill_lines):
     numbered_list = re.compile(r"^\s*(?:\d+[.)]\s+|[-*+]\s+)(.+?)\s*$")
 
     current_source = None
-    for item in skill_lines:
+    for index, item in enumerate(skill_lines):
         if item["source"] != current_source:
             current_source = item["source"]
             section_level = None
