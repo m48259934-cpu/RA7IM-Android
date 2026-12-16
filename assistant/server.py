@@ -1712,6 +1712,20 @@ class Handler(BaseHTTPRequestHandler):
 
         if route.startswith("/api/development/") and route.endswith("/approve"):
             return self.approve_engine_change()
+        if route == "/api/model/test":
+            config = load_model_config()
+            if not config.configured:
+                return self.send_json(400, {"ok": False, "error": "model_not_configured"})
+            from tool.model_diagnostics import probe_model_endpoint
+            result = probe_model_endpoint(config)
+            return self.send_json(200 if result["ok"] else 502, {
+                "ok": result["ok"],
+                "provider": config.provider,
+                "model": config.model,
+                "latency_seconds": result.get("latency_seconds"),
+                "http_status": result.get("http_status"),
+                "error": result.get("error"),
+            })
         if route == "/api/tasks":
             return self.create_execution_task()
 
