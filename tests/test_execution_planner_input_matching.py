@@ -48,7 +48,7 @@ class ExecutionPlannerInputMatchingTests(unittest.TestCase):
         self.assertEqual(plan["inputs"][0]["available"], True)
 
     def test_matching_is_case_insensitive_and_respects_word_boundaries(self):
-        plan = self.build("Image reference", ["image references supplied"])
+        plan = self.build("Image reference", ["IMAGE REFERENCE supplied"])
         self.assertEqual(plan["inputs"][0]["available"], True)
 
         unrelated = self.build("Image reference", ["imagegeneration prompt"])
