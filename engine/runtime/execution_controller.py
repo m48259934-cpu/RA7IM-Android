@@ -760,32 +760,67 @@ class ExecutionController:
             task = self._get_task(task_id)
             if task.get("state") != "running":
                 raise ValueError("Task is not running")
+
+            plan = task.get("plan")
+            preparation = plan.get("execution_preparation") if isinstance(plan, dict) else None
+            manifest = preparation.get("execution_manifest") if isinstance(preparation, dict) else None
+            if not isinstance(manifest, list) or not manifest:
+                raise ValueError("Approved execution manifest is missing")
+
+            order = item.get("order")
+            if not isinstance(order, int) or isinstance(order, bool) or not 1 <= order <= len(manifest):
+                raise ValueError("Command order is outside the approved manifest")
+            approved_item = manifest[order - 1]
+            if not isinstance(approved_item, dict) or approved_item.get("order") != order:
+                raise ValueError("Approved manifest order is invalid")
+
+            for key in ("command", "stage_id", "argv", "cwd", "timeout"):
+                if key in approved_item and item.get(key) != approved_item.get(key):
+                    raise PermissionError("Command differs from the approved manifest")
+            if item.get("command") != approved_item.get("command"):
+                raise PermissionError("Command differs from the approved manifest")
+
+            stage = self._get_stage_progress_entry(task, approved_item.get("stage_id"))
+            if stage.get("status") != "running":
+                raise ValueError("The command's stage has not been started")
+
             progress = task.setdefault("execution_progress", [])
             if not isinstance(progress, list):
                 raise ValueError("Invalid execution progress")
-            order = item.get("order")
             if any(isinstance(x, dict) and x.get("order") == order for x in progress):
                 raise ValueError("Command order already recorded")
             entry = {
                 "order": order,
-                "command": str(item.get("command", ""))[:2000],
-                "source": item.get("source"),
-                "line": item.get("line"),
+                "stage_id": approved_item.get("stage_id"),
+                "command": str(approved_item.get("command", ""))[:2000],
+                "source": approved_item.get("source"),
+                "line": approved_item.get("line"),
                 "status": "running",
                 "started_at": _now(),
             }
             progress.append(entry)
             self._event(task, "command_execution_started", {
                 "order": order, "command": entry["command"],
+                "stage_id": entry["stage_id"],
             })
             self._persist_task(task)
             return deepcopy(entry)
 
     def record_command_result(self, task_id, order, result):
-        if not isinstance(result, dict):
-            raise ValueError("Invalid command result")
+        if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
+            raise ValueError("Command result requires a boolean ok field")
+        returncode = result.get("returncode")
+        if returncode is not None and (
+            not isinstance(returncode, int) or isinstance(returncode, bool)
+        ):
+            raise ValueError("Command return code must be an integer or null")
+        for field in ("stdout", "stderr", "error"):
+            if field in result and not isinstance(result[field], str):
+                raise ValueError(f"Command {field} must be text")
         with self._lock:
             task = self._get_task(task_id)
+            if task.get("state") != "running":
+                raise ValueError("Task is not running")
             progress = task.get("execution_progress")
             if not isinstance(progress, list):
                 raise ValueError("Execution progress is missing")
@@ -797,16 +832,16 @@ class ExecutionController:
             if entry is None or entry.get("status") != "running":
                 raise ValueError("No matching running command")
             entry.update({
-                "status": "completed" if result.get("ok") else "failed",
-                "ok": bool(result.get("ok")),
-                "returncode": result.get("returncode"),
-                "stdout": str(result.get("stdout", ""))[:12000],
-                "stderr": str(result.get("stderr", ""))[:12000],
-                "error": str(result.get("error", ""))[:2000],
+                "status": "completed" if result["ok"] else "failed",
+                "ok": result["ok"],
+                "returncode": returncode,
+                "stdout": result.get("stdout", "")[:12000],
+                "stderr": result.get("stderr", "")[:12000],
+                "error": result.get("error", "")[:2000],
                 "completed_at": _now(),
             })
             self._event(task, "command_execution_recorded", {
-                "order": order, "success": bool(result.get("ok")),
+                "order": order, "success": result["ok"],
             })
             self._persist_task(task)
             return deepcopy(entry)
@@ -842,13 +877,50 @@ class ExecutionController:
     def record_execution_result(self, task_id, result):
         if not isinstance(result, dict):
             raise ValueError("Invalid execution result")
+        for field in ("ok", "commands_executed"):
+            if not isinstance(result.get(field), bool):
+                raise ValueError(f"Execution result requires boolean {field}")
+        total = result.get("commands_total")
+        ran = result.get("commands_run")
+        if (
+            not isinstance(total, int) or isinstance(total, bool) or total < 1
+            or not isinstance(ran, int) or isinstance(ran, bool) or ran < 0
+            or ran > total
+        ):
+            raise ValueError("Execution command totals are invalid")
+        if result.get("ok") is not True or ran != total or result.get("commands_executed") is not True:
+            raise PermissionError("Only a fully successful execution can be finalized")
+        results = result.get("results")
+        if not isinstance(results, list) or len(results) != total:
+            raise ValueError("Execution result details do not match command totals")
         with self._lock:
             task = self._get_task(task_id)
+            if task.get("state") != "verifying" or task.get("execution_authorized") is not True:
+                raise PermissionError("An authorized task in verification is required")
+            plan = task.get("plan")
+            preparation = plan.get("execution_preparation") if isinstance(plan, dict) else None
+            manifest = preparation.get("execution_manifest") if isinstance(preparation, dict) else None
+            progress = task.get("execution_progress")
+            if not isinstance(manifest, list) or len(manifest) != total:
+                raise ValueError("Execution totals differ from the approved manifest")
+            if not isinstance(progress, list) or len(progress) != total:
+                raise ValueError("Recorded command progress is incomplete")
+            recorded = {item.get("order"): item for item in progress if isinstance(item, dict)}
+            if len(recorded) != total:
+                raise ValueError("Recorded command orders are invalid")
+            for index, approved in enumerate(manifest, 1):
+                item = recorded.get(index)
+                if (
+                    not isinstance(approved, dict) or not isinstance(item, dict)
+                    or item.get("status") != "completed" or item.get("ok") is not True
+                    or item.get("command") != approved.get("command")
+                    or item.get("stage_id") != approved.get("stage_id")
+                ):
+                    raise PermissionError("Recorded commands do not match successful approved execution")
             task["execution_result"] = deepcopy(result)
-            task["executed_skill_code"] = bool(result.get("commands_executed"))
+            task["executed_skill_code"] = True
             self._event(task, "execution_result_recorded", {
-                "commands_executed": task["executed_skill_code"],
-                "success": bool(result.get("ok")),
+                "commands_executed": True, "success": True,
             })
             self._persist_task(task)
             return deepcopy(task)
