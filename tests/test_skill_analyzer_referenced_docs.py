@@ -70,6 +70,49 @@ class ReferencedSkillAnalysisTests(unittest.TestCase):
         self.assertTrue(any("matches the audio duration" in item["check"] for item in result["quality_checks"]))
         self.assertTrue(any(item["command"].startswith("ffmpeg") for item in result["commands"]))
 
+    def test_discovers_unlisted_dependencies_from_common_manifests(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "manifest-driven-skill",
+            "skill_md": "# Manifest skill",
+            "files": [
+                {
+                    "path": "SKILL.md",
+                    "kind": "text",
+                    "content": "# Manifest skill\\nFollow package manifests.",
+                },
+                {
+                    "path": "package.json",
+                    "kind": "text",
+                    "content": (
+                        '{\\n  "dependencies": {\\n'
+                        '    "custom-render-kit": "^2.1.0",\\n'
+                        '    "@scope/asset-tool": "1.0.0"\\n'
+                        '  }\\n}'
+                    ),
+                },
+                {
+                    "path": "requirements.txt",
+                    "kind": "text",
+                    "content": "specialized-python-lib>=1.2\\n",
+                },
+                {
+                    "path": "Cargo.toml",
+                    "kind": "text",
+                    "content": (
+                        "[dependencies]\\n"
+                        'image_pipeline = "0.4"\\n'
+                    ),
+                },
+            ],
+        })
+
+        names = {item["name"] for item in result["dependencies"]}
+        self.assertIn("custom-render-kit", names)
+        self.assertIn("@scope/asset-tool", names)
+        self.assertIn("specialized-python-lib", names)
+        self.assertIn("image_pipeline", names)
+
     def test_sections_do_not_bleed_between_separate_documents(self):
         result = analyze_skill_data({
             "ok": True,
