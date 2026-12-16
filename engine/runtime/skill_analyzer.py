@@ -44,7 +44,7 @@ LABEL_PATTERN = re.compile(
     r"output|outputs|result|deliverable|"
     r"المدخلات|المدخل|المخرجات|المخرج|النتيجة|"
     r"entradas|entrada|entrees|entree|eingaben|eingabe|"
-    r"salidas|salida|sorties|sortie|ausgaben|ausgabe)"
+    r"salidas|salida|entrées|entrée|entrees|entree|sorties|sortie|ausgaben|ausgabe)"
     r"\s*:\s*"
 )
 
@@ -126,14 +126,14 @@ def _source_lines(files, markdown_only=False):
 INPUT_KEYS = {
     "input", "inputs", "required_input", "required_inputs",
     "optional_input", "optional_inputs", "user_input", "user_inputs",
-    "parameters", "parametres", "parametros", "entradas", "entrada",
+    "parameters", "parametres", "parametros", "entradas", "entrada", "entrées", "entrée",
     "entrees", "entree", "eingaben", "eingabe",
     "المدخل", "المدخلات", "مدخلات", "مدخل",
 }
 OUTPUT_KEYS = {
     "output", "outputs", "deliverable", "deliverables",
-    "artifact", "artifacts", "result", "results",
-    "salida", "salidas", "sortie", "sorties",
+    "artifact", "artifacts", "result", "results", "livrable", "livrables",
+    "salida", "salidas", "sortie", "sorties", "livrable", "livrables",
     "ausgabe", "ausgaben", "مخرج", "المخرج", "المخرجات",
     "الناتج", "النواتج", "النتيجة",
 }
