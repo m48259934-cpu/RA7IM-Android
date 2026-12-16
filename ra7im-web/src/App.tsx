@@ -733,6 +733,8 @@ export default function App() {
     let gotDone = false;
     let streamError = '';
     let renderTimer: number | null = null;
+    const responseStartedAt = Date.now();
+    const minimumThinkingMs = 900;
     const flushAssistantText = () => {
       if (renderTimer !== null) {
         window.clearTimeout(renderTimer);
@@ -748,10 +750,12 @@ export default function App() {
         if (!piece) return;
         assistantText += piece;
         if (renderTimer === null) {
+          const elapsed = Date.now() - responseStartedAt;
+          const firstRevealDelay = Math.max(32, minimumThinkingMs - elapsed);
           renderTimer = window.setTimeout(() => {
             renderTimer = null;
             updateMessages(id, [...history, { role: 'assistant', text: assistantText }]);
-          }, 45);
+          }, firstRevealDelay);
         }
       } else if (event.type === 'status') {
         setStatus(event.status === 'thinking' ? 'RA7IM يفكر...' : 'RA7IM ينفّذ خطوة...');
@@ -820,7 +824,6 @@ export default function App() {
           ? old.map(t => t.task_id === event.task_id ? { ...t, ...event } : t)
           : [...old, event]);
       } else if (event.type === 'done') {
-        flushAssistantText();
         gotDone = true;
         setStatus(event.awaiting_user ? 'ينتظر إجابتك' : 'اكتمل الرد');
         if (Array.isArray(event.task_cards)) {
@@ -926,6 +929,8 @@ export default function App() {
         setStatus('تم إيقاف التوليد');
       }
     } finally {
+      const remainingThinkingTime = minimumThinkingMs - (Date.now() - responseStartedAt);
+      if (remainingThinkingTime > 0) await new Promise(resolve => window.setTimeout(resolve, remainingThinkingTime));
       flushAssistantText();
       setBusy(false);
       controller.current = null;
@@ -1073,10 +1078,10 @@ export default function App() {
   return (
     <div className="app-shell" dir="rtl">
       <AnimatePresence>
-        {sidebar && window.innerWidth < 760 && <motion.button type="button" className="sidebar-backdrop" aria-label="إغلاق القائمة" onClick={() => setSidebar(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
+        {sidebar && window.innerWidth < 760 && <motion.button type="button" className="sidebar-backdrop" aria-label="إغلاق القائمة" onClick={() => setSidebar(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .14 }} />}
       {sidebar && <motion.aside className="sidebar"
           initial={{ x: 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }}
-          exit={{ x: 24, opacity: 0 }} transition={{ duration: .18 }}>
+          exit={{ x: 24, opacity: 0 }} transition={{ duration: .16, ease: 'easeOut' }}>
           <div className="brand">
             <div className="brand-mark"><Ra7imMark /></div>
             <div className="brand-copy"><strong>RA7IM</strong><small>RA7IM</small></div>
