@@ -116,6 +116,27 @@ class RetryResumeHandler(BaseHTTPRequestHandler):
         pass
 
 
+class SkipAfterFailureHandler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        body = json.loads(self.rfile.read(length).decode("utf-8"))
+        tools = [item for item in body["messages"] if item.get("role") == "tool"]
+        name = "stage_two" if tools else "stage_one"
+        message = {"role": "assistant", "content": None, "tool_calls": [{
+            "id": "skip-%d" % len(tools), "type": "function",
+            "function": {"name": name, "arguments": "{}"}
+        }]}
+        payload = json.dumps({"choices": [{"message": message}]}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *_args):
+        pass
+
+
 class BenchmarkRunnerTests(unittest.TestCase):
     def test_loads_full_skill_document_as_read_only_context(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -240,6 +261,30 @@ class BenchmarkRunnerTests(unittest.TestCase):
             # The model only receives stage two after the successful retry result exists.
             third_request_tools = [item for item in RetryResumeHandler.requests[2]["messages"] if item.get("role") == "tool"]
             self.assertEqual(json.loads(third_request_tools[-1]["content"])["ok"], True)
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+            server.server_close()
+
+
+    def test_failed_stage_cannot_be_bypassed_without_expected_sequence(self):
+        server = HTTPServer(("127.0.0.1", 0), SkipAfterFailureHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            endpoint = "http://127.0.0.1:%d/v1/chat/completions" % server.server_port
+            case = {
+                "prompt": "نفذ المرحلة الأولى ثم الثانية.",
+                "tools": [{"type": "function", "function": {"name": "stage_one", "parameters": {"type": "object"}}},
+                          {"type": "function", "function": {"name": "stage_two", "parameters": {"type": "object"}}}],
+                "tool_cycle": {
+                    "require_sequential_tools": True,
+                    "mock_tool_results": {"stage_one": {"ok": False, "status": "failed"},
+                                          "stage_two": {"ok": True}}
+                }
+            }
+            with self.assertRaisesRegex(RuntimeError, "must be retried"):
+                run_tool_cycle(endpoint, "", "fake", case)
         finally:
             server.shutdown()
             thread.join(timeout=2)
