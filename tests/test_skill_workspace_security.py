@@ -133,6 +133,52 @@ class SkillWorkspaceSecurityTests(unittest.TestCase):
             self.assertTrue(copied.is_file())
             self.assertEqual(result["skill_source"], "attached")
 
+    def test_resumed_workspace_receives_new_audio_attachments(self):
+        from unittest.mock import patch
+        from engine.runtime import skill_workspace as sw
+        import uuid
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            attachment_id = uuid.uuid4().hex
+            task_id = uuid.uuid4().hex
+            skill_id = "synthetic-skill"
+            pending = root / "pending"
+            source = pending / attachment_id / skill_id
+            source.mkdir(parents=True)
+            (source / "SKILL.md").write_text("# Synthetic", encoding="utf-8")
+
+            workspaces = root / "workspaces"
+            workspace = workspaces / task_id
+            (workspace / "skill").mkdir(parents=True)
+            (workspace / "inputs").mkdir()
+            (workspace / "skill" / "SKILL.md").write_text("# Synthetic", encoding="utf-8")
+
+            audio_id = uuid.uuid4().hex
+            audio_dir = root / "audio"
+            audio_dir.mkdir()
+            audio_file = audio_dir / (audio_id + ".mp3")
+            audio_file.write_bytes(b"new-audio-input")
+
+            with (
+                patch.object(sw, "ROOT", root),
+                patch.object(sw, "PENDING_SKILLS", pending),
+                patch.object(sw, "WORKSPACES", workspaces),
+                patch.object(sw, "AUDIO", audio_dir),
+            ):
+                result = sw.prepare_workspace(
+                    skill_id,
+                    task_id,
+                    attachments=[{"type": "audio", "attachment_id": audio_id}],
+                    skill_attachment_id=attachment_id,
+                )
+
+            copied = workspace / "inputs" / audio_file.name
+            self.assertFalse(result["created"])
+            self.assertTrue(copied.is_file())
+            self.assertEqual(copied.read_bytes(), b"new-audio-input")
+            self.assertEqual(result["attachments"][0]["path"], "inputs/" + audio_file.name)
+
     def test_attached_skill_rejects_mismatched_skill_id(self):
         from unittest.mock import patch
         from engine.runtime import skill_workspace as sw
