@@ -198,7 +198,6 @@ TOOL_SCHEMAS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
                     "skill_id": {"type": "string"},
                     "path": {"type": "string"},
                     "offset": {"type": "integer", "minimum": 0},
@@ -218,6 +217,7 @@ TOOL_SCHEMAS = [
                 "type": "object",
                 "properties": {
                    
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
                     "skill_id": {"type": "string"},
                     "path": {"type": "string"},
                     "offset": {"type": "integer", "minimum": 0},
