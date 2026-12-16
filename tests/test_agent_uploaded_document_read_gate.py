@@ -25,7 +25,6 @@ class UploadedDocumentReadGateTests(unittest.TestCase):
         }
 
     def test_final_answer_is_blocked_until_every_document_chunk_reaches_eof(self):
-        import json
         responses = [
             self.make_call("read-1", 0),
             {"role": "assistant", "content": "I have enough to answer."},
@@ -76,19 +75,6 @@ class UploadedDocumentReadGateTests(unittest.TestCase):
             self.make_call("read-2", 4),
             {"role": "assistant", "content": "تمت القراءة بعد تصحيح التسلسل."},
         ]
-
-        def reader(attachment_id, offset=0, limit=8000):
-            content = "efgh" if offset == 4 else "abcd"
-            next_offset = offset + len(content)
-            return {
-                "ok": True,
-                "attachment_id": attachment_id,
-                "content": content,
-                "offset": 4 if offset == 4 and not getattr(reader, "bad_sent", False) else offset,
-                "next_offset": next_offset,
-                "total_chars": 8,
-                "eof": next_offset == 8,
-            }
 
         calls = {"count": 0}
         def reader_with_bad_first_chunk(attachment_id, offset=0, limit=8000):
