@@ -481,6 +481,12 @@ function submitRequirementAnswer(index,item){
  item.answered=true;item.answer=answer;
  const prompt=document.getElementById('prompt');prompt.value='إجابة السؤال: '+(item.question||'')+'\n'+answer;updateSendButton();render();save();sendMessage();
 }
+function toChatHistoryMessage(item){
+ if(item?.type==='requirement_question'){
+  return {role:'assistant',content:'سؤال توضيحي من Gemini: '+String(item.question||'')};
+ }
+ return {role:item.role==='assistant'?'assistant':'user',content:item.text,...(item.attachment_id?{attachment_id:item.attachment_id,attachment_name:item.attachment_name,attachment_type:item.attachment_type}:{}),...(item.skill_attachment_id?{skill_attachment_id:item.skill_attachment_id,skill_id:item.skill_id,attachment_name:item.attachment_name,attachment_type:'skill'}:{})};
+}
 function render(){
  const root=document.getElementById('conversation');root.replaceChildren();
  if(!current.length){const w=document.createElement('div');w.className='welcome';const logo=document.createElement('div');logo.className='hero-mark';logo.innerHTML=ra7imLogo();const h=document.createElement('h1');h.textContent='كيف يمكنني مساعدتك؟';const p=document.createElement('p');p.textContent='اسأل، أنشئ، حلّل، أو ابدأ مهمة جديدة.';const grid=document.createElement('div');grid.className='suggestions';[['تحليل مهارة وتجهيز خطة','أرفق ملف ZIP للمهارة'],['العمل على ملف صوتي','أرفق ملفك الصوتي'],['إنشاء مشروع جديد','اكتب النتيجة التي تريدها'],['فحص ملفات مشروع','اطلب تحليل ملفاتك']].forEach(([a,b])=>{const x=document.createElement('button');x.className='suggestion';x.textContent=a;x.onclick=()=>{if(b.includes('ZIP'))chooseSkill();else if(b.includes('الصوتي'))chooseAudio();else{document.getElementById('prompt').value=b;document.getElementById('prompt').focus()}};grid.append(x)});w.append(logo,h,p,grid);root.append(w)}
@@ -665,7 +671,7 @@ async function sendMessage(){
   }
  };
  try{
-  const payload={messages:current.filter(x=>!['skill_review','execution_review','requirement_question'].includes(x.type)).filter(x=>x.role!=='assistant'||x===assistantItem).map(x=>({role:x.role==='assistant'?'assistant':'user',content:x.text,...(x.attachment_id?{attachment_id:x.attachment_id,attachment_name:x.attachment_name,attachment_type:x.attachment_type}:{}),...(x.skill_attachment_id?{skill_attachment_id:x.skill_attachment_id,skill_id:x.skill_id,attachment_name:x.attachment_name,attachment_type:'skill'}:{})}))};
+  const payload={messages:current.filter(x=>!['skill_review','execution_review'].includes(x.type)).filter(x=>x.type==='requirement_question'||x.role!=='assistant'||x===assistantItem).map(toChatHistoryMessage)};
   // The current assistant placeholder is not part of the request history.
   payload.messages=payload.messages.filter((m,i)=>!(m.role==='assistant'&&m.content===''));
   const r=await fetch(API+'/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
