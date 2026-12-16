@@ -243,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
         return skills
 
     def do_GET(self):
-        route = urlsplit(self.path).path
+        route = unquote(urlsplit(self.path).path)
 
         if route in ("", "/"):
             from pathlib import Path
