@@ -99,6 +99,8 @@ class _SearchResultsParser(HTMLParser):
         attrs = dict(attrs)
         classes = set((attrs.get("class") or "").split())
         if tag == "a" and "result__a" in classes and len(self.results) < 8:
+            if self.current is not None and self.current.get("title", "").strip():
+                self.results.append(self.current)
             self.current = {"title": "", "url": html.unescape(attrs.get("href", "")), "snippet": ""}
             self.capture = "title"
         elif self.current is not None and tag in ("a", "div", "td") and (
@@ -113,10 +115,6 @@ class _SearchResultsParser(HTMLParser):
             self.skip_depth -= 1
         if tag == "a" and self.current is not None and self.capture == "title":
             self.capture = None
-        if self.current is not None and self.current.get("title", "").strip():
-            if self.capture is None and self.current.get("url"):
-                self.results.append(self.current)
-                self.current = None
 
     def handle_data(self, data):
         if self.skip_depth or self.current is None or self.capture is None:
@@ -174,14 +172,17 @@ def search_web(query, limit=5):
     page, _ = _fetch_bytes(search_url)
     parser = _SearchResultsParser()
     parser.feed(page)
+    if parser.current is not None and parser.current.get("title", "").strip():
+        parser.results.append(parser.current)
     results = []
     seen = set()
     for item in parser.results:
         target = item["url"]
         if target.startswith("//"):
             target = "https:" + target
-        if target.startswith("/l/?"):
-            redirect = parse_qs(urlsplit(target).query).get("uddg", [])
+        target_parts = urlsplit(target)
+        if target_parts.hostname in {"duckduckgo.com", "www.duckduckgo.com"} and target_parts.path.startswith("/l/"):
+            redirect = parse_qs(target_parts.query).get("uddg", [])
             target = redirect[0] if redirect else ""
         try:
             parsed = _validate_public_https_url(target, resolve=False)
