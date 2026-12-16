@@ -478,7 +478,7 @@ export default function App() {
           messages: history.map(m => ({
             role: m.role,
             content: m.role === 'assistant' && m.question_task_id
-              ? m.text + '\\nمرجع المهمة الحالي: task_id=' + m.question_task_id
+              ? m.text + '\nمرجع المهمة الحالي: task_id=' + m.question_task_id
                 + '; skill_id=' + String(m.question_skill_id || '')
               : m.text,
             ...(m.attachment_id ? {
