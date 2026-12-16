@@ -54,6 +54,18 @@ class ToolSchemaValidationTests(unittest.TestCase):
                 {"path": "SKILL.md", "offset": True},
             )
 
+    def test_execution_task_inspection_requires_a_full_task_id(self):
+        with self.assertRaises(ValueError):
+            validate_tool_arguments(
+                "get_execution_task",
+                {"task_id": "short-id"},
+            )
+        result = validate_tool_arguments(
+            "get_execution_task",
+            {"task_id": "a" * 32},
+        )
+        self.assertEqual(result["task_id"], "a" * 32)
+
     def test_accepts_valid_nullable_and_nested_arguments(self):
         result = validate_tool_arguments(
             "assess_skill_for_task",
