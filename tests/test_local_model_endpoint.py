@@ -87,6 +87,57 @@ class LocalEndpointAuthTests(unittest.TestCase):
         self.assertEqual(payload["tools"], schemas)
         self.assertEqual(payload["tool_choice"], "auto")
 
+    def test_local_streaming_endpoint_reassembles_tool_call_without_auth(self):
+        class FakeSSE:
+            headers = {"Content-Type": "text/event-stream"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def __iter__(self):
+                events = [
+                    {"choices": [{"delta": {"tool_calls": [{
+                        "index": 0, "id": "call_local", "type": "function",
+                        "function": {"name": "read_project_", "arguments": "{\\"path\\":\\""}
+                    }]}}]},
+                    {"choices": [{"delta": {"tool_calls": [{
+                        "index": 0,
+                        "function": {"name": "file", "arguments": "README.md\\"}"}
+                    }]}}]},
+                ]
+                return iter(
+                    [("data: " + json.dumps(event) + "\\n").encode("utf-8") for event in events]
+                    + [b"data: [DONE]\\n"]
+                )
+
+        schemas = [{
+            "type": "function",
+            "function": {
+                "name": "read_project_file",
+                "description": "Read a project file",
+                "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}
+            }
+        }]
+        with patch.object(agent, "_open_request", return_value=FakeSSE()) as opened:
+            result = agent._call_model_stream(
+                "http://127.0.0.1:11434/v1/chat/completions",
+                "", "local-model", [], tools=schemas
+            )
+
+        request = opened.call_args.args[0]
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertFalse(request.has_header("Authorization"))
+        self.assertEqual(payload["tools"], schemas)
+        self.assertEqual(result["tool_calls"][0]["id"], "call_local")
+        self.assertEqual(result["tool_calls"][0]["function"]["name"], "read_project_file")
+        self.assertEqual(
+            json.loads(result["tool_calls"][0]["function"]["arguments"]),
+            {"path": "README.md"}
+        )
+
     def test_hosted_endpoint_keeps_bearer_header(self):
         response = FakeJSONResponse({
             "choices": [{"message": {"role": "assistant", "content": "ok"}}]
