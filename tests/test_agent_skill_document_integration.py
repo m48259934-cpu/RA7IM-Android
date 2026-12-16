@@ -16,7 +16,7 @@ class SkillDocumentIntegrationTests(unittest.TestCase):
                 "type": "function",
                 "function": {
                     "name": "assess_skill_for_task",
-                    "arguments": "{}",
+                    "arguments": "{\"skill_id\": \"synthetic-skill\"}",
                 },
             },
             {
