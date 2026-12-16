@@ -41,9 +41,9 @@ DEPENDENCY_PATTERNS = [
 LABEL_PATTERN = re.compile(
     r"(?i)(?<![\w-])"
     r"(input|inputs|required input|user input|"
-    r"output|outputs|result|deliverable|"
+    r"output|outputs|result|deliverable|livrable|livrables|"
     r"المدخلات|المدخل|المخرجات|المخرج|النتيجة|"
-    r"entradas|entrada|entrees|entree|eingaben|eingabe|"
+    r"entradas|entrada|entrées|entrée|entrees|entree|eingaben|eingabe|"
     r"salidas|salida|entrées|entrée|entrees|entree|sorties|sortie|ausgaben|ausgabe)"
     r"\s*:\s*"
 )
