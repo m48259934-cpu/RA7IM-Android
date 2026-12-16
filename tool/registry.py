@@ -125,6 +125,21 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "get_execution_task",
+            "description": "اعرض الحالة المحفوظة لمهمة تنفيذ محددة، بما فيها الخطة والمراحل المتحققة وسجل الأوامر والأحداث. أداة قراءة فقط؛ لا توافق ولا تنفذ شيئًا.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32}
+                },
+                "required": ["task_id"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "read_task_output",
             "description": "اقرأ جزءًا من ملف نصي أنتجته المهمة من مجلد outputs فقط. تابع offset حتى eof=true. لا تقرأ ملفات ثنائية بهذه الأداة.",
             "parameters": {
