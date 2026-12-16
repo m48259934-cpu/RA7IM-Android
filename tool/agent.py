@@ -136,7 +136,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
                 continue
             saw_sse = True
 
-            # Preserve provider-specific metadata, including Gemini signatures.
+            # Preserve provider-specific metadata such as tool-call signatures.
             for key, value in delta.items():
                 if key not in ("role", "content", "tool_calls"):
                     message[key] = value
@@ -211,7 +211,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
 
 
 def _normalize_user_question(arguments):
-    """Validate a single Gemini-authored clarification question for the UI."""
+    """Validate a single model-authored clarification question for the UI."""
     if not isinstance(arguments, dict):
         raise ValueError("Question arguments must be an object")
     question = arguments.get("question")
