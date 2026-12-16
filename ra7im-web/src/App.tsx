@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm';
 import {
   Plus, Send, Square, Menu, MessageSquare, Sparkles, X,
   LoaderCircle, AudioLines, FileArchive, Image as ImageIcon, FileText,
-  Copy, Check, Trash2, RefreshCw, CircleStop, ChevronDown, ChevronUp,
+  Copy, Check, Trash2, RefreshCw, CircleStop, ChevronDown,
   ListTodo, CheckCircle2, CircleAlert, Clock3, Search, Settings, Save, ExternalLink, Share2
 } from 'lucide-react';
 import './styles.css';
@@ -58,6 +58,7 @@ type TaskCard = {
 };
 type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
 type DocumentPreview = { attachment_id: string; name: string; content: string; total_chars: number; next_offset: number; eof: boolean; loading: boolean; error: string };
+type ToolActivity = { id: string; name: string; label: string; state: 'running' | 'completed' };
 
 function makeId() {
   try {
@@ -111,7 +112,7 @@ export default function App() {
   const [question, setQuestion] = useState<Question | null>(null);
   const [answer, setAnswer] = useState('');
   const [tasks, setTasks] = useState<TaskCard[]>([]);
-  const [activityOpen, setActivityOpen] = useState(true);
+  const [toolActivity, setToolActivity] = useState<ToolActivity[]>([]);
   const [attachMenu, setAttachMenu] = useState(false);
   const [copied, setCopied] = useState(-1);
   const [health, setHealth] = useState<'online' | 'offline' | 'checking'>('checking');
@@ -475,6 +476,7 @@ export default function App() {
     });
     setAttachments([]);
     setNotice('');
+    setToolActivity([]);
     setBusy(true);
     setStatus('RA7IM يفكر...');
     const abort = new AbortController();
@@ -494,18 +496,26 @@ export default function App() {
         setStatus(event.status === 'thinking' ? 'RA7IM يفكر...' : 'RA7IM ينفّذ خطوة...');
       } else if (event.type === 'tool_start') {
         const toolLabels: Record<string, string> = {
-          search_web: 'يبحث في الويب والمصادر...',
-          open_web_page: 'يقرأ صفحة المصدر...',
-          read_project_file: 'يقرأ ملف مشروع...',
-          search_project_files: 'يبحث داخل ملفات المشروع...',
-          list_project_files: 'يستعرض ملفات المشروع...',
-          read_uploaded_document: 'يقرأ المستند المرفق...',
-          assess_skill_for_task: 'يحلل المهارة ومتطلباتها...',
-          execute_skill_stage: 'ينفذ مرحلة المهارة...',
-          verify_skill_task: 'يتحقق من جودة المخرجات...'
+          search_web: 'البحث في الويب والمصادر',
+          open_web_page: 'قراءة صفحة مصدر',
+          read_project_file: 'قراءة ملف من المشروع',
+          search_project_files: 'البحث داخل ملفات المشروع',
+          list_project_files: 'استعراض ملفات المشروع',
+          read_uploaded_document: 'قراءة المستند المرفق',
+          assess_skill_for_task: 'تحليل المهارة ومتطلباتها',
+          execute_skill_stage: 'تنفيذ مرحلة من المهارة',
+          verify_skill_task: 'التحقق من جودة المخرجات'
         };
-        setStatus(toolLabels[event.name] || ('يستخدم الأداة: ' + (event.name || 'أداة محلية')));
+        const toolName = String(event.name || 'local_tool');
+        const label = toolLabels[toolName] || ('استخدام أداة: ' + toolName);
+        setToolActivity(old => [...old, { id: makeId(), name: toolName, label, state: 'running' }].slice(-12));
+        setStatus(label + '...');
       } else if (event.type === 'tool_end') {
+        setToolActivity(old => {
+          const index = old.map(item => item.state).lastIndexOf('running');
+          if (index < 0) return old;
+          return old.map((item, itemIndex) => itemIndex === index ? { ...item, state: 'completed' } : item);
+        });
         setStatus('يراجع نتيجة الأداة...');
       } else if (event.type === 'question' || event.type === 'requirement_question') {
         if (event.question) {
@@ -825,32 +835,30 @@ export default function App() {
             {busy && <div className="working"><LoaderCircle className="spin" size={16} /><span>{status}</span><button onClick={() => controller.current?.abort()}><CircleStop size={14} /> إيقاف</button></div>}
             <div ref={bottomRef} />
           </div>}
-          {tasks.length > 0 && <section className="task-stack" aria-label="نشاط المهام">
-            <button className="task-stack-toggle" onClick={() => setActivityOpen(v => !v)} aria-expanded={activityOpen}>
-              <span className="task-stack-leading"><ListTodo size={17} /><b>مساحة العمل</b><small>{tasks.length} مهام</small></span>
-              <span className="task-stack-trailing">{tasks.some(t => ['running','verifying'].includes(String(t.state))) ? 'قيد العمل' : 'آخر المهام'}{activityOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}</span>
-            </button>
-            {activityOpen && tasks.slice(0, 4).map(task => {
+          {(busy || toolActivity.length > 0 || tasks.length > 0) && <section className="agent-activity" aria-label="تدفق عمل RA7IM">
+            <div className="agent-activity-head">
+              <span className="agent-activity-mark"><Sparkles size={15} /></span>
+              <span><b>{busy ? 'RA7IM يعمل على طلبك' : 'ملخص العمل'}</b><small>{busy ? status : 'تسلسل الأدوات والعمليات التي نُفذت في هذه المحادثة'}</small></span>
+              {busy && <span className="agent-live"><i /> مباشر</span>}
+            </div>
+            {toolActivity.length > 0 && <ol className="agent-activity-list">
+              {toolActivity.slice(-6).map((item, index) => <li key={item.id} className={item.state}>
+                <span className="agent-step-icon">{item.state === 'completed' ? <Check size={12} /> : <LoaderCircle className="spin" size={12} />}</span>
+                <span>{item.label}</span><small>{item.state === 'completed' ? 'اكتملت' : 'جارٍ العمل'}</small>
+              </li>)}
+            </ol>}
+            {tasks.slice(0, 1).map(task => {
               const stages = Array.isArray(task.stages) ? task.stages : [];
               const progress = Array.isArray(task.stage_progress) ? task.stage_progress : [];
               const completed = progress.filter((x: any) => ['verified','completed'].includes(String(x?.status))).length;
               const failed = String(task.state) === 'failed';
-              const running = ['running','verifying'].includes(String(task.state));
-              return <article className="activity-card" key={task.task_id}>
-                <div className="activity-card-head">
-                  <span className={'activity-state ' + (failed ? 'failed' : running ? 'running' : task.state === 'completed' ? 'completed' : '')}>
-                    {failed ? <CircleAlert size={15} /> : task.state === 'completed' ? <CheckCircle2 size={15} /> : running ? <Clock3 size={15} /> : <ListTodo size={15} />}
-                  </span>
-                  <span className="activity-card-title"><b>{task.skill_name || 'مهمة RA7IM'}</b><small>{task.summary || (failed ? 'تحتاج إلى مراجعة' : running ? 'ينفذ خطوات المهمة' : task.plan_status || task.state || 'تم تحليل المهمة')}</small></span>
-                  <span className="activity-card-count">{stages.length ? completed + '/' + stages.length : running ? '...' : ''}</span>
-                </div>
+              const running = ['running','verifying','approved','analyzing','checking','planning'].includes(String(task.state));
+              return <div className="agent-task-progress" key={task.task_id}>
+                <div className="agent-task-line"><b>{task.skill_name || 'مهمة RA7IM'}</b><small>{stages.length ? completed + ' من ' + stages.length + ' مراحل' : (task.summary || task.state || 'قيد التحضير')}</small></div>
                 {stages.length > 0 && <div className="activity-progress" role="progressbar" aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={completed}><span style={{width: (Math.min(100, completed / stages.length * 100)) + '%'}} /></div>}
-                {stages.length > 0 && <div className="activity-stage-list">{stages.slice(0, 5).map((stage: any, index: number) => {
-                  const stageId = String(stage?.stage_id || stage?.id || index);
-                  const stageStatus = progress.find((p: any) => String(p?.stage_id || p?.id) === stageId)?.status || stage?.status || 'pending';
-                  return <div className="activity-stage" key={stageId}><span className={'activity-stage-dot ' + String(stageStatus)} />{String(stage?.name || stage?.title || stage?.description || ('المرحلة ' + (index + 1)))}<small>{String(stageStatus)}</small></div>;
-                })}</div>}
-              </article>;
+                {failed && <small className="agent-task-error">توقفت المهمة وتحتاج إلى مراجعة.</small>}
+                {!failed && !running && task.state === 'completed' && <small className="agent-task-done">اكتملت المهمة.</small>}
+              </div>;
             })}
           </section>}
           {question && <div className="question-card">
