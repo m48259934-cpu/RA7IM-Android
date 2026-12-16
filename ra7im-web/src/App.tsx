@@ -599,7 +599,8 @@ export default function App() {
           read_uploaded_document: 'قراءة المستند المرفق',
           assess_skill_for_task: 'تحليل المهارة ومتطلباتها',
           execute_skill_stage: 'تنفيذ مرحلة من المهارة',
-          verify_skill_task: 'التحقق من جودة المخرجات'
+          verify_skill_task: 'التحقق من جودة المخرجات',
+          propose_project_file_change: 'إعداد تعديل ملف المشروع للموافقة'
         };
         const toolName = String(event.name || 'local_tool');
         const label = toolLabels[toolName] || ('استخدام أداة: ' + toolName);
