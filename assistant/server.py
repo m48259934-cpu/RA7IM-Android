@@ -439,6 +439,64 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.send_json(500, {"ok": False, "error": "تعذر حفظ الملف الصوتي"})
 
+    def upload_document(self):
+        allowed_extensions = {
+            ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
+            ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
+            ".yml", ".log", ".sql", ".toml", ".ini"
+        }
+        try:
+            length = self.get_content_length()
+            if length is None or length < 1 or length > 10 * 1024 * 1024 + 65536:
+                return self.send_json(400, {"ok": False, "error": "حجم الملف غير صالح أو يتجاوز 10MB"})
+            content_type = self.headers.get("Content-Type", "")
+            if not content_type.lower().startswith("multipart/form-data"):
+                return self.send_json(400, {"ok": False, "error": "صيغة رفع الملف غير صحيحة"})
+            raw = self.rfile.read(length)
+            message = BytesParser(policy=default).parsebytes(
+                b"Content-Type: " + content_type.encode("latin-1")
+                + b"\r\nMIME-Version: 1.0\r\n\r\n" + raw
+            )
+            uploaded = next((
+                part for part in message.iter_parts()
+                if part.get_param("name", header="content-disposition") == "file"
+            ), None)
+            if uploaded is None:
+                return self.send_json(400, {"ok": False, "error": "لم يتم العثور على الملف"})
+            filename = Path(uploaded.get_filename() or "document.txt").name
+            extension = Path(filename).suffix.lower()
+            if extension not in allowed_extensions:
+                return self.send_json(415, {
+                    "ok": False,
+                    "error": "الصيغ النصية المدعومة: TXT وMD وCSV وJSON وXML وHTML وملفات الشيفرة النصية"
+                })
+            data = uploaded.get_payload(decode=True)
+            if not data or len(data) > 10 * 1024 * 1024:
+                return self.send_json(400, {"ok": False, "error": "الملف فارغ أو يتجاوز 10MB"})
+            if b"\x00" in data:
+                return self.send_json(415, {"ok": False, "error": "هذا الملف ليس ملفًا نصيًا"})
+            try:
+                decoded = data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                return self.send_json(415, {"ok": False, "error": "الملف النصي يجب أن يكون بترميز UTF-8"})
+            if not decoded.strip():
+                return self.send_json(400, {"ok": False, "error": "الملف لا يحتوي على نص"})
+            file_id = uuid.uuid4().hex
+            file_dir = ROOT / "storage" / "files"
+            file_dir.mkdir(parents=True, exist_ok=True)
+            destination = file_dir / (file_id + extension)
+            with destination.open("xb") as output:
+                output.write(data)
+            return self.send_json(200, {
+                "ok": True, "attachment_id": file_id, "name": filename,
+                "size": len(data), "format": extension[1:], "status": "uploaded",
+                "content_chars": len(decoded)
+            })
+        except (ValueError, OSError) as exc:
+            return self.send_json(400, {"ok": False, "error": str(exc)})
+        except Exception:
+            return self.send_json(500, {"ok": False, "error": "تعذر حفظ الملف النصي"})
+
     def upload_image(self):
         try:
             length = self.get_content_length()
@@ -1067,6 +1125,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.upload_audio()
         if route == "/api/images/upload":
             return self.upload_image()
+        if route == "/api/files/upload":
+            return self.upload_document()
         if route not in ("/api/chat", "/api/chat/stream"):
             return self.send_json(404, {"error": "Not found"})
         stream_mode = route == "/api/chat/stream"
