@@ -5,7 +5,8 @@ import remarkGfm from 'remark-gfm';
 import {
   Plus, Send, Square, Menu, MessageSquare, Mic, Sparkles, X,
   LoaderCircle, AudioLines, FileArchive, Image as ImageIcon, FileText,
-  Copy, Check, Trash2, RefreshCw, CircleStop
+  Copy, Check, Trash2, RefreshCw, CircleStop, ChevronDown, ChevronUp,
+  ListTodo, CheckCircle2, CircleAlert, Clock3
 } from 'lucide-react';
 import './styles.css';
 
@@ -37,6 +38,7 @@ type TaskCard = {
   summary?: string;
   reasons?: string[];
   stages?: any[];
+  stage_progress?: any[];
 };
 type Question = { text: string; options: string[] };
 
@@ -74,6 +76,7 @@ export default function App() {
   const [question, setQuestion] = useState<Question | null>(null);
   const [answer, setAnswer] = useState('');
   const [tasks, setTasks] = useState<TaskCard[]>([]);
+  const [activityOpen, setActivityOpen] = useState(true);
   const [attachMenu, setAttachMenu] = useState(false);
   const [copied, setCopied] = useState(-1);
   const [health, setHealth] = useState<'online' | 'offline' | 'checking'>('checking');
@@ -121,7 +124,8 @@ export default function App() {
           plan_status: plan.status || t.plan_status,
           summary: plan.summary || t.summary,
           reasons: plan.reasons || t.reasons || [],
-          stages: plan.stages || t.stages || []
+          stages: plan.stages || t.stages || [],
+          stage_progress: t.stage_progress || plan.stage_progress || []
         };
       }).filter((t: TaskCard) => !!t.task_id);
       setTasks(normalized);
@@ -225,7 +229,7 @@ export default function App() {
         attachment_type: 'skill'
       } : {})
     };
-    const history = [...(chats.find(c => c.id === id)?.messages || []), userMessage];
+    let history = [...(chats.find(c => c.id === id)?.messages || []), userMessage];
     updateMessages(id, history);
     setPrompt('');
     setAttachment(null);
@@ -253,15 +257,26 @@ export default function App() {
         setStatus('يراجع نتيجة الأداة...');
       } else if (event.type === 'question' || event.type === 'requirement_question') {
         if (event.question) {
+          const questionText = String(event.question).trim();
+          const questionMessage: Message = { role: 'assistant', text: questionText };
+          // Preserve the exact question in the transcript for the next model turn.
+          const transcript = [...history];
+          if (assistantText.trim()) transcript.push({ role: 'assistant', text: assistantText.trim() });
+          transcript.push(questionMessage);
+          history = transcript;
+          assistantText = '';
+          updateMessages(id, transcript);
           setQuestion({
-            text: String(event.question),
+            text: questionText,
             options: Array.isArray(event.options) ? event.options.map(String) : []
           });
           setAnswer('');
           setStatus('ينتظر إجابتك');
         }
       } else if (event.type === 'task_card' && event.task_id) {
-        setTasks(old => old.some(t => t.task_id === event.task_id) ? old : [...old, event]);
+        setTasks(old => old.some(t => t.task_id === event.task_id)
+          ? old.map(t => t.task_id === event.task_id ? { ...t, ...event } : t)
+          : [...old, event]);
       } else if (event.type === 'done') {
         gotDone = true;
         setStatus(event.awaiting_user ? 'ينتظر إجابتك' : 'اكتمل الرد');
@@ -447,6 +462,34 @@ export default function App() {
             {busy && <div className="working"><LoaderCircle className="spin" size={16} /><span>{status}</span><button onClick={() => controller.current?.abort()}><CircleStop size={14} /> إيقاف</button></div>}
             <div ref={bottomRef} />
           </div>}
+          {tasks.length > 0 && <section className="task-stack" aria-label="نشاط المهام">
+            <button className="task-stack-toggle" onClick={() => setActivityOpen(v => !v)} aria-expanded={activityOpen}>
+              <span className="task-stack-leading"><ListTodo size={17} /><b>مساحة العمل</b><small>{tasks.length} مهام</small></span>
+              <span className="task-stack-trailing">{tasks.some(t => ['running','verifying'].includes(String(t.state))) ? 'قيد العمل' : 'آخر المهام'}{activityOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}</span>
+            </button>
+            {activityOpen && tasks.slice(0, 4).map(task => {
+              const stages = Array.isArray(task.stages) ? task.stages : [];
+              const progress = Array.isArray(task.stage_progress) ? task.stage_progress : [];
+              const completed = progress.filter((x: any) => ['verified','completed'].includes(String(x?.status))).length;
+              const failed = String(task.state) === 'failed';
+              const running = ['running','verifying'].includes(String(task.state));
+              return <article className="activity-card" key={task.task_id}>
+                <div className="activity-card-head">
+                  <span className={'activity-state ' + (failed ? 'failed' : running ? 'running' : task.state === 'completed' ? 'completed' : '')}>
+                    {failed ? <CircleAlert size={15} /> : task.state === 'completed' ? <CheckCircle2 size={15} /> : running ? <Clock3 size={15} /> : <ListTodo size={15} />}
+                  </span>
+                  <span className="activity-card-title"><b>{task.skill_name || 'مهمة RA7IM'}</b><small>{task.summary || (failed ? 'تحتاج إلى مراجعة' : running ? 'ينفذ خطوات المهمة' : task.plan_status || task.state || 'تم تحليل المهمة')}</small></span>
+                  <span className="activity-card-count">{stages.length ? completed + '/' + stages.length : running ? '...' : ''}</span>
+                </div>
+                {stages.length > 0 && <div className="activity-progress" role="progressbar" aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={completed}><span style={{width: (Math.min(100, completed / stages.length * 100)) + '%'}} /></div>}
+                {stages.length > 0 && <div className="activity-stage-list">{stages.slice(0, 5).map((stage: any, index: number) => {
+                  const stageId = String(stage?.stage_id || stage?.id || index);
+                  const stageStatus = progress.find((p: any) => String(p?.stage_id || p?.id) === stageId)?.status || stage?.status || 'pending';
+                  return <div className="activity-stage" key={stageId}><span className={'activity-stage-dot ' + String(stageStatus)} />{String(stage?.name || stage?.title || stage?.description || ('المرحلة ' + (index + 1)))}<small>{String(stageStatus)}</small></div>;
+                })}</div>}
+              </article>;
+            })}
+          </section>}
           {question && <div className="question-card">
             <div className="question-label">يحتاج RA7IM إلى إجابتك</div>
             <strong>{question.text}</strong>
