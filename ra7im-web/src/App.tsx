@@ -3,10 +3,10 @@ import { AnimatePresence, motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
-  Plus, Send, Square, Menu, MessageSquare, Sparkles, X,
+  Plus, Send, Square, Menu, MessageSquare, X,
   LoaderCircle, AudioLines, FileArchive, Image as ImageIcon, FileText,
   Copy, Check, Trash2, RefreshCw, ChevronDown, Pencil,
-  ListTodo, Search, Settings, Save, ExternalLink, Share2
+  Search, Settings, Save, ExternalLink, Share2
 } from 'lucide-react';
 import './styles.css';
 import { embedLocalText, testLocalEmbeddingModel } from './localEmbeddings';
@@ -146,7 +146,6 @@ export default function App() {
   const [question, setQuestion] = useState<Question | null>(null);
   const [answer, setAnswer] = useState('');
   const [tasks, setTasks] = useState<TaskCard[]>([]);
-  const [toolActivity, setToolActivity] = useState<ToolActivity[]>([]);
   const [projectChanges, setProjectChanges] = useState<ProjectChange[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('ra7im_project_changes') || '[]');
