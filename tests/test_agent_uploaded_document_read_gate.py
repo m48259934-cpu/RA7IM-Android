@@ -1,0 +1,106 @@
+import unittest
+from unittest.mock import patch
+
+from tool.agent import run_agent
+
+
+class UploadedDocumentReadGateTests(unittest.TestCase):
+    def make_call(self, call_id, offset):
+        import json
+        return {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": call_id,
+                "type": "function",
+                "function": {
+                    "name": "read_uploaded_document",
+                    "arguments": json.dumps({
+                        "attachment_id": "a" * 32,
+                        "offset": offset,
+                        "limit": 4,
+                    }),
+                },
+            }],
+        }
+
+    def test_final_answer_is_blocked_until_every_document_chunk_reaches_eof(self):
+        import json
+        responses = [
+            self.make_call("read-1", 0),
+            {"role": "assistant", "content": "I have enough to answer."},
+            self.make_call("read-2", 4),
+            {"role": "assistant", "content": "تمت قراءة المستند كاملًا وتلخيصه."},
+        ]
+        offsets = []
+
+        def reader(attachment_id, offset=0, limit=8000):
+            offsets.append(offset)
+            content = "abcd" if offset == 0 else "efgh"
+            next_offset = offset + len(content)
+            return {
+                "ok": True,
+                "attachment_id": attachment_id,
+                "content": content,
+                "offset": offset,
+                "next_offset": next_offset,
+                "total_chars": 8,
+                "eof": next_offset == 8,
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=responses) as model:
+            result = run_agent(
+                endpoint="https://example.invalid",
+                key="",
+                model="test",
+                messages=[
+                    {"role": "system", "content": "test"},
+                    {"role": "user", "content": "حلل الملف المرفق"},
+                ],
+                extra_handlers={"read_uploaded_document": reader},
+                required_document_ids=["a" * 32],
+            )
+
+        self.assertEqual(result, "تمت قراءة المستند كاملًا وتلخيصه.")
+        self.assertEqual(offsets, [0, 4])
+        self.assertEqual(model.call_count, 4)
+        # The premature answer is followed by an explicit instruction to continue reading.
+        retry_prompt = model.call_args_list[2].args[3][-1]["content"]
+        self.assertIn("حتى eof=true", retry_prompt)
+
+
+    def test_rejects_out_of_order_document_chunks(self):
+        responses = [
+            self.make_call("read-1", 4),
+            {"role": "assistant", "content": "لا يمكنني تأكيد اكتمال قراءة الملف."},
+        ]
+
+        def reader(attachment_id, offset=0, limit=8000):
+            return {
+                "ok": True,
+                "attachment_id": attachment_id,
+                "content": "efgh",
+                "offset": 4,
+                "next_offset": 8,
+                "total_chars": 8,
+                "eof": True,
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=responses):
+            result = run_agent(
+                endpoint="https://example.invalid",
+                key="",
+                model="test",
+                messages=[
+                    {"role": "system", "content": "test"},
+                    {"role": "user", "content": "اقرأ الملف"},
+                ],
+                extra_handlers={"read_uploaded_document": reader},
+                required_document_ids=["a" * 32],
+            )
+
+        self.assertIn("الحد الأقصى لجولات الوكيل", result)
+
+
+if __name__ == "__main__":
+    unittest.main()
