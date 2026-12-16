@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from engine.runtime.execution_controller import ExecutionController
@@ -120,7 +121,11 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
 
         self.controller.transition(self.task_id, "verifying")
         self.controller.record_execution_result(self.task_id, execution_result)
-        report = verify_workspace(self.workspace, self.baseline)
+        with patch(
+            "engine.runtime.verification_engine._validate_media_file",
+            return_value=(True, "Synthetic video stream verified for lifecycle test"),
+        ):
+            report = verify_workspace(self.workspace, self.baseline)
         report["checks"].append(verify_execution_result(execution_result))
         report["checks"].append(
             verify_declared_outputs(
