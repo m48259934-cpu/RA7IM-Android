@@ -581,3 +581,7 @@ button:not(:disabled){touch-action:manipulation}
 }
 @keyframes ra7im-dots{to{background-position:24px 50%}}
 @media(max-width:760px){.agent-activity.is-busy:not(:has(.agent-activity-list,.agent-task-progress,.project-change-review)){margin-inline:0!important}}
+
+
+/* Conversation text appears directly without entrance or loading animation. */
+.message{animation:none!important}
