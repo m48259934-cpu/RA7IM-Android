@@ -231,5 +231,63 @@ class SkillWorkspaceSecurityTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     sw._resolve_skill_source("synthetic", "not-a-uuid")
 
+    def test_workspace_accepts_audio_image_and_document_inputs(self):
+        from unittest.mock import patch
+        from engine.runtime import skill_workspace as sw
+        import uuid
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            skill_attachment_id = uuid.uuid4().hex
+            task_id = uuid.uuid4().hex
+            skill_id = "multi-input-skill"
+            pending = root / "pending"
+            source = pending / skill_attachment_id / skill_id
+            source.mkdir(parents=True)
+            (source / "SKILL.md").write_text("# Multi input", encoding="utf-8")
+
+            audio_dir = root / "audio"
+            image_dir = root / "images"
+            files_dir = root / "files"
+            for folder in (audio_dir, image_dir, files_dir):
+                folder.mkdir()
+
+            inputs = [
+                ("audio", audio_dir, ".wav", b"audio-input"),
+                ("image", image_dir, ".png", b"image-input"),
+                ("file", files_dir, ".pdf", b"document-input"),
+            ]
+            attachments = []
+            for kind, folder, extension, data in inputs:
+                attachment_id = uuid.uuid4().hex
+                (folder / (attachment_id + extension)).write_bytes(data)
+                attachments.append({"type": kind, "attachment_id": attachment_id})
+
+            workspaces = root / "workspaces"
+            with (
+                patch.object(sw, "ROOT", root),
+                patch.object(sw, "PENDING_SKILLS", pending),
+                patch.object(sw, "WORKSPACES", workspaces),
+                patch.object(sw, "AUDIO", audio_dir),
+                patch.object(sw, "IMAGES", image_dir),
+                patch.object(sw, "FILES", files_dir),
+            ):
+                result = sw.prepare_workspace(
+                    skill_id,
+                    task_id,
+                    attachments=attachments,
+                    skill_attachment_id=skill_attachment_id,
+                )
+
+            workspace = root / result["workspace"]
+            copied = result["attachments"]
+            self.assertEqual({item["type"] for item in copied}, {"audio", "image", "file"})
+            self.assertEqual(len(copied), 3)
+            for item in copied:
+                self.assertTrue((workspace / item["path"]).is_file())
+                self.assertGreater(item["size"], 0)
+
+
+
 if __name__ == "__main__":
     unittest.main()
