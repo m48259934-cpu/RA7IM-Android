@@ -219,6 +219,40 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             ["verified", "verified"],
         )
 
+    def test_restart_recovery_rejects_command_history_manifest_mismatch(self):
+        first = execute_single_stage(
+            self.task_id, self.plan, "stage-1", self.controller,
+            self.runner, self.workspace, snapshot_workspace,
+        )
+        self.assertTrue(first["ok"])
+
+        with self.controller._lock:
+            task = self.controller._get_task(self.task_id)
+            task["execution_progress"][0]["command"] = "tampered-command"
+            self.controller._persist_task(task)
+
+        restored = ExecutionController(self.controller._db_path)
+        with self.assertRaisesRegex(PermissionError, "manifest mismatches"):
+            restored.prepare_task_recovery(self.task_id)
+        self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
+
+    def test_restart_recovery_rejects_missing_command_for_verified_stage(self):
+        first = execute_single_stage(
+            self.task_id, self.plan, "stage-1", self.controller,
+            self.runner, self.workspace, snapshot_workspace,
+        )
+        self.assertTrue(first["ok"])
+
+        with self.controller._lock:
+            task = self.controller._get_task(self.task_id)
+            task["execution_progress"].clear()
+            self.controller._persist_task(task)
+
+        restored = ExecutionController(self.controller._db_path)
+        with self.assertRaisesRegex(PermissionError, "missing a completed"):
+            restored.prepare_task_recovery(self.task_id)
+        self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
+
     def test_restart_recovery_refuses_unknown_inflight_command(self):
         self.controller.record_stage_started(self.task_id, "stage-1")
         self.controller.record_command_started(self.task_id, self.manifest[0])
