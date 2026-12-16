@@ -81,6 +81,16 @@ function escapeRegExp(value: string) {
   return Array.from(value, char => special.has(char) ? '\\' + char : char).join('');
 }
 
+function Ra7imMark() {
+  return (
+    <svg className="ra7im-mark-svg" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+      <path d="M10 29V11h10.2c5.2 0 8.3 2.5 8.3 6.8 0 3.1-1.8 5.3-4.8 6.2L30 29h-7.1l-5.4-4.5h-1.4V29H10Zm6.1-9.1h3.8c1.8 0 2.8-.7 2.8-2s-1-2-2.8-2h-3.8v4Z" fill="currentColor"/>
+      <path d="M29.5 8.5v5M27 11h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
+      <circle cx="9" cy="8.5" r="1.5" fill="currentColor" opacity=".7"/>
+    </svg>
+  );
+}
+
 export default function App() {
   const [chats, setChats] = useState<Chat[]>(() => {
     try {
@@ -871,7 +881,7 @@ export default function App() {
       <main className="main-panel">
         <header className="topbar">
           <button className="icon-btn" onClick={() => setSidebar(v => !v)} aria-label="القائمة" aria-expanded={sidebar}><Menu /></button>
-          <div className="top-brand"><span className="top-brand-mark">R</span><strong>RA7IM</strong><small>AI WORKSPACE</small></div>
+          <div className="top-brand"><span className="top-brand-mark"><Ra7imMark /></span><strong>RA7IM</strong><small>AI WORKSPACE</small></div>
           {messages.length > 0 && <button className="icon-btn share-chat" onClick={shareConversation} aria-label="مشاركة المحادثة" title="مشاركة المحادثة"><Share2 size={17} /></button>}
           <button className="icon-btn top-settings" onClick={() => { setApiDraft(apiBase); setSettingsOpen(true); }} aria-label="إعدادات الاتصال" title="إعدادات الاتصال"><Settings size={18} /></button>
           <div className="top-status"><span className={'connection-dot ' + health} />{status}</div>
@@ -879,7 +889,7 @@ export default function App() {
 
         <section className="conversation">
           {messages.length === 0 ? <div className="welcome">
-            <div className="welcome-symbol"><span>R</span><i /></div>
+            <div className="welcome-symbol"><Ra7imMark /></div>
             <div className="eyebrow">مساحة عمل ذكية</div>
             <h1>ماذا ننجز <span>اليوم؟</span></h1>
             <p>اكتب ما تريد إنجازه، أو أرفق مهارة ليحلل RA7IM تعليماتها ويقود تنفيذها معك.</p>
@@ -902,7 +912,7 @@ export default function App() {
               <div key={i} className="message-group">
                 <motion.article initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }}
                   className={'message ' + m.role}>
-                  {m.role === 'assistant' && <div className="assistant-avatar">R</div>}
+                  {m.role === 'assistant' && <div className="assistant-avatar"><Ra7imMark /></div>}
                   <div className="message-content">
                     {m.role === 'assistant'
                       ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
