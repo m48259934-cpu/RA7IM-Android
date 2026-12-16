@@ -416,7 +416,7 @@ export default function App() {
   }
 
   async function shareConversation() {
-    const transcript = messages.map(m => (m.role === 'user' ? 'أنت' : 'RA7IM') + ':\\n' + m.text).join('\\n\\n');
+    const transcript = messages.map(m => (m.role === 'user' ? 'أنت' : 'RA7IM') + ':\n' + m.text).join('\n\n');
     if (!transcript.trim()) return;
     try {
       if (navigator.share) await navigator.share({ title: active?.title || 'محادثة RA7IM', text: transcript });
