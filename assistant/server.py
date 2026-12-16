@@ -2053,10 +2053,13 @@ class Handler(BaseHTTPRequestHandler):
             # Never inject their contents into system messages.
             if skill_attachments:
                 notice = (
-                    "المستخدم أرفق مهارة أو أكثر لاستخدامها في هذه المهمة، "
-                    "ولا يطلب تثبيتها. قيّم المهارة المرفقة باستخدام أداة "
-                    "read_skill_source_file قبل تقييمها، ثم استخدم "
-                    "assess_skill_for_task بعد اكتمال قراءة SKILL.md. "
+                    "المستخدم أرفق مهارة أو أكثر في سياق هذه المحادثة، ولا يطلب تثبيتها. "
+                    "إذا كانت هذه بداية مهمة جديدة، اقرأ SKILL.md كاملًا باستخدام "
+                    "read_skill_source_file ثم أنشئ المهمة باستخدام assess_skill_for_task. "
+                    "أما إذا كان المستخدم يتابع مهمة قائمة أو معتمدة وذكر task_id، "
+                    "فلا تنشئ مهمة جديدة ولا تستدعِ assess_skill_for_task؛ اقرأ المهمة "
+                    "المحفوظة باستخدام get_execution_task ثم اقرأ ملفاتها باستخدام "
+                    "read_task_skill_file مع task_id نفسه، وتابع من حالة التنفيذ المحفوظة. "
                     "معرّفات المهارات المرفقة المتاحة: "
                     + ", ".join(sorted(skill_by_id.keys()))
                     + ". لا تطلب من المستخدم إعادة رفعها. "
