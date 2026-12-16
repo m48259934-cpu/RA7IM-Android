@@ -127,7 +127,10 @@ def read_uploaded_document(attachment_id, offset=0, limit=8000):
     if size <= 0 or size > MAX_DOCUMENT_BYTES:
         raise ValueError("حجم الملف المرفق غير صالح")
 
-    content = extract_document_text(target.read_bytes(), target.suffix.lower())
+    raw_data = target.read_bytes()
+    if target.suffix.lower() not in {".pdf", ".docx", ".xlsx"} and b"\\x00" in raw_data:
+        raise ValueError("هذا الملف ليس ملفًا نصيًا")
+    content = extract_document_text(raw_data, target.suffix.lower())
     if not isinstance(content, str) or not content.strip():
         raise ValueError("تعذر استخراج نص من الملف")
     if len(content) > MAX_DOCUMENT_CHARS:
