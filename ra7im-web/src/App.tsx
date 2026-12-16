@@ -9,6 +9,7 @@ import {
   ListTodo, Search, Settings, Save, ExternalLink, Share2
 } from 'lucide-react';
 import './styles.css';
+import { testLocalEmbeddingModel } from './localEmbeddings';
 
 declare global {
   interface Window {
@@ -115,6 +116,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState('');
   const [modelTest, setModelTest] = useState<{ state: 'idle' | 'testing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
+  const [localEmbeddingTest, setLocalEmbeddingTest] = useState<{ state: 'idle' | 'testing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
   const [modelProvider, setModelProvider] = useState('openai_compatible');
   const [modelEndpoint, setModelEndpoint] = useState('');
   const [modelName, setModelName] = useState('');
@@ -1063,7 +1065,23 @@ export default function App() {
           {modelKeyConfigured && <div className="settings-help">المفتاح محفوظ على الجهاز ولا يُعاد إرساله إلى الواجهة. اترك الحقل فارغًا للاحتفاظ به.</div>}
           {settingsError && <div className="settings-error" role="alert">{settingsError}</div>}
           <div className="settings-help">يُحفظ المفتاح في ملف محلي بصلاحيات مقيدة، ولا يُخزن في ذاكرة المتصفح. حفظ الإعداد لا يشغّل النموذج؛ استخدم الاختبار للتحقق من الاتصال.</div>
+          <div className="settings-help">الذاكرة الدلالية المحلية: يستخدم RA7IM نموذج multilingual-e5-small الموجود في مجلد Termux. اختبار النموذج التالي يشغّله على الجهاز ولا يرسل نص الاختبار إلى مزود خارجي.</div>
           <div className="settings-actions">
+            <button className="settings-secondary" disabled={localEmbeddingTest.state === 'testing' || modelSaving} onClick={async () => {
+              setLocalEmbeddingTest({ state: 'testing', message: 'جارٍ تحميل نموذج E5 المحلي وتشغيله...' });
+              try {
+                const result = await testLocalEmbeddingModel(apiDraft.trim().replace(/\/$/, ''));
+                setLocalEmbeddingTest({
+                  state: 'success',
+                  message: 'نجح الاستدلال المحلي: ' + result.dimensions + ' بُعد · ' + result.elapsedMs + 'ms · [' + result.preview + ']'
+                });
+              } catch (error) {
+                setLocalEmbeddingTest({
+                  state: 'error',
+                  message: error instanceof Error ? error.message : 'فشل تشغيل نموذج E5 المحلي'
+                });
+              }
+            }}>{localEmbeddingTest.state === 'testing' ? 'جارٍ تشغيل E5...' : 'اختبار نموذج الذاكرة المحلي'}</button>
             <button className="settings-secondary" disabled={modelTest.state === 'testing' || modelSaving} onClick={async () => {
               setModelTest({ state: 'testing', message: 'جارٍ اختبار النموذج...' });
               try {
@@ -1102,6 +1120,7 @@ export default function App() {
             }}>{modelSaving ? 'جارٍ الحفظ...' : <><Save size={15} /> حفظ إعدادات النموذج</>}</button>
           </div>
           {modelTest.message && <div className={modelTest.state === 'error' ? 'settings-error' : 'settings-help'} role="status">{modelTest.message}</div>}
+          {localEmbeddingTest.message && <div className={localEmbeddingTest.state === 'error' ? 'settings-error' : 'settings-help'} role="status">{localEmbeddingTest.message}</div>}
           <div className="settings-actions"><button className="settings-secondary" onClick={() => setApiDraft(DEFAULT_API)}>استعادة عنوان الخادم الافتراضي</button></div>
           <a className="settings-doc" href="https://github.com/m48259934-cpu/RA7IM-Android" target="_blank" rel="noreferrer"><ExternalLink size={13} /> مستودع المشروع</a>
         </section>
