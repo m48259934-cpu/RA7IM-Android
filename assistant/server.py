@@ -13,6 +13,7 @@ from tool.agent import run_agent
 from tool.conversation_store import save_conversation, list_conversations, get_conversation, delete_conversation
 from tool.conversation_memory import search_conversation_memory, format_memory_context
 from tool.conversation_facts import sync_conversation_facts, search_facts, format_fact_context
+from tool.semantic_memory import index_semantic_memories, search_semantic_memory, format_semantic_memory_context
 from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
@@ -1762,6 +1763,44 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
             except OSError:
                 return self.send_json(500, {"ok": False, "error": "تعذر حفظ المحادثة"})
+
+        if route == "/api/memory/index":
+            try:
+                length = self.get_content_length()
+                if length is None or length < 1 or length > 3 * 1024 * 1024:
+                    return self.send_json(400, {"ok": False, "error": "حجم بيانات فهرسة الذاكرة غير صالح"})
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError("بيانات فهرسة الذاكرة غير صالحة")
+                indexed = index_semantic_memories(payload.get("records"))
+                return self.send_json(200, {"ok": True, "indexed": indexed})
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
+            except OSError:
+                return self.send_json(500, {"ok": False, "error": "تعذر حفظ فهرس الذاكرة"})
+
+        if route == "/api/memory/search":
+            try:
+                length = self.get_content_length()
+                if length is None or length < 1 or length > 32 * 1024:
+                    return self.send_json(400, {"ok": False, "error": "حجم طلب البحث الدلالي غير صالح"})
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError("طلب البحث الدلالي غير صالح")
+                results = search_semantic_memory(
+                    payload.get("embedding"),
+                    current_conversation_id=payload.get("conversation_id"),
+                    limit=payload.get("limit", 5),
+                )
+                return self.send_json(200, {
+                    "ok": True,
+                    "results": results,
+                    "context": format_semantic_memory_context(results),
+                })
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
+            except OSError:
+                return self.send_json(500, {"ok": False, "error": "تعذر البحث في الذاكرة الدلالية"})
 
         if route == "/api/model/config":
             try:
