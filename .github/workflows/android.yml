@@ -83,6 +83,27 @@ jobs:
       - name: Build APK
         run: gradle --no-daemon assembleDebug
 
+      - name: Verify APK contents, model checksum, and signature
+        run: |
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' -type f | head -n 1)
+          test -n "$APK"
+          CONTENTS=$(unzip -Z1 "$APK")
+          for ENTRY in \
+            assets/web/index.html \
+            assets/licenses/OPENAI-WHISPER-MIT.txt \
+            assets/models/ggml-tiny.bin \
+            lib/arm64-v8a/libwhisper.so; do
+            printf '%s\\n' "$CONTENTS" | grep -Fxq "$ENTRY" || {
+              echo "::error::APK is missing $ENTRY"
+              exit 1
+            }
+          done
+          MODEL_SHA=$(unzip -p "$APK" assets/models/ggml-tiny.bin | sha1sum | cut -d' ' -f1)
+          test "$MODEL_SHA" = "bd577a113a864445d4c299885e0cb97d4ba92b5f"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+
       - name: Enforce APK size and report exact bytes
         run: |
           APK=$(find app/build/outputs/apk/debug -name '*.apk' -type f | head -n 1)
