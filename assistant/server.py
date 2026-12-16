@@ -241,10 +241,8 @@ def _record_skill_source_read(reads, skill_id, path, offset, result):
         raise ValueError("Skill source document size is invalid")
     if isinstance(next_offset, bool) or not isinstance(next_offset, int):
         raise ValueError("Skill source next offset is invalid")
-    if next_offset != offset + len(content) or next_offset > total_chars:
+    if next_offset != offset + len(content):
         raise ValueError("Skill source chunk length is inconsistent")
-    if not isinstance(eof, bool) or eof != (next_offset == total_chars):
-        raise ValueError("Skill source EOF marker is inconsistent")
 
     key = (skill_id, path.replace(chr(92), "/"))
     previous = reads.get(key)
@@ -254,6 +252,10 @@ def _record_skill_source_read(reads, skill_id, path, offset, result):
         raise ValueError("Skill source chunks must be read from offset zero in order")
     if previous.get("next_offset") != offset or previous.get("total_chars") != total_chars:
         raise ValueError("Skill source chunks are not contiguous or the document changed")
+    if next_offset > total_chars:
+        raise ValueError("Skill source chunk exceeds the declared document size")
+    if not isinstance(eof, bool) or eof != (next_offset == total_chars):
+        raise ValueError("Skill source EOF marker is inconsistent")
 
     state = {
         "next_offset": next_offset,
