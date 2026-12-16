@@ -11,6 +11,7 @@ from pathlib import Path
 from assistant.skill_installer import install_skill
 from tool.agent import run_agent
 from tool.conversation_store import save_conversation, list_conversations, get_conversation, delete_conversation
+from tool.conversation_memory import search_conversation_memory, format_memory_context
 from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
@@ -2028,6 +2029,41 @@ class Handler(BaseHTTPRequestHandler):
             request_messages = [
                 {"role": "system", "content": project_context}
             ] + messages
+
+            # Retrieve only relevant excerpts from other saved conversations.
+            # The current conversation is already present in the live request.
+            conversation_id = payload.get("conversation_id")
+            if isinstance(conversation_id, str):
+                try:
+                    conversation_id = uuid.UUID(conversation_id).hex
+                except (ValueError, AttributeError):
+                    conversation_id = None
+            latest_user_text = ""
+            for prior_message in reversed(messages):
+                if isinstance(prior_message, dict) and prior_message.get("role") == "user":
+                    content = prior_message.get("content", "")
+                    if isinstance(content, str):
+                        latest_user_text = content
+                    elif isinstance(content, list):
+                        latest_user_text = " ".join(
+                            part.get("text", "") for part in content
+                            if isinstance(part, dict) and isinstance(part.get("text"), str)
+                        )
+                    break
+            try:
+                memories = search_conversation_memory(
+                    latest_user_text,
+                    current_conversation_id=conversation_id,
+                    limit=5,
+                )
+                memory_context = format_memory_context(memories)
+                if memory_context:
+                    request_messages.insert(1, {
+                        "role": "system",
+                        "content": memory_context,
+                    })
+            except Exception as memory_error:
+                print("[RA7IM] Conversation memory retrieval skipped:", repr(memory_error), flush=True)
 
             # Skill documents remain untrusted files in the task workspace.
             # Never inject their contents into system messages.
