@@ -147,8 +147,11 @@ class GenericSkillAgentPipelineTests(unittest.TestCase):
                     ["verified", "verified"],
                 )
                 self.assertTrue(final_task["execution_authorized"])
-                self.assertFalse(final_task["executed_skill_code"] is False and
-                                 final_task["execution_progress"])
+                self.assertFalse(final_task["executed_skill_code"])
+                self.assertEqual(
+                    [item["status"] for item in final_task["execution_progress"]],
+                    ["completed", "completed"],
+                )
                 self.assertTrue((workspace / "outputs" /
                                  (case["domain"].replace(" ", "_") + ".txt")).is_file())
 
