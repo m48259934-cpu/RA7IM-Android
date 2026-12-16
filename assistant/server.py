@@ -347,6 +347,8 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - لا تستخدم المهارات المثبتة أو المدمجة. يجب أن تأتي كل مهارة من ملف ZIP أرفقه المستخدم في المحادثة الحالية. قبل إنشاء المهمة اقرأ SKILL.md كاملًا من ذلك المرفق.
 - إذا كانت النتيجة eof=false، تابع باستخدام next_offset حتى eof=true.
 - بعد إنشاء المهمة استخدم read_task_skill_file لقراءة أي ملفات إضافية من نسخة مساحة المهمة.
+- مرّر skill_id في الطلب الحالي، أو task_id عند متابعة مهمة محفوظة في رسالة لاحقة.
+- بعد موافقة المستخدم، ابدأ باستدعاء get_execution_task لقراءة الخطة وسجل التنفيذ، ثم اقرأ تعليمات المرحلة المطلوبة باستخدام read_task_skill_file مع task_id نفسه.
 - إذا كانت النتيجة eof=false، استدعِ الأداة مجددًا باستخدام next_offset الذي أعادته النتيجة، وواصل القراءة حتى eof=true.
 - لا تعتبر الجزء الأول أو أي جزء منفرد ملفًا كاملًا، ولا تلخّص تعليمات المهارة أو تتخذ قرارات اعتمادًا على قراءة جزئية.
 - اجمع الأجزاء بالترتيب، ولا تتجاوز أي جزء أو تكرر جزءًا سبق قراءته.
@@ -2350,26 +2352,35 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return result
 
-            def read_skill_handler(skill_id=None, path=None, offset=0, limit=8000):
+            def read_skill_handler(task_id=None, skill_id=None, path=None, offset=0, limit=8000):
                 tasks_by_skill = request_state["tasks_by_skill_id"]
 
-                # Backward-compatible pagination calls may omit skill_id.
-                # Resolve only when this request has exactly one assessed task;
-                # otherwise fail closed rather than guessing which skill to read.
-                if skill_id is None:
-                    unique_task_ids = set(tasks_by_skill.values())
-                    if len(unique_task_ids) != 1:
-                        raise ValueError(
-                            "يلزم skill_id عند وجود أكثر من مهمة أو عدم تقييم مهارة"
-                        )
-                    task_id = next(iter(unique_task_ids))
-                else:
+                # A task ID allows Gemini to resume reading the saved skill after
+                # approval or in a later chat turn, when request-local mappings reset.
+                if task_id is not None:
+                    if not isinstance(task_id, str):
+                        raise ValueError("معرّف المهمة غير صالح")
+                    try:
+                        if uuid.UUID(task_id).hex != task_id:
+                            raise ValueError("معرّف المهمة غير صالح")
+                    except (ValueError, TypeError, AttributeError) as exc:
+                        raise ValueError("معرّف المهمة غير صالح") from exc
+                    task = controller.get_task(task_id)
+                    if skill_id is not None and task.get("skill_id") != skill_id:
+                        raise ValueError("المهارة لا تطابق المهمة المحددة")
+                elif skill_id is not None:
                     if not isinstance(skill_id, str) or not skill_id.strip():
                         raise ValueError("معرّف المهارة غير صالح")
                     task_id = tasks_by_skill.get(skill_id)
-
-                if not task_id:
-                    raise ValueError("يجب تقييم المهارة قبل قراءة ملفاتها")
+                    if not task_id:
+                        raise ValueError("يجب تقييم المهارة قبل قراءة ملفاتها")
+                else:
+                    unique_task_ids = set(tasks_by_skill.values())
+                    if len(unique_task_ids) != 1:
+                        raise ValueError(
+                            "يلزم task_id أو skill_id عند عدم وجود مهمة واحدة في الطلب الحالي"
+                        )
+                    task_id = next(iter(unique_task_ids))
 
                 return self.agent_read_task_skill_file(
                     task_id, path, offset, limit
