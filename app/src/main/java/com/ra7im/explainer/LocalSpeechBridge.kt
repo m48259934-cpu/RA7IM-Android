@@ -13,7 +13,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
-import java.util.UUID
 
 class LocalSpeechBridge(
     context: Context,

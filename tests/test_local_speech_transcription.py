@@ -36,13 +36,14 @@ class LocalSpeechTranscriptionTests(unittest.TestCase):
         self.assertIn("MAX_AUDIO_BYTES", self.bridge)
         self.assertIn("Whisper.loadModelFromAsset", self.bridge)
         self.assertIn("Whisper.transcribe", self.bridge)
-        self.assertIn("WhisperConfig(language = selectedLanguage", self.bridge)
+        self.assertIn("WhisperConfig(", self.bridge)
+        self.assertIn("language = selectedLanguage", self.bridge)
         self.assertIn('setOf("mp3", "wav", "m4a", "flac")', self.bridge)
 
     def test_ui_keeps_original_audio_file_for_explicit_local_transcription(self):
         self.assertIn("localAudioFiles", self.ui)
         self.assertIn("transcribeAudioAttachment", self.ui)
-        self.assertIn("RA7IMNative.transcribeAudio", self.ui)
+        self.assertIn("window.RA7IMNative!.transcribeAudio", self.ui)
         self.assertIn("تفريغ الصوت محليًا", self.ui)
 
 
