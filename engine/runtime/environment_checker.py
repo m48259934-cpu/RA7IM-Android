@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import importlib.metadata
 import platform
 import shutil
@@ -281,6 +282,40 @@ def _probe(name):
     config = DEPENDENCY_PROBES.get(key)
 
     if config is None:
+        # Skills may declare tools or packages that are not in the built-in
+        # probe catalog. Perform discovery only; never execute an unknown
+        # command or import its code merely to claim it is operational.
+        candidate = str(name).strip()
+        if re.fullmatch(r"[A-Za-z0-9_.+-]{1,160}", candidate):
+            executable = shutil.which(candidate)
+            if executable:
+                return {
+                    "name": name,
+                    "status": "available",
+                    "discovery_status": "discovered",
+                    "verification_status": "discovered_not_operationally_verified",
+                    "operational": None,
+                    "probe": "generic_executable_discovery",
+                    "version": None,
+                    "details": executable,
+                }
+            module_name = candidate.replace("-", "_").replace(".", "_")
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", module_name):
+                try:
+                    module_spec = importlib.util.find_spec(module_name)
+                except (ImportError, ValueError, ModuleNotFoundError):
+                    module_spec = None
+                if module_spec is not None:
+                    return {
+                        "name": name,
+                        "status": "available",
+                        "discovery_status": "discovered",
+                        "verification_status": "discovered_not_operationally_verified",
+                        "operational": None,
+                        "probe": "generic_python_module_discovery",
+                        "version": None,
+                        "details": module_spec.origin or "module discovered",
+                    }
         return {
             "name": name,
             "status": "unknown",
@@ -289,7 +324,7 @@ def _probe(name):
             "operational": None,
             "probe": "no_supported_probe",
             "version": None,
-            "details": "No safe detection method is defined.",
+            "details": "No safe detection method is defined; availability remains unknown.",
         }
 
     kind = config["type"]
