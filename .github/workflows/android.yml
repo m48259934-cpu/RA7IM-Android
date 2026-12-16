@@ -93,7 +93,7 @@ jobs:
             assets/licenses/OPENAI-WHISPER-MIT.txt \
             assets/models/ggml-tiny.bin \
             lib/arm64-v8a/libwhisper.so; do
-            printf '%s\\n' "$CONTENTS" | grep -Fxq "$ENTRY" || {
+            grep -Fxq "$ENTRY" <<< "$CONTENTS" || {
               echo "::error::APK is missing $ENTRY"
               exit 1
             }
