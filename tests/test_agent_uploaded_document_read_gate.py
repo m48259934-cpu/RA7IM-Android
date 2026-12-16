@@ -72,39 +72,27 @@ class UploadedDocumentReadGateTests(unittest.TestCase):
 
 
     def test_combined_documents_cannot_exceed_request_read_limit(self):
-        call_a = self.make_call("read-a", 0)
-        call_b = self.make_call("read-b", 0)
-        call_b["tool_calls"][0]["function"]["arguments"] = (
-            '{"attachment_id": "' + ("b" * 32) + '", "offset": 0, "limit": 4}'
-        )
-        responses = [{
-            "role": "assistant",
-            "content": None,
-            "tool_calls": call_a["tool_calls"] + call_b["tool_calls"],
-        }]
-        def reader(attachment_id, offset=0, limit=8000):
-            return {
-                "ok": True,
-                "attachment_id": attachment_id,
-                "content": "abcd",
-                "offset": 0,
-                "next_offset": 4,
-                "total_chars": 300000,
-                "eof": False,
-            }
-        with patch("tool.agent._call_model_stream", side_effect=responses):
-            with self.assertRaisesRegex(ValueError, "Combined attached-document text"):
-                run_agent(
-                    endpoint="https://example.invalid",
-                    key="",
-                    model="test",
-                    messages=[
-                        {"role": "system", "content": "test"},
-                        {"role": "user", "content": "حلل الملفين"},
-                    ],
-                    extra_handlers={"read_uploaded_document": reader},
-                    required_document_ids=["a" * 32, "b" * 32],
-                )
+        from tool.agent import _accept_required_document_chunk
+
+        states = {
+            "a" * 32: {"next_offset": 0, "total_chars": None, "eof": False},
+            "b" * 32: {"next_offset": 0, "total_chars": None, "eof": False},
+        }
+        first = {
+            "ok": True, "attachment_id": "a" * 32,
+            "offset": 0, "next_offset": 4, "total_chars": 300000,
+            "content": "abcd", "eof": False,
+        }
+        second = {
+            "ok": True, "attachment_id": "b" * 32,
+            "offset": 0, "next_offset": 4, "total_chars": 300000,
+            "content": "efgh", "eof": False,
+        }
+        _accept_required_document_chunk(states, first)
+        with self.assertRaisesRegex(ValueError, "Combined attached-document text"):
+            _accept_required_document_chunk(states, second)
+        self.assertEqual(states["a" * 32]["total_chars"], 300000)
+        self.assertIsNone(states["b" * 32]["total_chars"])
 
     def test_rejects_out_of_order_document_chunks(self):
         responses = [

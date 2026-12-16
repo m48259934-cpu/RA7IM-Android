@@ -407,6 +407,49 @@ def _read_skill_document_bundle(reader, skill_id):
     return documents
 
 
+
+def _accept_required_document_chunk(required_document_reads, result):
+    """Validate and record one contiguous chunk, enforcing a request-wide text budget."""
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        raise ValueError("Uploaded document reader returned an invalid result")
+    attachment_id = result.get("attachment_id")
+    state = required_document_reads.get(attachment_id)
+    if state is None:
+        raise ValueError("Document was not attached to this request")
+    offset = result.get("offset")
+    next_offset = result.get("next_offset")
+    total_chars = result.get("total_chars")
+    chunk = result.get("content")
+    eof = result.get("eof")
+    if (
+        isinstance(offset, bool) or not isinstance(offset, int)
+        or offset != state["next_offset"]
+        or isinstance(next_offset, bool) or not isinstance(next_offset, int)
+        or not isinstance(total_chars, int) or isinstance(total_chars, bool)
+        or total_chars <= 0 or total_chars > MAX_REQUIRED_DOCUMENT_CHARS
+        or not isinstance(chunk, str)
+        or next_offset != offset + len(chunk)
+        or next_offset > total_chars
+        or not isinstance(eof, bool)
+        or (eof and next_offset != total_chars)
+        or (not eof and (not chunk or next_offset >= total_chars))
+    ):
+        raise ValueError("Uploaded document chunks are incomplete, inconsistent, or out of order")
+    if state["total_chars"] is None:
+        declared_total = sum(
+            item["total_chars"] or 0
+            for item in required_document_reads.values()
+        ) + total_chars
+        if declared_total > MAX_REQUIRED_DOCUMENT_CHARS:
+            raise ValueError("Combined attached-document text exceeds the request read limit")
+        state["total_chars"] = total_chars
+    elif state["total_chars"] != total_chars:
+        raise ValueError("Uploaded document changed during reading")
+    state["next_offset"] = next_offset
+    state["eof"] = eof
+
+
+
 def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None,
               question_task_reference=None, required_document_ids=None):
     history = list(messages)
@@ -581,43 +624,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
 
                 result = dispatch_tool(name, arguments, handlers)
                 if name == "read_uploaded_document" and required_document_reads:
-                    if not isinstance(result, dict) or result.get("ok") is not True:
-                        raise RuntimeError("Uploaded document reader returned an invalid result")
-                    attachment_id = result.get("attachment_id")
-                    state = required_document_reads.get(attachment_id)
-                    if state is None:
-                        raise ValueError("Document was not attached to this request")
-                    offset = result.get("offset")
-                    next_offset = result.get("next_offset")
-                    total_chars = result.get("total_chars")
-                    chunk = result.get("content")
-                    eof = result.get("eof")
-                    if (
-                        isinstance(offset, bool) or not isinstance(offset, int)
-                        or offset != state["next_offset"]
-                        or isinstance(next_offset, bool) or not isinstance(next_offset, int)
-                        or not isinstance(total_chars, int) or isinstance(total_chars, bool)
-                        or total_chars <= 0 or total_chars > MAX_REQUIRED_DOCUMENT_CHARS
-                        or not isinstance(chunk, str)
-                        or next_offset != offset + len(chunk)
-                        or next_offset > total_chars
-                        or not isinstance(eof, bool)
-                        or (eof and next_offset != total_chars)
-                        or (not eof and (not chunk or next_offset >= total_chars))
-                    ):
-                        raise ValueError("Uploaded document chunks are incomplete, inconsistent, or out of order")
-                    if state["total_chars"] is None:
-                        declared_total = sum(
-                            item["total_chars"] or 0
-                            for item in required_document_reads.values()
-                        ) + total_chars
-                        if declared_total > MAX_REQUIRED_DOCUMENT_CHARS:
-                            raise ValueError("Combined attached-document text exceeds the request read limit")
-                        state["total_chars"] = total_chars
-                    elif state["total_chars"] != total_chars:
-                        raise ValueError("Uploaded document changed during reading")
-                    state["next_offset"] = next_offset
-                    state["eof"] = eof
+                    _accept_required_document_chunk(required_document_reads, result)
                 if name == "propose_project_file_change" and isinstance(result, dict):
                     emit({"type": "project_change_review", "draft_id": result.get("draft_id"),
                           "path": result.get("path"), "reason": result.get("reason"),
