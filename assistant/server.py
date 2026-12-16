@@ -12,7 +12,7 @@ from assistant.skill_installer import install_skill
 from tool.agent import run_agent
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
-from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, apply_engine_change
+from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, propose_project_file_change, apply_engine_change
 from urllib.parse import urlsplit, unquote
 
 from engine.runtime.skill_reader import read_skill
@@ -2321,6 +2321,9 @@ class Handler(BaseHTTPRequestHandler):
                     attachment_id, offset=offset, limit=limit
                 )
 
+            def propose_project_change_handler(path, content, reason):
+                return propose_project_file_change(path, content, reason)
+
             extra_handlers = {
                 "list_task_outputs": list_task_outputs,
                 "read_uploaded_document": read_attached_document_handler,
@@ -2335,6 +2338,7 @@ class Handler(BaseHTTPRequestHandler):
                 "read_engine_file": read_engine_file,
                 "search_engine_files": search_engine_files,
                 "propose_engine_file_change": propose_engine_file_change,
+                "propose_project_file_change": propose_project_change_handler,
                 "search_web": search_web,
                 "open_web_page": open_web_page,
             }

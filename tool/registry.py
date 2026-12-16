@@ -289,6 +289,18 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "propose_project_file_change",
+            "description": "اقترح تعديل ملف موجود داخل storage/projects. أنشئ مسودة تنتظر موافقة المستخدم الصريحة ولا تستبدل الملف مباشرة.",
+            "parameters": {"type": "object", "properties": {
+                "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                "content": {"type": "string", "maxLength": 524288},
+                "reason": {"type": "string", "minLength": 1, "maxLength": 2000}
+            }, "required": ["path", "content", "reason"], "additionalProperties": false}
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "propose_engine_file_change",
             "description": "اقتراح تعديل لملف مصدر. لا يطبق التعديل؛ ينشئ مسودة تنتظر موافقة المستخدم.",
             "parameters": {"type": "object", "properties": {

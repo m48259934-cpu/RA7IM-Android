@@ -534,6 +534,10 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     return {"reply": "", "task_cards": task_cards, "awaiting_user": True}
 
                 result = dispatch_tool(name, arguments, handlers)
+                if name == "propose_project_file_change" and isinstance(result, dict):
+                    emit({"type": "project_change_review", "draft_id": result.get("draft_id"),
+                          "path": result.get("path"), "reason": result.get("reason"),
+                          "status": result.get("status")})
 
                 # Read the complete authoritative skill document internally.
                 if name == "assess_skill_for_task":
