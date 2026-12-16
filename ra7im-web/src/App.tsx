@@ -6,11 +6,11 @@ import {
   Plus, Send, Square, Menu, MessageSquare, Mic, Sparkles, X,
   LoaderCircle, AudioLines, FileArchive, Image as ImageIcon, FileText,
   Copy, Check, Trash2, RefreshCw, CircleStop, ChevronDown, ChevronUp,
-  ListTodo, CheckCircle2, CircleAlert, Clock3
+  ListTodo, CheckCircle2, CircleAlert, Clock3, Search, Settings, Save, ExternalLink
 } from 'lucide-react';
 import './styles.css';
 
-const API = 'http://127.0.0.1:8765';
+const DEFAULT_API = 'http://127.0.0.1:8765';
 
 type Message = {
   role: 'user' | 'assistant';
@@ -73,6 +73,13 @@ export default function App() {
     } catch { return chats[0]?.id || ''; }
   });
   const [prompt, setPrompt] = useState('');
+  const [apiBase, setApiBase] = useState(() => {
+    try { return (localStorage.getItem('ra7im_api_base') || DEFAULT_API).replace(/\/$/, ''); }
+    catch { return DEFAULT_API; }
+  });
+  const [apiDraft, setApiDraft] = useState(apiBase);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chatSearch, setChatSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('جارٍ الاتصال...');
   const [sidebar, setSidebar] = useState(true);
@@ -109,7 +116,7 @@ export default function App() {
 
   const checkHealth = useCallback(async () => {
     try {
-      const r = await fetch(API + '/api/health');
+      const r = await fetch(apiBase + '/api/health');
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const d = await r.json();
       setHealth(d.assistant === 'ready' ? 'online' : 'offline');
@@ -118,11 +125,11 @@ export default function App() {
       setHealth('offline');
       setStatus('الخادم غير متصل');
     }
-  }, []);
+  }, [apiBase]);
 
   const loadTasks = useCallback(async () => {
     try {
-      const r = await fetch(API + '/api/tasks');
+      const r = await fetch(apiBase + '/api/tasks');
       if (!r.ok) return;
       const d = await r.json();
       const rows = Array.isArray(d.tasks) ? d.tasks : [];
@@ -142,7 +149,7 @@ export default function App() {
       }).filter((t: TaskCard) => !!t.task_id);
       setTasks(normalized);
     } catch {}
-  }, []);
+  }, [apiBase]);
 
   useEffect(() => {
     checkHealth();
@@ -193,7 +200,7 @@ export default function App() {
     setNotice('جارٍ رفع ' + (kind === 'skill' ? 'ملف المهارة' : kind === 'audio' ? 'الملف الصوتي' : 'الصورة') + '...');
     setAttachMenu(false);
     try {
-      const r = await fetch(API + (kind === 'skill' ? '/api/skills/upload' : kind === 'audio' ? '/api/audio/upload' : '/api/images/upload'), {
+      const r = await fetch(apiBase + (kind === 'skill' ? '/api/skills/upload' : kind === 'audio' ? '/api/audio/upload' : '/api/images/upload'), {
         method: 'POST', body: form
       });
       const d = await r.json();
@@ -311,7 +318,7 @@ export default function App() {
     };
 
     try {
-      const r = await fetch(API + '/api/chat/stream', {
+      const r = await fetch(apiBase + '/api/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -419,10 +426,15 @@ export default function App() {
             <button className="icon-btn close-side" onClick={() => setSidebar(false)} aria-label="إغلاق القائمة"><X /></button>
           </div>
           <button className="new-chat" onClick={newChat}><Plus size={19} /> محادثة جديدة</button>
+          <div className="chat-search">
+            <Search size={15} />
+            <input value={chatSearch} onChange={e => setChatSearch(e.target.value)} placeholder="ابحث في المحادثات..." aria-label="البحث في المحادثات" />
+            {chatSearch && <button onClick={() => setChatSearch('')} aria-label="مسح البحث"><X size={13} /></button>}
+          </div>
           <div className="side-section-head"><span>مساحة العمل</span><span className="side-line" /></div>
           <div className="history">
             {chats.length === 0 && <div className="empty-history">ستظهر محادثاتك هنا</div>}
-            {chats.map(c => <div key={c.id} className={'history-row ' + (c.id === chatId ? 'selected' : '')}>
+            {chats.filter(c => !chatSearch.trim() || c.title.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()) || c.messages.some(m => m.text.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()))).map(c => <div key={c.id} className={'history-row ' + (c.id === chatId ? 'selected' : '')}>
               <button className="history-item" onClick={() => openChat(c.id)}>
                 <MessageSquare size={16} /><span>{c.title}</span>
               </button>
@@ -431,15 +443,39 @@ export default function App() {
           </div>
           <div className="sidebar-bottom">
             <div className="connection"><span className={'connection-dot ' + health} /><span>{status}</span></div>
+            <button onClick={() => { setApiDraft(apiBase); setSettingsOpen(true); }}><Settings size={15} /> إعدادات الاتصال</button>
             <button onClick={() => { checkHealth(); loadTasks(); }}><RefreshCw size={15} /> تحديث الاتصال والمهام</button>
           </div>
         </motion.aside>}
       </AnimatePresence>
 
+      {settingsOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setSettingsOpen(false); }}>
+        <section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <div className="settings-head"><div><span className="settings-kicker">RA7IM WORKSPACE</span><h2 id="settings-title">إعدادات الاتصال</h2></div><button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label="إغلاق"><X size={18} /></button></div>
+          <p>حدد عنوان خادم RA7IM الذي يستقبل المحادثات والملفات والمهام.</p>
+          <label htmlFor="api-base">عنوان الخادم</label>
+          <input id="api-base" dir="ltr" value={apiDraft} onChange={e => setApiDraft(e.target.value)} placeholder="http://127.0.0.1:8765" />
+          <div className="settings-help">في الإعداد الافتراضي يعمل الخادم على Termux في الجهاز نفسه. لا تضع مسار API في نهاية العنوان.</div>
+          <div className="settings-actions"><button className="settings-secondary" onClick={() => setApiDraft(DEFAULT_API)}>استعادة الافتراضي</button><button className="settings-save" onClick={() => {
+            try {
+              const parsed = new URL(apiDraft.trim());
+              if (!['http:','https:'].includes(parsed.protocol) || !parsed.host) throw new Error('عنوان غير صالح');
+              const next = parsed.origin.replace(/\/$/, '');
+              setApiBase(next);
+              try { localStorage.setItem('ra7im_api_base', next); } catch {}
+              setSettingsOpen(false);
+              setNotice('تم حفظ عنوان الخادم. جارٍ اختبار الاتصال...');
+              checkHealth();
+            } catch { setNotice('عنوان الخادم غير صالح. استخدم عنوانًا يبدأ بـ http:// أو https://'); }
+          }}><Save size={15} /> حفظ الاتصال</button></div>
+          <a className="settings-doc" href="https://github.com/m48259934-cpu/RA7IM-Android" target="_blank" rel="noreferrer"><ExternalLink size={13} /> مستودع المشروع</a>
+        </section>
+      </div>}
       <main className="main-panel">
         <header className="topbar">
           <button className="icon-btn" onClick={() => setSidebar(v => !v)} aria-label="القائمة"><Menu /></button>
           <div className="top-brand"><span className="top-brand-mark">R</span><strong>RA7IM</strong><small>AI WORKSPACE</small></div>
+          <button className="icon-btn top-settings" onClick={() => { setApiDraft(apiBase); setSettingsOpen(true); }} aria-label="إعدادات الاتصال" title="إعدادات الاتصال"><Settings size={18} /></button>
           <div className="top-status"><span className={'connection-dot ' + health} />{status}</div>
         </header>
 
