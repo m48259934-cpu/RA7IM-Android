@@ -21,7 +21,8 @@ type Message = {
   skill_attachment_id?: string;
   skill_id?: string;
 };
-type Chat = { id: string; title: string; messages: Message[] };
+type Chat = { id: string; title: string; messages: Message[]; project_id?: string };
+type Project = { id: string; name: string; created_at: number };
 type Attachment = {
   name: string;
   type: 'skill' | 'audio' | 'image' | 'file';
@@ -81,6 +82,11 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState('');
   const [chatSearch, setChatSearch] = useState('');
+  const [projects, setProjects] = useState<Project[]>(() => {
+    try { const value = JSON.parse(localStorage.getItem('ra7im_projects') || '[]'); return Array.isArray(value) ? value : []; }
+    catch { return []; }
+  });
+  const [selectedProject, setSelectedProject] = useState(() => localStorage.getItem('ra7im_selected_project') || '');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('جارٍ الاتصال...');
   const [sidebar, setSidebar] = useState(true);
@@ -108,6 +114,14 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem('ra7im_chats', JSON.stringify(chats)); } catch {}
   }, [chats]);
+
+  useEffect(() => {
+    try { localStorage.setItem('ra7im_projects', JSON.stringify(projects)); } catch {}
+  }, [projects]);
+
+  useEffect(() => {
+    try { localStorage.setItem('ra7im_selected_project', selectedProject); } catch {}
+  }, [selectedProject]);
 
   useEffect(() => {
     try {
@@ -179,7 +193,7 @@ export default function App() {
   function newChat() {
     if (busy) return;
     const id = makeId();
-    setChats(old => [{ id, title: 'محادثة جديدة', messages: [] }, ...old]);
+    setChats(old => [{ id, title: 'محادثة جديدة', messages: [], ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
     setChatId(id);
     setQuestion(null);
     setAnswer('');
@@ -188,6 +202,29 @@ export default function App() {
     setAttachMenu(false);
     if (window.innerWidth < 760) setSidebar(false);
   }
+  function createProject() {
+    const name = window.prompt('اسم المشروع الجديد:');
+    if (!name?.trim()) return;
+    const project = { id: makeId(), name: name.trim().slice(0, 60), created_at: Date.now() };
+    setProjects(old => [project, ...old]);
+    setSelectedProject(project.id);
+    setNotice('تم إنشاء المشروع. ستُحفظ المحادثات الجديدة داخله.');
+  }
+  function renameProject() {
+    const project = projects.find(item => item.id === selectedProject);
+    if (!project) return;
+    const name = window.prompt('الاسم الجديد للمشروع:', project.name);
+    if (!name?.trim()) return;
+    setProjects(old => old.map(item => item.id === project.id ? { ...item, name: name.trim().slice(0, 60) } : item));
+  }
+  function deleteProject() {
+    const project = projects.find(item => item.id === selectedProject);
+    if (!project || !window.confirm('حذف المشروع؟ ستبقى محادثاته في كل المحادثات.')) return;
+    setProjects(old => old.filter(item => item.id !== project.id));
+    setChats(old => old.map(chat => chat.project_id === project.id ? { ...chat, project_id: undefined } : chat));
+    setSelectedProject('');
+  }
+
   function openChat(id: string) {
     if (busy) return;
     setChatId(id);
@@ -240,7 +277,7 @@ export default function App() {
     let id = chatId;
     if (!id) {
       id = makeId();
-      setChats(old => [{ id, title: safeTitle(content), messages: [] }, ...old]);
+      setChats(old => [{ id, title: safeTitle(content), messages: [], ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
       setChatId(id);
     }
     const userMessage: Message = {
@@ -451,11 +488,21 @@ export default function App() {
             <input value={chatSearch} onChange={e => setChatSearch(e.target.value)} placeholder="ابحث في المحادثات..." aria-label="البحث في المحادثات" />
             {chatSearch && <button onClick={() => setChatSearch('')} aria-label="مسح البحث"><X size={13} /></button>}
           </div>
-          <div className="side-section-head"><span>مساحة العمل</span><span className="side-line" /></div>
+          <div className="side-section-head"><span>المشاريع</span><span className="side-line" /></div>
+          <div className="project-tools">
+            <select value={selectedProject} onChange={e => setSelectedProject(e.target.value)} aria-label="تصفية حسب المشروع">
+              <option value="">كل المحادثات</option>
+              {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+            </select>
+            <button onClick={createProject} title="إنشاء مشروع جديد"><Plus size={15} /></button>
+            {selectedProject && <button onClick={renameProject} title="إعادة تسمية المشروع"><FileText size={14} /></button>}
+            {selectedProject && <button onClick={deleteProject} title="حذف المشروع"><Trash2 size={14} /></button>}
+          </div>
+          <div className="side-section-head"><span>{selectedProject ? 'محادثات المشروع' : 'المحادثات'}</span><span className="side-line" /></div>
           <div className="history">
             {chats.length === 0 && <div className="empty-history">ستظهر محادثاتك هنا</div>}
-            {chats.length > 0 && chatSearch.trim() && !chats.some(c => c.title.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()) || c.messages.some(m => m.text.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()))) && <div className="empty-history">لا توجد محادثات تطابق البحث</div>}
-            {chats.filter(c => !chatSearch.trim() || c.title.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()) || c.messages.some(m => m.text.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()))).map(c => <div key={c.id} className={'history-row ' + (c.id === chatId ? 'selected' : '')}>
+            {chats.length > 0 && !chats.some(c => (!selectedProject || c.project_id === selectedProject) && (!chatSearch.trim() || c.title.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()) || c.messages.some(m => m.text.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase())))) && <div className="empty-history">لا توجد محادثات تطابق التصفية</div>}
+            {chats.filter(c => (!selectedProject || c.project_id === selectedProject) && (!chatSearch.trim() || c.title.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()) || c.messages.some(m => m.text.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase())))).map(c => <div key={c.id} className={'history-row ' + (c.id === chatId ? 'selected' : '')}>
               <button className="history-item" onClick={() => openChat(c.id)}>
                 <MessageSquare size={16} /><span>{c.title}</span>
               </button>
