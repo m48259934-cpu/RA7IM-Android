@@ -1399,7 +1399,7 @@ export default function App() {
                         {canApprove && stages.length > 0 && <ol className="agent-task-plan-stages">
                           {stages.map((stage: any, index: number) => <li key={String(stage?.stage_id || index)}>{String(stage?.title || stage?.name || stage?.description || ('المرحلة ' + (index + 1)))}</li>)}
                         </ol>}
-                        {canApprove && task.reasons?.length > 0 && <ul className="agent-task-plan-reasons">{task.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>}
+                        {canApprove && Array.isArray(task.reasons) && task.reasons.length > 0 && <ul className="agent-task-plan-reasons">{task.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>}
                         {canApprove && <button type="button" className="task-approval-button" onClick={() => approveExecutionTask(task)} disabled={busy || !!task.approving}>
                           {task.approving ? 'جارٍ اعتماد الخطة...' : 'موافقة على الخطة وبدء التنفيذ'}
                         </button>}
