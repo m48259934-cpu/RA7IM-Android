@@ -4,7 +4,7 @@ import re
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-from .registry import TOOL_SCHEMAS, dispatch_tool
+from .registry import TOOL_SCHEMAS, dispatch_tool, validate_tool_arguments
 
 MAX_ROUNDS = 40
 MAX_TOOL_CALLS = 64
@@ -503,6 +503,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     raise ValueError("Invalid tool arguments")
 
                 arguments = json.loads(raw_arguments)
+                validate_tool_arguments(name, arguments)
                 if name == "ask_user_question":
                     question_event = _normalize_user_question(arguments)
                     event = {"type": "question", **question_event}
