@@ -10,7 +10,7 @@ from email.policy import default
 from pathlib import Path
 from assistant.skill_installer import install_skill
 from tool.agent import run_agent
-from tool.model_config import load_model_config
+from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
 from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, propose_project_file_change, apply_engine_change
@@ -536,6 +536,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.reject_untrusted_request():
             return
         route = unquote(urlsplit(self.path).path)
+
+        if route == "/api/model/config":
+            return self.send_json(200, public_model_config(load_model_config()))
+
 
         if route in ("", "/"):
             from pathlib import Path
@@ -1712,6 +1716,24 @@ class Handler(BaseHTTPRequestHandler):
 
         if route.startswith("/api/development/") and route.endswith("/approve"):
             return self.approve_engine_change()
+        if route == "/api/model/config":
+            try:
+                length = self.get_content_length()
+                if length is None or length < 1 or length > 16000:
+                    return self.send_json(400, {"ok": False, "error": "حجم إعدادات النموذج غير صالح"})
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError("إعدادات النموذج غير صالحة")
+                config = save_model_config(
+                    payload,
+                    clear_api_key=payload.get("clear_api_key") is True,
+                )
+                return self.send_json(200, public_model_config(config))
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
+            except OSError:
+                return self.send_json(500, {"ok": False, "error": "تعذر حفظ إعدادات النموذج محليًا"})
+
         if route == "/api/model/test":
             config = load_model_config()
             if not config.configured:
