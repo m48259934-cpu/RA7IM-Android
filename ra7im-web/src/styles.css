@@ -259,3 +259,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline:2px 
 .project-tools select { flex:1; min-width:0; height:37px; padding:0 9px; border:1px solid var(--line); border-radius:9px; background:#1c241e; color:#dce7dd; font-size:11px; }
 .project-tools button { width:34px; height:34px; display:grid; place-items:center; border:1px solid var(--line); border-radius:9px; background:rgba(255,255,255,.035); color:#aebcaf; cursor:pointer; }
 .project-tools button:hover { background:rgba(131,173,141,.13); color:#e6f0e7; border-color:rgba(184,214,189,.3); }
+
+.attached-list,.message-file-list { display:flex; flex-direction:column; gap:6px; }
+.attached-list { margin:0 0 8px; max-height:180px; overflow:auto; }
+.attached-list .attached { margin:0; }
+.message-file-list .message-file { margin-top:6px; }
