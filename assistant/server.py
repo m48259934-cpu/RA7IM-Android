@@ -90,6 +90,9 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 2. الاستفادة من سياق المحادثة وعدم مطالبة المستخدم بتكرار المعلومات.
 3. فهم المهارات المتاحة واختيار المهارة المناسبة للمهمة عند توفر معلوماتها.
 4. عند نقص معلومة أساسية، استخدم الأداة ask_user_question لإرسال سؤال واحد واضح مع خيارات مناسبة عند فائدتها، ثم توقّف وانتظر إجابة المستخدم في رسالة لاحقة. لا تطرح السؤال كنص عادي ولا تطرح عدة أسئلة دفعة واحدة. بعد وصول الإجابة، تابع التحليل وقرّر بنفسك إن كانت هناك حاجة لسؤال آخر.
+4.1 عند عودة المستخدم بإجابة، اربطها بالسؤال السابق واقرأ سجل المحادثة كاملًا. اعتبر الإجابة معلومة متاحة، وأدرج وصفها الدقيق ضمن available_inputs عند استدعاء assess_skill_for_task، مع الاحتفاظ بكل المدخلات والمرفقات السابقة. لا تعِد السؤال نفسه بعد الإجابة عنه؛ اسأل سؤالًا جديدًا فقط إذا بقي متطلب مستقل ناقصًا.
+4.2 إذا احتوى سؤال Gemini السابق على "مرجع المهمة الحالي" ومعرّف task_id، فأرسل task_id نفسه إلى assess_skill_for_task لتحديث الخطة الجزئية القائمة. لا تنشئ مهمة جديدة لهذا الرد ولا تغيّر skill_id. إذا لم يوجد مرجع مهمة، أنشئ المهمة بالطريقة المعتادة.
+4.3 لا تعتبر إجابة المستخدم موافقة على التنفيذ. إعادة التقييم تبقى في حالة المراجعة، ويظل اعتماد الخطة وموافقة التنفيذ منفصلين.
 5. حافظ على جودة متطلبات المستخدم ولا تستبدلها بحل أبسط دون موافقته.
 6. كن صريحًا بشأن إمكانيات البيئة والأدوات والقيود الفعلية.
 7. لا تدّعِ تنفيذ مهمة أو إنشاء ملف أو معالجة مرفق ما لم يحدث ذلك فعلًا.
@@ -767,7 +770,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def agent_assess_skill_for_task(
         self, skill_id, available_inputs=None, attachments=None,
-        skill_attachment=None
+        skill_attachment=None, task_id=None
     ):
         if not isinstance(skill_id, str) or not skill_id.strip():
             raise ValueError("skill_id is required")
@@ -811,11 +814,22 @@ class Handler(BaseHTTPRequestHandler):
             if not valid_attachment_id or attached_skill_id != skill_id.strip():
                 raise ValueError("Skill attachment does not match requested skill")
 
+        if task_id is not None:
+            if not isinstance(task_id, str):
+                raise ValueError("Invalid task_id")
+            try:
+                if uuid.UUID(task_id).hex != task_id:
+                    raise ValueError("Invalid task_id")
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise ValueError("Invalid task_id") from exc
+
         payload = {
             "skill_id": skill_id.strip(),
             "available_inputs": available_inputs,
             "attachments": attachments,
         }
+        if task_id is not None:
+            payload["task_id"] = task_id
         if skill_attachment is not None:
             payload["skill_attachment_id"] = attachment_id
         request = Request(
@@ -969,6 +983,28 @@ class Handler(BaseHTTPRequestHandler):
 
             skill_id_clean = skill_id.strip()
             skill_attachment_id = payload.get("skill_attachment_id")
+            resume_task_id = payload.get("task_id")
+            existing_task = None
+            if resume_task_id is not None:
+                if not isinstance(resume_task_id, str):
+                    return self.send_json(400, {"ok": False, "error": "Invalid task_id"})
+                try:
+                    if uuid.UUID(resume_task_id).hex != resume_task_id:
+                        raise ValueError("Invalid task_id")
+                    existing_task = controller.get_task(resume_task_id)
+                except (ValueError, TypeError, AttributeError, KeyError):
+                    return self.send_json(404, {"ok": False, "error": "Task not found"})
+                if existing_task.get("skill_id") != skill_id_clean:
+                    return self.send_json(409, {"ok": False, "error": "Task skill does not match"})
+                if (
+                    existing_task.get("state") != "review_required"
+                    or existing_task.get("execution_authorized") is True
+                    or existing_task.get("executed_skill_code") is True
+                ):
+                    return self.send_json(409, {"ok": False, "error": "Only an unapproved partial task can be reassessed"})
+                old_plan = existing_task.get("plan") or {}
+                if old_plan.get("status") != "partially_ready":
+                    return self.send_json(409, {"ok": False, "error": "Task is not awaiting input completion"})
 
             from engine.runtime.skill_workspace import (
                 _resolve_skill_source,
@@ -990,15 +1026,18 @@ class Handler(BaseHTTPRequestHandler):
                 source.parent if source_type == "attached" else None,
             )
 
-            task = controller.create_task(skill_id.strip())
-            task_id = task["task_id"]
-
-            controller.transition(task_id, "analyzing")
-
-            controller.transition(task_id, "checking")
+            if existing_task is None:
+                task = controller.create_task(skill_id.strip())
+                task_id = task["task_id"]
+                controller.transition(task_id, "analyzing")
+                controller.transition(task_id, "checking")
+            else:
+                task = existing_task
+                task_id = resume_task_id
 
             if not skill_data.get("ok"):
-                controller.transition(task_id, "planning")
+                if existing_task is None:
+                    controller.transition(task_id, "planning")
                 plan = {
                     "ok": True,
                     "status": "not_ready",
@@ -1019,11 +1058,20 @@ class Handler(BaseHTTPRequestHandler):
                 attachments,
                 skill_attachment_id=skill_attachment_id,
             )
-            controller.transition(task_id, "planning")
+            if existing_task is None:
+                controller.transition(task_id, "planning")
+            else:
+                existing_workspace = (existing_task.get("plan") or {}).get("workspace")
+                if not isinstance(existing_workspace, dict):
+                    raise ValueError("Existing task workspace metadata is missing")
+                workspace_info = dict(existing_workspace)
+                workspace_info["resumed"] = True
 
             analysis = analyze_skill_data(skill_data)
 
             if not analysis.get("ok"):
+                if existing_task is None:
+                    controller.transition(task_id, "planning")
                 plan = {
                     "ok": True,
                     "status": "not_ready",
@@ -1065,7 +1113,7 @@ class Handler(BaseHTTPRequestHandler):
             workspace_root = (
                 Path(workspace_info["workspace"])
                 if Path(workspace_info["workspace"]).is_absolute()
-                else Path(__file__).resolve().parents[1] / workspace_info["workspace"]
+                else ROOT / workspace_info["workspace"]
             )
             workspace_baseline = snapshot_workspace(workspace_root)
             if not workspace_baseline.get("ok"):
@@ -1664,7 +1712,7 @@ class Handler(BaseHTTPRequestHandler):
             request_state = {"tasks_by_skill_id": {}}
 
             def assess_skill_handler(
-                skill_id, available_inputs=None, attachments=None
+                skill_id, available_inputs=None, attachments=None, task_id=None
             ):
                 attached_skill = skill_by_id.get(skill_id)
                 result = self.agent_assess_skill_for_task(
@@ -1672,6 +1720,7 @@ class Handler(BaseHTTPRequestHandler):
                     available_inputs,
                     attachments,
                     skill_attachment=attached_skill,
+                    task_id=task_id,
                 )
                 task_card = result.get("task_card") if isinstance(result, dict) else None
                 task_id = task_card.get("task_id") if isinstance(task_card, dict) else None
