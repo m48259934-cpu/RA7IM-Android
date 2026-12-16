@@ -1,4 +1,4 @@
-"""Per-task workspaces for installed RA7IM skills."""
+"""Per-task workspaces for skills attached to the current conversation."""
 
 import re
 import shutil
@@ -87,13 +87,7 @@ def _resolve_skill_source(skill_id, skill_attachment_id=None):
         raise ValueError("معرّف المهارة غير صالح")
 
     if skill_attachment_id is None:
-        raw_source = SKILLS / skill_id
-        if raw_source.is_symlink():
-            raise ValueError("مجلد المهارة لا يجوز أن يكون رابطًا رمزيًا")
-        source = raw_source.resolve()
-        if source.parent != SKILLS or not source.is_dir():
-            raise ValueError("المهارة المثبتة غير موجودة")
-        return source, "installed"
+        raise ValueError("يجب إرفاق ملف المهارة في المحادثة الحالية")
 
     try:
         attachment_uuid = uuid.UUID(str(skill_attachment_id))
