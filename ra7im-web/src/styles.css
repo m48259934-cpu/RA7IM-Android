@@ -893,23 +893,3 @@ html,body,#root,.app-shell,.main-panel{background:#1b1b1b!important;color:#e8e7e
   .ra7im-keyboard-active .composer-wrap{padding-bottom:8px!important}
   .ra7im-keyboard-active .conversation{scroll-padding-bottom:12px}
 }
-
-
-/* Installed skill library */
-  width:min(620px,calc(100% - 32px));max-height:min(82dvh,760px);overflow:auto;
-  padding:22px;border:1px solid var(--line-strong);border-radius:20px;
-  background:linear-gradient(155deg,#171b2a,#101521);box-shadow:var(--shadow);
-}
-  display:flex;align-items:center;justify-content:center;gap:10px;min-height:74px;
-  padding:16px;border:1px dashed var(--line-strong);border-radius:13px;
-  color:#aeb6ca;text-align:center;font-size:12px;line-height:1.8;
-}
-  display:flex;align-items:flex-start;gap:12px;padding:13px;
-  border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.025);
-}
-  width:38px;height:38px;display:grid;place-items:center;flex-shrink:0;
-  border:1px solid rgba(155,131,255,.2);border-radius:11px;
-  background:rgba(155,131,255,.1);color:#b9a8ff;
-}
-@media(max-width:600px){
-}
