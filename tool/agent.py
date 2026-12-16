@@ -262,6 +262,15 @@ def _extract_skill_document_references(content, source_path):
         if target:
             candidates.append(target)
 
+    # Markdown reference-style links keep their target in a separate definition.
+    for match in re.finditer(
+        r"(?m)^\\s{0,3}\\[[^\\]]+\\]:\\s*(?:<([^>]+)>|(\\S+))",
+        content,
+    ):
+        target = (match.group(1) or match.group(2) or "").strip()
+        if target:
+            candidates.append(target)
+
     # Also recognize explicit documentation paths written in prose or code.
     path_pattern = re.compile(
         r"(?<![A-Za-z0-9_./-])((?:references|docs)/[A-Za-z0-9_./-]+"
