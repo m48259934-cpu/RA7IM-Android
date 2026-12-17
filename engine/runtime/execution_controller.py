@@ -387,13 +387,7 @@ class ExecutionController:
                     and approval.get("approved") is True
                     and isinstance(preparation, dict)
                     and preparation.get("execution_ready") is True
-                    and (
-                        preparation.get("commands_executable") is True
-                        or (
-                            preparation.get("agent_actions_supported") is True
-                            and preparation.get("execution_manifest") == []
-                        )
-                    )
+                    and preparation.get("commands_executable") is True
                 )
 
                 if not authorized:
@@ -426,13 +420,7 @@ class ExecutionController:
             execution_ready = (
                 isinstance(preparation, dict)
                 and preparation.get("execution_ready") is True
-                and (
-                    preparation.get("commands_executable") is True
-                    or (
-                        preparation.get("agent_actions_supported") is True
-                        and preparation.get("execution_manifest") == []
-                    )
-                )
+                and preparation.get("commands_executable") is True
             )
 
             if status == "not_ready":
@@ -614,13 +602,7 @@ class ExecutionController:
             if not (
                 isinstance(preparation, dict)
                 and preparation.get("execution_ready") is True
-                and (
-                    preparation.get("commands_executable") is True
-                    or (
-                        preparation.get("agent_actions_supported") is True
-                        and preparation.get("execution_manifest") == []
-                    )
-                )
+                and preparation.get("commands_executable") is True
             ):
                 raise PermissionError(
                     "The execution engine is not ready to execute this task."
@@ -1142,13 +1124,7 @@ class ExecutionController:
                 and plan.get("status") == "ready_for_review"
                 and isinstance(preparation, dict)
                 and preparation.get("execution_ready") is True
-                and (
-                    preparation.get("commands_executable") is True
-                    or (
-                        preparation.get("agent_actions_supported") is True
-                        and preparation.get("execution_manifest") == []
-                    )
-                )
+                and preparation.get("commands_executable") is True
             ):
                 raise PermissionError("The original approved plan is not recoverable")
 
