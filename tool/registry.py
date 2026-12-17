@@ -1,4 +1,4 @@
-from .filesystem import TOOLS as FILESYSTEM_TOOLS
+from .filesystem import TOOLS as FILESYSTEM_TOOLS\nfrom .task_filesystem import TOOLS as TASK_FILESYSTEM_TOOLS\nFILESYSTEM_TOOLS = {**FILESYSTEM_TOOLS, **TASK_FILESYSTEM_TOOLS}
 from .web_research import WEB_TOOL_SCHEMAS
 
 
@@ -208,6 +208,59 @@ TOOL_SCHEMAS = [
             }
         }
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_task_file",
+            "description": "أنشئ ملفًا نصيًا جديدًا داخل work/ أو outputs/ في مساحة المهمة الحالية. لا تستبدل الملفات الموجودة. لا تنفذ الكود الذي تكتبه؛ إنشاء الملف ليس تشغيلًا.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "content": {"type": "string"}
+                },
+                "required": ["task_id", "path", "content"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_task_file",
+            "description": "اقرأ ملفًا نصيًا من work/ أو outputs/ في مساحة المهمة على أجزاء. لا تقرأ الملفات الثنائية.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "offset": {"type": "integer", "minimum": 0},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 8000}
+                },
+                "required": ["task_id", "path"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_task_files",
+            "description": "استعرض الملفات النصية داخل work/ أو outputs/ لمهمة محددة.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "directory": {"type": "string", "enum": ["work", "outputs"]},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 500}
+                },
+                "required": ["task_id"],
+                "additionalProperties": False
+            }
+        }
+    },
+
     {
         "type": "function",
         "function": {
