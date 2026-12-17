@@ -118,7 +118,7 @@ class StdoutRedirectionParsingTests(unittest.TestCase):
                 )
                 self.assertTrue(result["ok"])
                 saved = read_task_file(task_id, "work/words.json")
-            self.assertEqual(saved["content"], "{\"words\":[\"hello\"]}\\n")
+            self.assertEqual(saved["content"], "{\"words\":[\"hello\"]}\n")
             self.assertTrue(saved["eof"])
 
 
