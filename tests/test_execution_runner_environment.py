@@ -93,6 +93,42 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
                 str(configured.resolve()),
             )
 
+    def test_termux_runtime_paths_are_preserved_without_inheriting_external_library_paths(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            user_home = root / "user-home"
+            user_home.mkdir()
+
+            prefix = root / "termux"
+            library_dir = prefix / "lib"
+            font_dir = prefix / "etc" / "fonts"
+            library_dir.mkdir(parents=True)
+            font_dir.mkdir(parents=True)
+            (font_dir / "fonts.conf").write_text("<fontconfig/>", encoding="utf-8")
+            untrusted_library_dir = root / "untrusted-libs"
+            untrusted_library_dir.mkdir()
+
+            env = self._run(
+                workspace,
+                user_home,
+                {
+                    "PREFIX": str(prefix),
+                    "LD_LIBRARY_PATH": str(untrusted_library_dir),
+                },
+            )
+
+            self.assertEqual(env["PREFIX"], str(prefix.resolve()))
+            self.assertEqual(env["LD_LIBRARY_PATH"], str(library_dir.resolve()))
+            self.assertEqual(env["FONTCONFIG_PATH"], str(font_dir.resolve()))
+            self.assertEqual(
+                env["FONTCONFIG_FILE"],
+                str((font_dir / "fonts.conf").resolve()),
+            )
+            self.assertNotIn(str(untrusted_library_dir), env["LD_LIBRARY_PATH"])
+
+
     def test_explicit_system_chromium_path_is_preserved_for_skill_process(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
