@@ -81,7 +81,7 @@ class StdoutRedirectionParsingTests(unittest.TestCase):
                     cwd="skill", stdout_path="work/result.txt",
                 )
             self.assertTrue(result["ok"])
-            self.assertEqual((workspace / "work" / "result.txt").read_text(encoding="utf-8"), "مرحبا\\n")
+            self.assertEqual((workspace / "work" / "result.txt").read_text(encoding="utf-8"), "مرحبا\n")
 
     def test_runner_refuses_existing_target_before_command_execution(self):
         with TemporaryDirectory() as directory:
