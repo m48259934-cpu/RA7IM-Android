@@ -227,5 +227,36 @@ class GenericSkillDependencyTests(unittest.TestCase):
         self.assertTrue(result["operational"])
 
 
+    def test_motion_comic_dependencies_are_extracted_and_classified(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "motion-comic-skill",
+            "skill_md": "# Motion comic\\nThe renderer requires FFmpeg and ffprobe.",
+            "files": [
+                {
+                    "path": "SKILL.md",
+                    "kind": "text",
+                    "content": (
+                        "# Motion comic\\n"
+                        "The renderer requires FFmpeg and ffprobe.\\n"
+                        "CairoSVG converts scene SVGs and Pillow encodes frames."
+                    ),
+                },
+                {
+                    "path": "requirements.txt",
+                    "kind": "text",
+                    "content": "CairoSVG>=2.7\\nPillow>=10\\n",
+                },
+            ],
+        })
+
+        dependencies = {item["name"]: item for item in result["dependencies"]}
+        self.assertTrue({"ffmpeg", "ffprobe", "cairosvg", "pillow"}.issubset(dependencies))
+        self.assertEqual(dependencies["ffmpeg"]["requirement"], "explicitly_required")
+        self.assertEqual(dependencies["ffprobe"]["requirement"], "explicitly_required")
+        self.assertEqual(dependencies["cairosvg"]["requirement"], "explicitly_required")
+        self.assertEqual(dependencies["pillow"]["requirement"], "explicitly_required")
+
+
 if __name__ == "__main__":
     unittest.main()
