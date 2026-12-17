@@ -318,7 +318,7 @@ TOOL_SCHEMAS = [
                     }
                 },
                 "required": ["task_id", "stage_id", "summary"],
-                "additionalProperties": false
+                "additionalProperties": False
             }
         }
     },
