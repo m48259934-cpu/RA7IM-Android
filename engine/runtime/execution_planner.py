@@ -177,7 +177,7 @@ def build_execution_plan(
     needs_review = bool(
         unknown
         or missing_inputs
-        or compatibility_status in ("unknown", "not_checked")
+        or compatibility_status in ("partially_compatible", "unknown", "not_checked")
     )
 
     if hard_block:
