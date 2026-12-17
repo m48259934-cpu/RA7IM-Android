@@ -3,6 +3,46 @@
 from pathlib import PurePosixPath
 
 
+VIDEO_OUTPUT_SUFFIXES = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
+VIDEO_OUTPUT_FLAGS = {"--out", "--output", "--video"}
+AUDIO_INPUT_FLAGS = {"--audio", "--voice"}
+
+
+def _option_values(argv, names):
+    """Return values for both --flag value and --flag=value forms."""
+    values = []
+    for index, token in enumerate(argv):
+        if token in names:
+            value = argv[index + 1] if index + 1 < len(argv) else None
+            if isinstance(value, str) and value.startswith("--"):
+                value = None
+            values.append(value)
+            continue
+        for name in names:
+            prefix = name + "="
+            if isinstance(token, str) and token.startswith(prefix):
+                values.append(token[len(prefix):])
+                break
+    return values
+
+
+def _is_video_render_entry(entry):
+    argv = entry.get("argv") if isinstance(entry, dict) else None
+    if not isinstance(argv, list) or not all(isinstance(arg, str) for arg in argv):
+        return False
+    audio_values = _option_values(argv, AUDIO_INPUT_FLAGS)
+    output_values = _option_values(argv, VIDEO_OUTPUT_FLAGS)
+    if not audio_values or not output_values:
+        return False
+    is_render_script = any(arg.replace("\\", "/").endswith("render.py") for arg in argv)
+    has_video_output = any(
+        isinstance(value, str)
+        and PurePosixPath(value.replace("\\", "/")).suffix.lower() in VIDEO_OUTPUT_SUFFIXES
+        for value in output_values
+    )
+    return is_render_script or has_video_output
+
+
 def _workspace_image_path(value):
     if not isinstance(value, str) or not value.strip():
         return None
@@ -32,44 +72,39 @@ def required_preview_for_video_stage(plan, stage_id):
         item for item in entries
         if isinstance(item, dict) and item.get("stage_id") == stage_id
     ]
-    if len(target) != 1:
+    if not target:
         return None
 
-    argv = target[0].get("argv")
-    if not isinstance(argv, list):
+    video_entries = [item for item in target if _is_video_render_entry(item)]
+    if not video_entries:
         return None
-    executable = str(argv[0]).rsplit("/", 1)[-1].lower() if argv else ""
-    if executable not in {"python", "python3"}:
-        return None
-    if not any(str(arg).endswith("render.py") for arg in argv):
-        return None
-    if "--audio" not in argv or "--out" not in argv:
-        return None
+    if len(video_entries) != 1:
+        raise PermissionError("مرحلة إنتاج الفيديو تحتوي أوامر فيديو ملتبسة")
 
-    try:
-        video_order = int(target[0].get("order"))
-    except (TypeError, ValueError):
-        return None
+    video_entry = video_entries[0]
+    video_order = video_entry.get("order")
+    if isinstance(video_order, bool) or not isinstance(video_order, int):
+        raise PermissionError("ترتيب أمر إنتاج الفيديو غير صالح")
 
     stills = [
         item for item in entries
         if isinstance(item, dict)
         and item.get("stage_id") != stage_id
         and isinstance(item.get("order"), int)
+        and not isinstance(item.get("order"), bool)
         and item["order"] < video_order
         and isinstance(item.get("argv"), list)
-        and "--stills" in item["argv"]
+        and _option_values(item["argv"], {"--stills"})
     ]
     if not stills:
         raise PermissionError(
             "يجب إنشاء لوحة معاينة المشاهد قبل إنتاج الفيديو"
         )
     stills.sort(key=lambda item: item["order"])
-    argv = stills[-1]["argv"]
-    index = argv.index("--stills")
-    if index + 1 >= len(argv):
+    stills_values = _option_values(stills[-1]["argv"], {"--stills"})
+    if len(stills_values) != 1 or not stills_values[0]:
         raise PermissionError("أمر معاينة المشاهد لا يحدد ملف الصورة")
-    expected = _workspace_image_path(argv[index + 1])
+    expected = _workspace_image_path(stills_values[0])
     if expected is None:
         raise PermissionError("مسار لوحة المعاينة خارج work/ أو نوعه غير مدعوم")
     return expected
