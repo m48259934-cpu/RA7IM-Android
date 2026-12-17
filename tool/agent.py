@@ -573,7 +573,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     "ok": False,
                     "error": (
                         "يجب استدعاء أدوات التحكم ask_user_question و"
-                        "execute_skill_stage وverify_skill_task كلٌّ بمفرده "
+                        "execute_skill_stage وcomplete_agent_stage وverify_skill_task كلٌّ بمفرده "
                         "في رسالة أدوات مستقلة. لا تخلط سؤال المستخدم أو "
                         "تنفيذ مرحلة مع استدعاءات أدوات أخرى."
                     )
