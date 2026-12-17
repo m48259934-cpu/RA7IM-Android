@@ -135,8 +135,31 @@ def list_task_files(task_id, directory="work", limit=200):
             "count": len(results), "truncated": len(results) == limit}
 
 
+def inspect_task_image(task_id, path):
+    """Return a bounded task image as a data URL for model-side visual inspection."""
+    import base64
+
+    image_mimes = {
+        ".png": "image/png", ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg", ".webp": "image/webp",
+    }
+    _, target, relative = _target(task_id, path)
+    suffix = target.suffix.casefold()
+    if suffix not in image_mimes or not target.is_file():
+        raise ValueError("الصورة غير موجودة أو نوعها غير مدعوم")
+    size = target.stat().st_size
+    if size <= 0 or size > 4 * 1024 * 1024:
+        raise ValueError("حجم صورة المعاينة يتجاوز 4 MB أو غير صالح")
+    encoded = base64.b64encode(target.read_bytes()).decode("ascii")
+    return {
+        "ok": True, "task_id": task_id, "path": relative,
+        "size": size, "mime_type": image_mimes[suffix],
+        "_vision_image_url": f"data:{image_mimes[suffix]};base64,{encoded}",
+    }
+
+
 TOOLS = {
     "write_task_file": write_task_file,
     "read_task_file": read_task_file,
-    "list_task_files": list_task_files,
+    "list_task_files": list_task_files,\n    "inspect_task_image": inspect_task_image,
 }
