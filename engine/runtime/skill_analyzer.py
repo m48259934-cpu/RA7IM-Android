@@ -607,27 +607,44 @@ def _extract_stages(skill_lines):
 
 def _extract_commands(skill_lines):
     commands = []
+    seen_commands = set()
     prompt_pattern = re.compile(r"^(?:\$|>|PS>)\s+(.+)$", re.I)
+
     for item in skill_lines:
         text = item["text"]
+        candidates = []
+
+        # Skill authors commonly put commands inline after a stage description.
+        # Read only inline-code spans that begin with a recognized executable;
+        # prose examples and ordinary file paths remain documentation.
+        for match in re.finditer(r"`([^`]+)`", text):
+            candidate = match.group(1).strip()
+            if COMMAND_PATTERN.match(candidate):
+                candidates.append(candidate)
+
         prompted = prompt_pattern.match(text)
         if prompted:
             candidate = prompted.group(1).strip().strip("`")
+            if candidate:
+                candidates.append(candidate)
         elif COMMAND_PATTERN.match(text):
             candidate = text.strip().strip("`")
-        else:
-            continue
-        if not candidate:
-            continue
-        record = {
-            "command": candidate,
-            "source": item["source"],
-            "line": item["line"],
-            "executed": False,
-            "requires_review": True,
-        }
-        if record not in commands:
-            commands.append(record)
+            if candidate:
+                candidates.append(candidate)
+
+        for candidate in candidates:
+            normalized = candidate.strip()
+            if not normalized or normalized in seen_commands:
+                continue
+            seen_commands.add(normalized)
+            commands.append({
+                "command": normalized,
+                "source": item["source"],
+                "line": item["line"],
+                "executed": False,
+                "requires_review": True,
+            })
+
     return commands
 
 
