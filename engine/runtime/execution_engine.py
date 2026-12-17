@@ -43,10 +43,8 @@ WORKSPACE_PATH_FLAGS = {
     "--script": "work",
     "--story": "work",
     "--stills": "work",
-    "--out": "outputs",
-    "--output": "outputs",
-    "--video": "outputs",
 }
+OUTPUT_PATH_FLAGS = {"--out", "--output", "--video"}
 AUDIO_INPUT_SUFFIXES = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 VIDEO_OUTPUT_SUFFIXES = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
 WORK_FILE_SUFFIXES = {".txt", ".json", ".csv", ".md", ".jpg", ".jpeg", ".png", ".webp", ".xml", ".yaml", ".yml"}
@@ -54,7 +52,18 @@ WORK_FILE_SUFFIXES = {".txt", ".json", ".csv", ".md", ".jpg", ".jpeg", ".png", "
 
 def _map_workspace_file(value, directory, skill_root, attachments):
     path = PurePosixPath(value)
-    if path.is_absolute() or len(path.parts) != 1 or value in {"", ".", ".."}:
+    if path.is_absolute() or value in {"", ".", ".."}:
+        return value, None
+    # Skill commands run with cwd=workspace/skill. Lift explicit workspace
+    # paths (including nested preview paths) to the task workspace.
+    if (
+        len(path.parts) >= 2
+        and path.parts[0] in {"inputs", "work", "outputs"}
+        and all(part not in {"", ".", ".."} and not part.startswith(".") for part in path.parts)
+    ):
+        mapped = "../" + path.as_posix()
+        return mapped, {"from": value, "to": mapped}
+    if len(path.parts) != 1:
         return value, None
     if any(char in value for char in ("/", "\\\\")) or value.startswith("."):
         return value, None
@@ -93,6 +102,18 @@ def _map_workspace_file(value, directory, skill_root, attachments):
     return "../" + target_directory + "/" + target_name, {
         "from": value, "to": "../" + target_directory + "/" + target_name
     }
+
+
+def _output_flag_directory(flag, value):
+    path = PurePosixPath(value)
+    if path.parts and path.parts[0] in {"inputs", "work", "outputs"}:
+        return path.parts[0]
+    suffix = path.suffix.lower()
+    if suffix in VIDEO_OUTPUT_SUFFIXES:
+        return "outputs"
+    if suffix in WORK_FILE_SUFFIXES:
+        return "work"
+    return "outputs"
 
 
 def map_workspace_command_paths(plan, workspace):
@@ -149,23 +170,32 @@ def map_workspace_command_paths(plan, workspace):
         mappings = []
         mapped_argv = []
         expected_directory = None
+        expected_flag = None
         for token in argv:
-            if token in WORKSPACE_PATH_FLAGS:
+            if token in WORKSPACE_PATH_FLAGS or token in OUTPUT_PATH_FLAGS:
                 mapped_argv.append(token)
-                expected_directory = WORKSPACE_PATH_FLAGS[token]
+                expected_flag = token
+                expected_directory = WORKSPACE_PATH_FLAGS.get(token, "outputs")
                 continue
             if expected_directory is not None:
+                directory = (
+                    _output_flag_directory(expected_flag, token)
+                    if expected_flag in OUTPUT_PATH_FLAGS else expected_directory
+                )
                 mapped, evidence = _map_workspace_file(
-                    token, expected_directory, skill_root, attachments
+                    token, directory, skill_root, attachments
                 )
                 mapped_argv.append(mapped)
                 if evidence:
                     mappings.append(evidence)
                 expected_directory = None
+                expected_flag = None
                 continue
             if token.startswith("--") and "=" in token:
                 flag, value = token.split("=", 1)
                 directory = WORKSPACE_PATH_FLAGS.get(flag)
+                if flag in OUTPUT_PATH_FLAGS:
+                    directory = _output_flag_directory(flag, value)
                 if directory:
                     mapped, evidence = _map_workspace_file(
                         value, directory, skill_root, attachments
