@@ -303,6 +303,28 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "complete_agent_stage",
+            "description": "سجّل وأكمل مرحلة موثقة لا تحتوي أوامر تنفيذية بعد موافقة المستخدم، مثل جمع المتطلبات أو كتابة نص. لا يشغّل أي كود. يجب أن تكون تعليمات المرحلة قد قُرئت كاملة. أرسل ملخص العمل ومسارات الملفات الناتجة إن وجدت؛ ستُفحص مساحة المهمة قبل تسجيل التحقق.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "stage_id": {"type": "string", "minLength": 1, "maxLength": 100},
+                    "summary": {"type": "string", "minLength": 1, "maxLength": 4000},
+                    "artifacts": {
+                        "type": "array",
+                        "items": {"type": "string", "minLength": 1, "maxLength": 1000},
+                        "maxItems": 20
+                    }
+                },
+                "required": ["task_id", "stage_id", "summary"],
+                "additionalProperties": false
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "execute_skill_stage",
             "description": "نفّذ مرحلة واحدة فقط من مهمة وافق عليها المستخدم. بعد النتيجة راجعها بنفسك قبل اختيار المرحلة التالية. لا تنفذ كل المراحل دفعة واحدة.",
             "parameters": {
