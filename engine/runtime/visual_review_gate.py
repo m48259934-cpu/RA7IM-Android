@@ -1,15 +1,15 @@
-"""Enforce visual review of a generated storyboard before video rendering."""
+"""Enforce visual review of rendered scene previews before video rendering."""
 
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 VIDEO_OUTPUT_SUFFIXES = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
 VIDEO_OUTPUT_FLAGS = {"--out", "--output", "--video"}
 AUDIO_INPUT_FLAGS = {"--audio", "--voice"}
 
 
 def _option_values(argv, names):
-    """Return values for both --flag value and --flag=value forms."""
     values = []
     for index, token in enumerate(argv):
         if token in names:
@@ -26,21 +26,31 @@ def _option_values(argv, names):
     return values
 
 
+def _has_option(argv, name):
+    return any(token == name or (
+        isinstance(token, str) and token.startswith(name + "=")
+    ) for token in argv)
+
+
+def _is_render_script(argv):
+    return any(
+        isinstance(arg, str) and arg.replace("\\", "/").endswith("render.py")
+        for arg in argv
+    )
+
+
 def _is_video_render_entry(entry):
     argv = entry.get("argv") if isinstance(entry, dict) else None
     if not isinstance(argv, list) or not all(isinstance(arg, str) for arg in argv):
         return False
     audio_values = _option_values(argv, AUDIO_INPUT_FLAGS)
     output_values = _option_values(argv, VIDEO_OUTPUT_FLAGS)
-    if not audio_values or not output_values:
-        return False
-    is_render_script = any(arg.replace("\\", "/").endswith("render.py") for arg in argv)
     has_video_output = any(
         isinstance(value, str)
         and PurePosixPath(value.replace("\\", "/")).suffix.lower() in VIDEO_OUTPUT_SUFFIXES
         for value in output_values
     )
-    return is_render_script or has_video_output
+    return bool(audio_values and has_video_output and _is_render_script(argv))
 
 
 def _workspace_image_path(value):
@@ -54,7 +64,7 @@ def _workspace_image_path(value):
         return None
     if len(path.parts) < 2 or path.parts[0] != "work":
         return None
-    if path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+    if path.suffix.lower() not in IMAGE_SUFFIXES:
         return None
     return path.as_posix()
 
@@ -65,8 +75,64 @@ def _manifest_entries(plan):
     return manifest if isinstance(manifest, list) else []
 
 
-def required_preview_for_video_stage(plan, stage_id):
-    """Return the exact work/ image emitted by the prior stills command."""
+def _preview_command_before(entries, video_order):
+    candidates = []
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        order = item.get("order")
+        argv = item.get("argv")
+        if (
+            isinstance(order, bool) or not isinstance(order, int)
+            or order >= video_order
+            or not isinstance(argv, list)
+            or not _is_render_script(argv)
+        ):
+            continue
+        if _has_option(argv, "--stills") or _has_option(argv, "--preview"):
+            candidates.append(item)
+    if not candidates:
+        raise PermissionError("يجب إنشاء معاينة المشاهد قبل إنتاج الفيديو")
+    candidates.sort(key=lambda item: item["order"])
+    return candidates[-1]
+
+
+def _preview_paths_from_workspace(workspace):
+    if workspace is None:
+        raise PermissionError("مساحة العمل مطلوبة للتحقق من ملفات المعاينة")
+    root = Path(workspace).resolve(strict=True)
+    work_dir = root / "work"
+    preview_dir = work_dir / "preview"
+    if work_dir.is_symlink() or preview_dir.is_symlink():
+        raise PermissionError("مجلد المعاينة يحتوي رابطًا رمزيًا غير مسموح")
+    if not preview_dir.is_dir():
+        raise PermissionError("لم يُنشأ مجلد work/preview")
+    resolved_preview = preview_dir.resolve(strict=True)
+    try:
+        resolved_preview.relative_to(work_dir.resolve(strict=True))
+    except ValueError as exc:
+        raise PermissionError("مجلد المعاينة خارج مساحة work") from exc
+
+    found = []
+    for item in sorted(resolved_preview.rglob("*")):
+        if item.is_symlink():
+            raise PermissionError("ملفات المعاينة لا يجوز أن تستخدم روابط رمزية")
+        if not item.is_file() or item.suffix.lower() not in IMAGE_SUFFIXES:
+            continue
+        resolved = item.resolve(strict=True)
+        try:
+            resolved.relative_to(resolved_preview)
+        except ValueError as exc:
+            raise PermissionError("صورة المعاينة خارج مجلد المعاينة") from exc
+        found.append(resolved.relative_to(root).as_posix())
+        if len(found) > 200:
+            raise PermissionError("عدد صور المعاينة يتجاوز الحد المسموح")
+    if not found:
+        raise PermissionError("لم تُنتج معاينة أي صور قابلة للفحص")
+    return found
+
+
+def required_preview_for_video_stage(plan, stage_id, workspace=None):
     entries = _manifest_entries(plan)
     target = [
         item for item in entries
@@ -74,50 +140,41 @@ def required_preview_for_video_stage(plan, stage_id):
     ]
     if not target:
         return None
-
     video_entries = [item for item in target if _is_video_render_entry(item)]
     if not video_entries:
         return None
     if len(video_entries) != 1:
         raise PermissionError("مرحلة إنتاج الفيديو تحتوي أوامر فيديو ملتبسة")
-
-    video_entry = video_entries[0]
-    video_order = video_entry.get("order")
+    video_order = video_entries[0].get("order")
     if isinstance(video_order, bool) or not isinstance(video_order, int):
         raise PermissionError("ترتيب أمر إنتاج الفيديو غير صالح")
 
-    stills = [
-        item for item in entries
-        if isinstance(item, dict)
-        and item.get("stage_id") != stage_id
-        and isinstance(item.get("order"), int)
-        and not isinstance(item.get("order"), bool)
-        and item["order"] < video_order
-        and isinstance(item.get("argv"), list)
-        and _option_values(item["argv"], {"--stills"})
-    ]
-    if not stills:
-        raise PermissionError(
-            "يجب إنشاء لوحة معاينة المشاهد قبل إنتاج الفيديو"
-        )
-    stills.sort(key=lambda item: item["order"])
-    stills_values = _option_values(stills[-1]["argv"], {"--stills"})
-    if len(stills_values) != 1 or not stills_values[0]:
-        raise PermissionError("أمر معاينة المشاهد لا يحدد ملف الصورة")
-    expected = _workspace_image_path(stills_values[0])
-    if expected is None:
-        raise PermissionError("مسار لوحة المعاينة خارج work/ أو نوعه غير مدعوم")
-    return expected
+    preview_entry = _preview_command_before(entries, video_order)
+    argv = preview_entry["argv"]
+    if _has_option(argv, "--stills"):
+        values = _option_values(argv, {"--stills"})
+        if len(values) != 1 or not values[0]:
+            raise PermissionError("أمر المعاينة لا يحدد مسار الصورة")
+        expected = _workspace_image_path(values[0])
+        if expected is None:
+            raise PermissionError("مسار صورة المعاينة خارج work/ أو نوعها غير مدعوم")
+        return [expected]
+
+    if _has_option(argv, "--preview"):
+        return _preview_paths_from_workspace(workspace)
+
+    raise PermissionError("صيغة أمر المعاينة غير مدعومة")
 
 
-def require_visual_review(task_id, stage_id, plan, inspected_images):
-    expected = required_preview_for_video_stage(plan, stage_id)
+def require_visual_review(task_id, stage_id, plan, inspected_images, workspace=None):
+    expected = required_preview_for_video_stage(plan, stage_id, workspace=workspace)
     if expected is None:
-        return {"required": False, "passed": True, "path": None}
+        return {"required": False, "passed": True, "paths": []}
     reviewed = inspected_images.get(task_id, set())
-    if expected not in reviewed:
+    missing = [path for path in expected if path not in reviewed]
+    if missing:
         raise PermissionError(
-            "يجب فحص صورة لوحة المشاهد بصريًا باستخدام inspect_task_image "
-            "قبل الموافقة على إنتاج الفيديو: " + expected
+            "يجب فحص جميع صور المعاينة باستخدام inspect_task_image قبل إنتاج الفيديو: "
+            + ", ".join(missing[:20])
         )
-    return {"required": True, "passed": True, "path": expected}
+    return {"required": True, "passed": True, "paths": expected}
