@@ -127,8 +127,12 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
     }
 
     command = [resolved_executable, *argv[1:]]
+    stdout_stream = None
 
     try:
+        if stdout_path is not None:
+            target = _safe_stdout_target(workspace, stdout_path)
+            stdout_stream = target.open("x", encoding="utf-8", newline="")
         result = subprocess.run(
             command,
             cwd=str(workdir),
@@ -146,10 +150,11 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
 
         stdout = result.stdout or ""
         stderr = result.stderr or ""
-        if stdout_path is not None:
-            target = _safe_stdout_target(workspace, stdout_path)
-            with target.open("x", encoding="utf-8", newline="") as stream:
-                stream.write(stdout)
+        if stdout_stream is not None:
+            stdout_stream.write(stdout)
+            stdout_stream.flush()
+            stdout_stream.close()
+            stdout_stream = None
 
         return {
             "ok": result.returncode == 0,
@@ -164,6 +169,14 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
         }
 
     except subprocess.TimeoutExpired as exc:
+        partial = exc.stdout or ""
+        if isinstance(partial, bytes):
+            partial = partial.decode("utf-8", errors="replace")
+        if stdout_stream is not None:
+            stdout_stream.write(partial)
+            stdout_stream.flush()
+            stdout_stream.close()
+            stdout_stream = None
         return {
             "ok": False,
             "returncode": None,
@@ -172,6 +185,9 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
             "stderr": str(exc.stderr or "")[:MAX_OUTPUT],
         }
     except OSError as exc:
+        if stdout_stream is not None:
+            stdout_stream.close()
+            stdout_stream = None
         return {
             "ok": False,
             "returncode": None,
