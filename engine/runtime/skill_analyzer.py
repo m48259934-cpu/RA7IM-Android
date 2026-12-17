@@ -719,8 +719,8 @@ def analyze_skill_data(data):
         runtime_evidence = (
             name == "ffmpeg"
             and re.search(
-                r"(?i)(?:with|using|requires?)\\s+ffmpeg\\b|"
-                r"ffmpeg\\s+(?:only|required)|مع\\s*ffmpeg|ffmpeg\\s+فقط",
+                r"(?i)(?:with|using|requires?)\s+ffmpeg\b|"
+                r"ffmpeg\s+(?:only|required)|مع\s*ffmpeg|ffmpeg\s+فقط",
                 evidence_text,
             )
         ) or (
@@ -737,7 +737,7 @@ def analyze_skill_data(data):
             requirement = "explicitly_required"
         elif (
             name == "python"
-            and re.search(r"(?i)python\\s+3\\.10\\+.*included project tools", evidence_text)
+            and re.search(r"(?i)python\s+3\.10\\+.*included project tools", evidence_text)
         ):
             requirement = "explicitly_required"
         else:
