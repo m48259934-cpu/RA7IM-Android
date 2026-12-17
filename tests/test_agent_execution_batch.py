@@ -119,5 +119,30 @@ class ExecutionToolBatchGuardTests(unittest.TestCase):
         self.assertEqual(model.call_count, 2)
 
 
+    def test_agent_stage_completion_cannot_be_batched_with_other_tools(self):
+        model = Mock(side_effect=[
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    tool_call("call-1", "complete_agent_stage", {
+                        "task_id": "task-1", "stage_id": "stage-1",
+                        "summary": "Collected the required project details.",
+                    }),
+                    tool_call("call-2", "list_installed_skills", {}),
+                ],
+            },
+            {"role": "assistant", "content": "سأكمل المرحلة المستقلة أولًا."},
+        ])
+        complete = Mock(return_value={"ok": True})
+        with patch("tool.agent._call_model_stream", model):
+            result = run_agent(
+                "https://example.invalid", "key", "model",
+                [{"role": "user", "content": "تابع"}],
+                extra_handlers={"complete_agent_stage": complete},
+            )
+        self.assertEqual(result, "سأكمل المرحلة المستقلة أولًا.")
+        complete.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
