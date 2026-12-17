@@ -127,8 +127,8 @@ class StageExecutionTests(unittest.TestCase):
         controller = FakeController()
         plan = make_plan()
         plan["execution_preparation"]["execution_manifest"] = [
-            item for item in plan["execution_preparation"]["execution_manifest"]
-            if item["stage_id"] != "stage_001"
+            {"order": 1, "stage_id": "stage_002", "command": "python b.py", "argv": ["python", "b.py"]},
+            {"order": 2, "stage_id": "stage_002", "command": "python c.py", "argv": ["python", "c.py"]},
         ]
         result = execute_single_stage(
             "task", plan, "stage_001", controller,
