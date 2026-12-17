@@ -508,7 +508,7 @@ def _probe(name):
 
 
 def _playwright_chromium_probe(name):
-    """Launch the already-installed Playwright browser; never install anything."""
+    """Launch an existing Playwright or system Chromium; never install anything."""
     result = {
         "name": name,
         "status": "available",
@@ -517,24 +517,65 @@ def _playwright_chromium_probe(name):
         "operational": None,
         "probe": "playwright_chromium_launch",
         "version": None,
-        "details": "Checks the existing Playwright-managed Chromium installation.",
+        "details": "Checks existing Playwright-managed or PATH Chromium.",
     }
     try:
         from playwright.sync_api import sync_playwright
+
+        candidates = []
+        for variable in ("RA7IM_CHROMIUM_EXECUTABLE", "CHROMIUM_EXECUTABLE_PATH"):
+            configured = os.environ.get(variable)
+            if configured and os.path.isfile(configured) and os.access(configured, os.X_OK):
+                candidates.append(configured)
+        for executable in ("chromium", "chromium-browser", "chrome", "google-chrome"):
+            located = shutil.which(executable)
+            if located and located not in candidates:
+                candidates.append(located)
+
+        launch_options = {
+            "headless": True,
+            "args": ["--no-sandbox", "--disable-dev-shm-usage"],
+        }
+        attempts = [
+            {**launch_options, "executable_path": candidate}
+            for candidate in candidates
+        ]
+        attempts.append(launch_options)
+        failures = []
+
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(
-                headless=True, args=["--no-sandbox"]
-            )
-            try:
-                result["version"] = browser.version
-                page = browser.new_page()
-                value = page.evaluate("1 + 1")
-                if value != 2:
-                    raise RuntimeError("Chromium evaluation returned an unexpected value")
-            finally:
-                browser.close()
-        result["verification_status"] = "operational"
-        result["operational"] = True
+            for options in attempts:
+                browser = None
+                try:
+                    browser = playwright.chromium.launch(**options)
+                    page = browser.new_page()
+                    value = page.evaluate("1 + 1")
+                    if value != 2:
+                        raise RuntimeError(
+                            "Chromium evaluation returned an unexpected value"
+                        )
+                    result["version"] = browser.version
+                    result["details"] = (
+                        "Operational system Chromium: "
+                        + options["executable_path"]
+                        if options.get("executable_path")
+                        else "Operational Playwright-managed Chromium."
+                    )
+                    result["verification_status"] = "operational"
+                    result["operational"] = True
+                    return result
+                except Exception as exc:
+                    failures.append(type(exc).__name__ + ": " + str(exc)[:180])
+                finally:
+                    if browser is not None:
+                        browser.close()
+
+        result.update({
+            "verification_status": "failed",
+            "operational": False,
+            "details": " | ".join(failures[-3:])[:500]
+                or "No usable Chromium executable was found.",
+        })
     except ImportError:
         result.update({
             "status": "missing", "discovery_status": "missing",
