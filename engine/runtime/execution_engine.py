@@ -1,6 +1,6 @@
 """Prepare a reviewable command manifest."""
 import shlex
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 
 def _parse_command(raw):
