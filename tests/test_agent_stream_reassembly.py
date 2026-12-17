@@ -71,6 +71,32 @@ class AgentStreamReassemblyTests(unittest.TestCase):
             ["call_0", "call_1"]
         )
 
+
+    def test_provider_tool_call_metadata_is_preserved_for_followup_turn(self):
+        message = self.invoke_stream([
+            chunk([{
+                "index": 0,
+                "id": "call_gemini",
+                "type": "function",
+                "thought_signature": "opaque-provider-signature",
+                "function": {
+                    "name": "list_engine_files",
+                    "arguments": "{\\"directory\\":\\"assistant\\",\\"limit\\":1}",
+                    "provider_metadata": {"routing": "preserved"},
+                },
+            }]),
+        ])
+        call = message["tool_calls"][0]
+        self.assertEqual(call["thought_signature"], "opaque-provider-signature")
+        self.assertEqual(
+            call["function"]["provider_metadata"], {"routing": "preserved"}
+        )
+        self.assertEqual(call["function"]["name"], "list_engine_files")
+        self.assertEqual(
+            json.loads(call["function"]["arguments"]),
+            {"directory": "assistant", "limit": 1},
+        )
+
     def test_stream_without_done_marker_is_rejected_as_incomplete(self):
         response = FakeResponse([
             {"choices": [{"delta": {"content": "إجابة مبتورة"}}]}
