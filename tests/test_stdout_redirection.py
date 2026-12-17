@@ -37,6 +37,7 @@ class StdoutRedirectionParsingTests(unittest.TestCase):
     def test_rejects_shell_operators_and_unsafe_targets(self):
         for command in (
             "python task.py | cat",
+            "python task.py < ../inputs/source.txt",
             "python task.py; echo x",
             "python task.py > ../../outside.txt",
             "python task.py > ../skill/out.txt",
