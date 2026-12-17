@@ -7,6 +7,7 @@ from engine.runtime.execution_engine import (
     _parse_command, prepare_execution, validate_execution_manifest,
 )
 from engine.runtime.execution_runner import run_skill_command
+from tool.task_filesystem import read_task_file
 
 
 class StdoutRedirectionParsingTests(unittest.TestCase):
@@ -100,6 +101,25 @@ class StdoutRedirectionParsingTests(unittest.TestCase):
                     )
             self.assertEqual(target.read_text(encoding="utf-8"), "keep")
             self.assertFalse(marker.exists())
+
+    def test_runner_stdout_file_is_readable_by_task_filesystem(self):
+        with TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "skill").mkdir()
+            (workspace / "work").mkdir()
+            task_id = "b" * 32
+            with (
+                patch("engine.runtime.execution_runner.get_workspace", return_value=workspace),
+                patch("tool.task_filesystem.get_workspace", return_value=workspace),
+            ):
+                result = run_skill_command(
+                    task_id, ["python", "-c", "print('{\"words\":[\"hello\"]}')"],
+                    cwd="skill", stdout_path="work/words.json",
+                )
+                self.assertTrue(result["ok"])
+                saved = read_task_file(task_id, "work/words.json")
+            self.assertEqual(saved["content"], "{\"words\":[\"hello\"]}\\n")
+            self.assertTrue(saved["eof"])
 
 
 if __name__ == "__main__":
