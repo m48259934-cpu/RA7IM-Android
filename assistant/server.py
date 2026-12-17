@@ -27,7 +27,7 @@ from engine.runtime.skill_analyzer import analyze_skill_data
 from engine.runtime.environment_checker import check_skill_environment
 from engine.runtime.compatibility_evaluator import evaluate_compatibility
 from engine.runtime.execution_planner import build_execution_plan
-from engine.runtime.execution_engine import prepare_execution
+from engine.runtime.execution_engine import prepare_execution, map_workspace_command_paths
 from engine.runtime.execution_controller import controller
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
@@ -1548,6 +1548,9 @@ class Handler(BaseHTTPRequestHandler):
             if not workspace_baseline.get("ok"):
                 raise ValueError("تعذر إنشاء لقطة آمنة لمساحة العمل")
             plan["verification_baseline"] = workspace_baseline
+
+            path_mapping_report = map_workspace_command_paths(plan, workspace_root)
+            plan["workspace_path_mapping"] = path_mapping_report
 
             execution_preparation = prepare_execution(plan)
             plan["execution_preparation"] = execution_preparation
