@@ -188,6 +188,44 @@ class GenericSkillDependencyTests(unittest.TestCase):
         self.assertTrue(result["operational"])
         self.assertEqual(result["probe"], "playwright_api_import")
 
+    def test_motion_comic_renderer_dependencies_have_safe_probes(self):
+        with patch(
+            "engine.runtime.environment_checker._module_probe",
+            return_value={
+                "status": "available",
+                "discovery_status": "discovered",
+                "verification_status": "discovered_only",
+                "operational": None,
+                "probe": "importlib.util.find_spec",
+                "version": "2.0",
+            },
+        ) as module_probe:
+            cairo = _probe("cairosvg")
+            pillow = _probe("pillow")
+
+        self.assertEqual(module_probe.call_args_list[0].args, ("cairosvg",))
+        self.assertEqual(module_probe.call_args_list[1].args, ("PIL",))
+        self.assertEqual(cairo["status"], "available")
+        self.assertEqual(pillow["status"], "available")
+        self.assertIsNone(cairo["operational"])
+        self.assertIsNone(pillow["operational"])
+
+    def test_ffprobe_is_checked_as_a_known_media_verification_executable(self):
+        with patch(
+            "engine.runtime.environment_checker._executable_probe",
+            return_value={
+                "name": "ffprobe",
+                "status": "available",
+                "verification_status": "operational",
+                "operational": True,
+                "probe": "shutil.which+version_check",
+            },
+        ) as executable_probe:
+            result = _probe("ffprobe")
+
+        executable_probe.assert_called_once_with("ffprobe", ["ffprobe"], ["-version"])
+        self.assertTrue(result["operational"])
+
 
 if __name__ == "__main__":
     unittest.main()
