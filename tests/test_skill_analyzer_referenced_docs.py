@@ -183,7 +183,12 @@ class ReferencedSkillAnalysisTests(unittest.TestCase):
                 {
                     "path": "requirements.txt",
                     "kind": "text",
-                    "content": "numpy\nplaywright\nfaster-whisper\n",
+                    "content": "numpy\nplaywright\n",
+                },
+                {
+                    "path": "requirements-optional.txt",
+                    "kind": "text",
+                    "content": "faster-whisper\n",
                 },
             ],
         })
