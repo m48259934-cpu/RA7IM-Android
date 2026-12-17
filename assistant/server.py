@@ -2120,20 +2120,35 @@ class Handler(BaseHTTPRequestHandler):
 
             for skill_item in skill_attachments:
                 skill_root = Path(skill_item["skill_root"]).resolve()
-                refs_root = (skill_root / "references" / "original_images").resolve()
-
-                if not refs_root.is_dir():
+                allowed_image_roots = [
+                    (skill_root / "references" / "original_images"),
+                    (skill_root / "assets" / "style"),
+                ]
+                allowed_image_roots = [
+                    (root, root.resolve(strict=True))
+                    for root in allowed_image_roots if root.is_dir()
+                ]
+                if not allowed_image_roots:
                     continue
 
                 for file_item in skill_item["data"].get("files", []):
                     rel = Path(str(file_item.get("path", "")))
                     if file_item.get("kind") != "binary":
                         continue
-                    if not rel.parts or rel.parts[0:2] != ("references", "original_images"):
+                    if (
+                        rel.is_absolute() or not rel.parts or ".." in rel.parts
+                        or rel.suffix.lower() not in image_mimes
+                    ):
                         continue
-                    if rel.is_absolute() or ".." in rel.parts:
-                        continue
-                    if rel.suffix.lower() not in image_mimes:
+                    matching_root = next(
+                        (
+                            resolved_root for raw_root, resolved_root in allowed_image_roots
+                            if rel.parts[:len(raw_root.relative_to(skill_root).parts)]
+                            == raw_root.relative_to(skill_root).parts
+                        ),
+                        None,
+                    )
+                    if matching_root is None:
                         continue
 
                     candidate = skill_root / rel
@@ -2143,7 +2158,7 @@ class Handler(BaseHTTPRequestHandler):
 
                     try:
                         resolved = candidate.resolve(strict=True)
-                        resolved.relative_to(refs_root)
+                        resolved.relative_to(matching_root)
                     except (OSError, ValueError):
                         continue
 
