@@ -14,7 +14,7 @@ def _parse_command(raw):
     command_text = raw
     if ">" in raw:
         command_text, target_text = raw.split(">", 1)
-        if target_text.startswith(">") or command_text.rstrip().endswith("2"):
+        if target_text.startswith(">") or (command_text.endswith("2") and (len(command_text) == 1 or command_text[-2].isspace())):
             raise ValueError("Unsupported redirection")
         targets = shlex.split(target_text)
         if len(targets) != 1:
