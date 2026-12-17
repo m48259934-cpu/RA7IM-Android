@@ -23,6 +23,9 @@ except ImportError:
 
 DEPENDENCY_PATTERNS = [
     ("ffmpeg", r"\bffmpeg\b"),
+    ("ffprobe", r"\bffprobe\b"),
+    ("cairosvg", r"\bcairosvg\b"),
+    ("pillow", r"\bpillow\b"),
     ("python", r"\bpython(?:3)?\b"),
     ("pip", r"\bpip(?:3)?\s+install\b"),
     ("numpy", r"\bnumpy\b"),
