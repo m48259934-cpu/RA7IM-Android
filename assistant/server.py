@@ -2346,6 +2346,7 @@ class Handler(BaseHTTPRequestHandler):
                 "tasks_by_skill_id": {},
                 "source_skill_reads": {},
                 "task_skill_reads": {},
+                "inspected_task_images": {},
             }
 
             def assess_skill_handler(
@@ -2466,6 +2467,14 @@ class Handler(BaseHTTPRequestHandler):
                     snapshotter=snapshot_workspace,
                 )
 
+            def inspect_task_image_handler(task_id, path):
+                result = inspect_task_image(task_id, path)
+                if isinstance(result, dict) and result.get("ok") is True:
+                    request_state["inspected_task_images"].setdefault(
+                        task_id, set()
+                    ).add(result.get("path"))
+                return result
+
             def execute_skill_stage_handler(task_id, stage_id):
                 task = controller.get_task(task_id)
                 if task.get("execution_authorized") is not True:
@@ -2484,6 +2493,11 @@ class Handler(BaseHTTPRequestHandler):
                     raise PermissionError("لا يوجد ملف تعليمات موثق لهذه المرحلة")
                 _require_complete_task_skill_read(
                     request_state["task_skill_reads"], task_id, stage_source
+                )
+                from engine.runtime.visual_review_gate import require_visual_review
+                require_visual_review(
+                    task_id, stage_id, plan,
+                    request_state["inspected_task_images"],
                 )
                 state = task.get("state")
                 if state == "approved":
@@ -2608,7 +2622,7 @@ class Handler(BaseHTTPRequestHandler):
                 "write_task_file": write_task_file,
                 "read_task_file": read_task_file,
                 "list_task_files": list_task_files,
-                "inspect_task_image": inspect_task_image,
+                "inspect_task_image": inspect_task_image_handler,
                 "list_task_outputs": list_task_outputs,
                 "read_uploaded_document": read_attached_document_handler,
                 "read_task_output": read_task_output,
