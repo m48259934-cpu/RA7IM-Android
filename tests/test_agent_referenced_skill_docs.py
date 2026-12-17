@@ -116,5 +116,15 @@ class ReferencedSkillDocumentationTests(unittest.TestCase):
             _read_skill_document_bundle(reader, "sample-skill")
 
 
+    def test_resolves_bare_example_json_relative_to_referencing_guide(self):
+        self.assertEqual(
+            _extract_skill_document_references(
+                "Start from `example.json` before creating a new storyboard.",
+                "references/how-it-was-built.md",
+            ),
+            ["references/example.json"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
