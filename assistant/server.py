@@ -2543,6 +2543,8 @@ class Handler(BaseHTTPRequestHandler):
                 manifest = prep.get("execution_manifest")
                 progress = task.get("stage_progress")
                 commands = task.get("execution_progress")
+                if manifest == [] and commands is None:
+                    commands = []
                 if not isinstance(stages, list) or not stages or not isinstance(manifest, list):
                     raise ValueError("Task stages or execution manifest are missing")
                 if not isinstance(progress, list) or len(progress) != len(stages) or any(

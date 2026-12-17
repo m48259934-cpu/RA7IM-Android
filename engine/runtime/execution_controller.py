@@ -1162,8 +1162,15 @@ class ExecutionController:
             if (
                 not isinstance(prepared_stages, list)
                 or not isinstance(manifest, list)
-                or not manifest
                 or len(manifest) > 500
+                or (
+                    not manifest
+                    and preparation.get("agent_actions_supported") is not True
+                )
+                or (
+                    manifest
+                    and preparation.get("commands_executable") is not True
+                )
                 or not isinstance(stages, list)
                 or not stages
                 or not isinstance(commands, list)
