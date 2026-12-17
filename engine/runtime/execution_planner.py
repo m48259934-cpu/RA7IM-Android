@@ -162,7 +162,7 @@ def build_execution_plan(
 
     if compatibility_status == "incompatible":
         reasons.append("Skill compatibility check failed.")
-    elif compatibility_status in ("unknown", "not_checked"):
+    elif compatibility_status in ("partially_compatible", "unknown", "not_checked"):
         reasons.append(
             "Some platform or optional execution paths require verification."
         )
@@ -177,7 +177,7 @@ def build_execution_plan(
     needs_review = bool(
         unknown
         or missing_inputs
-        or compatibility_status in ("partially_compatible", "unknown", "not_checked")
+        or compatibility_status in ("unknown", "not_checked")
     )
 
     if hard_block:
