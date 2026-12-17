@@ -135,5 +135,31 @@ class ReferencedSkillAnalysisTests(unittest.TestCase):
         )
 
 
+    def test_arabic_approval_gates_and_visual_quality_checks_are_detected(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "arabic-story-skill",
+            "skill_md": "# مهارة",
+            "files": [{
+                "path": "SKILL.md",
+                "kind": "text",
+                "content": (
+                    "# مهارة\n"
+                    "انتظر اختياره قبل الانتقال للمرحلة التالية.\n"
+                    "انتظر الموافقة على السكريبت.\n"
+                    "لا تكمل بدونه؛ اطلب تسجيل الراوي.\n"
+                    "افتح الصورة وانظر إليها قبل الإخراج.\n"
+                ),
+            }],
+        })
+
+        gate_text = [item["instruction"] for item in result["user_gates"]]
+        quality_text = [item["check"] for item in result["quality_checks"]]
+        self.assertTrue(any("انتظر اختياره" in item for item in gate_text))
+        self.assertTrue(any("انتظر الموافقة" in item for item in gate_text))
+        self.assertTrue(any("لا تكمل بدونه" in item for item in gate_text))
+        self.assertTrue(any("افتح الصورة" in item for item in quality_text))
+
+
 if __name__ == "__main__":
     unittest.main()
