@@ -26,11 +26,22 @@ class InlineSkillCommandTests(unittest.TestCase):
             "ok": True,
             "skill_id": "animator",
             "skill_md": skill_text,
-            "files": [{
-                "path": "SKILL.md",
-                "kind": "text",
-                "content": skill_text,
-            }],
+            "files": [
+                {
+                    "path": "SKILL.md",
+                    "kind": "text",
+                    "content": skill_text,
+                },
+                {
+                    "path": "references/how-it-was-built.md",
+                    "kind": "text",
+                    "content": (
+                        "python scripts/transcribe.py ../inputs/voice.mp3 ../work/script.txt > ../work/words.json\n"
+                        "python scripts/render.py ../work/story.json --stills ../work/sheet.jpg\n"
+                        "python scripts/render.py ../work/story.json --audio ../inputs/voice.mp3 --out ../outputs/video.mp4"
+                    ),
+                },
+            ],
         })
 
         self.assertEqual(len(analysis["stages"]), 3)
