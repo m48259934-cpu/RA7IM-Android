@@ -2494,10 +2494,12 @@ class Handler(BaseHTTPRequestHandler):
                 _require_complete_task_skill_read(
                     request_state["task_skill_reads"], task_id, stage_source
                 )
+                from engine.runtime.skill_workspace import get_workspace
                 from engine.runtime.visual_review_gate import require_visual_review
                 require_visual_review(
                     task_id, stage_id, plan,
                     request_state["inspected_task_images"],
+                    workspace=get_workspace(task_id),
                 )
                 state = task.get("state")
                 if state == "approved":
