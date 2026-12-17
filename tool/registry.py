@@ -1,4 +1,6 @@
-from .filesystem import TOOLS as FILESYSTEM_TOOLS\nfrom .task_filesystem import TOOLS as TASK_FILESYSTEM_TOOLS\nFILESYSTEM_TOOLS = {**FILESYSTEM_TOOLS, **TASK_FILESYSTEM_TOOLS}
+from .filesystem import TOOLS as FILESYSTEM_TOOLS
+from .task_filesystem import TOOLS as TASK_FILESYSTEM_TOOLS
+FILESYSTEM_TOOLS = {**FILESYSTEM_TOOLS, **TASK_FILESYSTEM_TOOLS}
 from .web_research import WEB_TOOL_SCHEMAS
 
 
