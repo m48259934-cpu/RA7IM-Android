@@ -81,7 +81,7 @@ class AgentStreamReassemblyTests(unittest.TestCase):
                 "thought_signature": "opaque-provider-signature",
                 "function": {
                     "name": "list_engine_files",
-                    "arguments": "{\\"directory\\":\\"assistant\\",\\"limit\\":1}",
+                    "arguments": '{"directory":"assistant","limit":1}',
                     "provider_metadata": {"routing": "preserved"},
                 },
             }]),
