@@ -62,6 +62,28 @@ class TaskFilesystemTests(unittest.TestCase):
                 "x" * (task_filesystem.MAX_FILE_BYTES + 1)
             )
 
+    def test_inspect_task_image_returns_bounded_data_url(self):
+        path = self.workspace / "work" / "preview.png"
+        path.parent.mkdir()
+        path.write_bytes(b"fake-png-bytes")
+        result = task_filesystem.inspect_task_image(
+            self.task_id, "work/preview.png"
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["mime_type"], "image/png")
+        self.assertTrue(result["_vision_image_url"].startswith("data:image/png;base64,"))
+
+    def test_inspect_task_image_rejects_non_images_and_large_files(self):
+        text_file = self.workspace / "work" / "script.txt"
+        text_file.parent.mkdir(exist_ok=True)
+        text_file.write_text("hello", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            task_filesystem.inspect_task_image(self.task_id, "work/script.txt")
+        image_file = self.workspace / "work" / "large.png"
+        image_file.write_bytes(b"x" * (4 * 1024 * 1024 + 1))
+        with self.assertRaises(ValueError):
+            task_filesystem.inspect_task_image(self.task_id, "work/large.png")
+
     def test_rejects_symlinked_task_subdirectory(self):
         outside = Path(self.temp.name) / "outside"
         outside.mkdir()
