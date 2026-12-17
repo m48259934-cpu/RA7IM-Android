@@ -156,31 +156,26 @@ def execute_single_stage(
         grouped[current].append(item)
 
     items = grouped[stage_id]
-    controller.record_stage_started(task_id, stage_id)
-
     if not items:
-        controller.record_stage_result(task_id, stage_id, {
-            "ok": True,
-            "summary": "Stage contains no executable commands",
-        })
-        report = snapshotter(workspace)
-        passed = isinstance(report, dict) and report.get("ok") is True
-        verification = {
-            "passed": passed,
-            "summary": (
-                "Empty stage passed workspace integrity scan"
-                if passed else "Workspace integrity scan failed after empty stage"
-            ),
-        }
-        controller.record_stage_verification(task_id, stage_id, verification)
+        # A clean workspace is not evidence that a stage was performed.
+        # Conversational or artifact-authoring stages need their own explicit
+        # agent-action workflow; they must never be marked verified here.
         return {
-            "ok": passed,
+            "ok": False,
             "stage_id": stage_id,
             "commands_run": 0,
             "results": [],
-            "verification": verification,
-            "message": "This stage has no executable commands",
+            "verification": {
+                "passed": False,
+                "summary": (
+                    "Stage has no approved executable commands; "
+                    "no work was performed and the stage remains unverified."
+                ),
+            },
+            "status": "requires_agent_action",
+            "message": "This stage requires an explicit agent-action workflow.",
         }
+    controller.record_stage_started(task_id, stage_id)
     results = []
     stage_ok = True
 
