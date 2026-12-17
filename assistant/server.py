@@ -763,8 +763,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": "لم يتم العثور على الملف"})
 
             filename = Path(uploaded.get_filename() or "skill.zip").name
-            if not filename.lower().endswith(".zip"):
-                return self.send_json(400, {"ok": False, "error": "أرسل ملف مهارة بصيغة ZIP"})
+            if Path(filename).suffix.lower() not in {".zip", ".skill"}:
+                return self.send_json(400, {"ok": False, "error": "أرسل ملف مهارة بصيغة ZIP أو SKILL"})
 
             data = uploaded.get_payload(decode=True)
             if not data or len(data) > 25 * 1024 * 1024:
