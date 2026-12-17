@@ -171,5 +171,23 @@ class GenericSkillDependencyTests(unittest.TestCase):
         run.assert_called_once()
 
 
+    def test_playwright_dependency_uses_api_operational_probe(self):
+        with patch(
+            "engine.runtime.environment_checker._playwright_import_probe",
+            return_value={
+                "name": "playwright",
+                "status": "available",
+                "verification_status": "operational",
+                "operational": True,
+                "probe": "playwright_api_import",
+            },
+        ) as api_probe:
+            result = _probe("playwright")
+
+        api_probe.assert_called_once_with("playwright")
+        self.assertTrue(result["operational"])
+        self.assertEqual(result["probe"], "playwright_api_import")
+
+
 if __name__ == "__main__":
     unittest.main()
