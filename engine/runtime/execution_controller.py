@@ -661,7 +661,7 @@ class ExecutionController:
 
 
     def invalidate_stage_and_dependents(self, task_id, stage_id, reason):
-        """Reopen a verified stage and every downstream stage after an output revision."""
+        """Reopen a verified or verification-failed stage and its dependents after revision."""
         if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
             raise ValueError("A revision reason is required")
         with self._lock:
@@ -669,8 +669,10 @@ class ExecutionController:
             if task.get("state") != "running" or task.get("execution_authorized") is not True:
                 raise PermissionError("An approved running task is required for revision")
             target = self._get_stage_progress_entry(task, stage_id)
-            if target.get("status") != "verified":
-                raise PermissionError("Only a verified agent stage can be revised")
+            if target.get("status") not in {"verified", "verification_failed"}:
+                raise PermissionError(
+                    "Only a verified or verification-failed agent stage can be revised"
+                )
             plan = task.get("plan")
             mapping = plan.get("stage_dependency_mapping") if isinstance(plan, dict) else None
             mapped_stages = mapping.get("stages") if isinstance(mapping, dict) else None

@@ -167,7 +167,7 @@ def inspect_task_image(task_id, path):
 
 
 def revise_task_file(task_id, stage_id, path, expected_sha256, content, controller):
-    """Revise a verified agent-authored text artifact with optimistic concurrency."""
+    """Revise an agent-authored artifact after verification, or after its verification failed."""
     if not isinstance(content, str):
         raise ValueError("محتوى الملف يجب أن يكون نصًا")
     encoded = content.encode("utf-8")
@@ -190,8 +190,13 @@ def revise_task_file(task_id, stage_id, path, expected_sha256, content, controll
         item for item in task.get("stage_progress", [])
         if isinstance(item, dict) and item.get("stage_id") == stage_id
     ]
-    if len(stage_matches) != 1 or stage_matches[0].get("status") != "verified":
-        raise PermissionError("يجب أن تكون مرحلة الملف متحققة قبل مراجعتها")
+    if (
+        len(stage_matches) != 1
+        or stage_matches[0].get("status") not in {"verified", "verification_failed"}
+    ):
+        raise PermissionError(
+            "يجب أن تكون المرحلة متحققة أو أن يكون فحصها قد فشل قبل مراجعة الملف"
+        )
     artifacts = (stage_matches[0].get("result") or {}).get("artifacts")
     if not isinstance(artifacts, list) or relative not in artifacts:
         raise PermissionError("يمكن مراجعة الملفات المسجلة كمخرجات لهذه المرحلة فقط")

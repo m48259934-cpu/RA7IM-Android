@@ -96,6 +96,32 @@ class TaskFileRevisionTests(unittest.TestCase):
         })
         self.assertEqual(task["execution_progress"], [])
 
+
+    def test_failed_agent_stage_verification_can_be_repaired_and_requeued(self):
+        with self.controller._lock:
+            task = self.controller._get_task(self.task_id)
+            task["stage_progress"][0]["status"] = "verification_failed"
+            task["stage_progress"][0]["verification"] = {
+                "passed": False, "summary": "Workspace verification failed"
+            }
+            self.controller._persist_task(task)
+
+        read = self._read()
+        result = self._revise(read["sha256"], "Corrected after failed verification.")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["invalidated_stages"], ["stage-1", "stage-2"])
+        self.assertEqual(
+            self.artifact.read_text(encoding="utf-8"),
+            "Corrected after failed verification.",
+        )
+        task = self.controller.get_task(self.task_id)
+        self.assertEqual(
+            [item["status"] for item in task["stage_progress"]],
+            ["queued", "queued", "verified"],
+        )
+        self.assertIsNone(task["execution_result"])
+        self.assertIsNone(task["verification_result"])
+
     def test_stale_hash_rejects_revision_without_changing_task_or_file(self):
         with self.assertRaisesRegex(PermissionError, "تغير الملف"):
             self._revise("0" * 64)
