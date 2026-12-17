@@ -1,6 +1,5 @@
 """Safe text-file tools scoped to an individual skill task workspace."""
 
-import re
 from pathlib import Path, PurePosixPath
 
 from engine.runtime.skill_workspace import get_workspace
@@ -24,7 +23,7 @@ TEXT_SUFFIXES = {
 def _target(task_id, relative, create_parent=False):
     if not isinstance(relative, str) or not relative.strip() or len(relative) > 1000:
         raise ValueError("مسار ملف المهمة غير صالح")
-    if "\\\\" in relative or "\\x00" in relative:
+    if "\\" in relative or "\x00" in relative:
         raise ValueError("صيغة المسار غير مسموحة")
     raw = PurePosixPath(relative)
     if raw.is_absolute() or len(raw.parts) < 2 or raw.parts[0] not in ALLOWED_ROOTS:
