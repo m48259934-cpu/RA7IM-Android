@@ -166,24 +166,24 @@ class ReferencedSkillAnalysisTests(unittest.TestCase):
             "ok": True,
             "skill_id": "optional-transcriber",
             "skill_md": (
-                "# Optional transcription backend\\n"
+                "# Optional transcription backend\n"
                 "faster-whisper is optional; when unavailable, use the "
-                "FFmpeg and NumPy fallback.\\n"
+                "FFmpeg and NumPy fallback.\n"
             ),
             "files": [
                 {
                     "path": "SKILL.md",
                     "kind": "text",
                     "content": (
-                        "# Optional transcription backend\\n"
+                        "# Optional transcription backend\n"
                         "faster-whisper is optional; when unavailable, use the "
-                        "FFmpeg and NumPy fallback.\\n"
+                        "FFmpeg and NumPy fallback.\n"
                     ),
                 },
                 {
                     "path": "requirements.txt",
                     "kind": "text",
-                    "content": "numpy\\nplaywright\\nfaster-whisper\\n",
+                    "content": "numpy\nplaywright\nfaster-whisper\n",
                 },
             ],
         })
