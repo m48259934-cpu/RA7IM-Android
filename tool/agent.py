@@ -297,8 +297,7 @@ def _extract_skill_document_references(content, source_path):
         re.IGNORECASE,
     )
     candidates.extend(
-        posixpath.join(source_directory, match.group(1))
-        if source_directory else match.group(1)
+        match.group(1)
         for match in bare_example_pattern.finditer(content)
     )
 
