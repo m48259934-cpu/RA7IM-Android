@@ -126,6 +126,24 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
         "LC_ALL": "C.UTF-8",
     }
 
+    # HOME is isolated per task, but Playwright may already have been installed
+    # by the user or by an earlier approved setup step. Preserve only an
+    # existing browser-cache directory so rendering can reuse that installation.
+    browser_cache_candidates = []
+    configured_browser_cache = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    if configured_browser_cache and configured_browser_cache != "0":
+        browser_cache_candidates.append(Path(configured_browser_cache))
+    browser_cache_candidates.extend([
+        home / ".cache" / "ms-playwright",
+        Path.home() / ".cache" / "ms-playwright",
+    ])
+    for browser_cache in browser_cache_candidates:
+        if browser_cache.is_dir() and not browser_cache.is_symlink():
+            env["PLAYWRIGHT_BROWSERS_PATH"] = str(
+                browser_cache.resolve(strict=True)
+            )
+            break
+
     command = [resolved_executable, *argv[1:]]
     stdout_stream = None
 
