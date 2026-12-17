@@ -34,6 +34,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             {
                 "order": 1, "stage_id": "stage-1",
                 "command": "generate", "argv": ["fake-generate"], "cwd": "skill",
+                "stdout_path": "work/generated.log",
             },
             {
                 "order": 2, "stage_id": "stage-2",
@@ -175,6 +176,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(recorded["command"], "generate")
         self.assertEqual(recorded["stage_id"], "stage-1")
+        self.assertEqual(recorded["stdout_path"], "work/generated.log")
 
     def test_command_result_requires_strict_boolean_and_running_task(self):
         self.controller.record_stage_started(self.task_id, "stage-1")
@@ -321,6 +323,21 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             restored.prepare_task_recovery(self.task_id)
         self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
 
+
+    def test_restart_recovery_rejects_stdout_target_history_mismatch(self):
+        first = execute_single_stage(
+            self.task_id, self.plan, "stage-1", self.controller,
+            self.runner, self.workspace, snapshot_workspace,
+        )
+        self.assertTrue(first["ok"])
+        with self.controller._lock:
+            task = self.controller._get_task(self.task_id)
+            task["execution_progress"][0]["stdout_path"] = "outputs/forged.log"
+            self.controller._persist_task(task)
+        restored = ExecutionController(self.controller._db_path)
+        with self.assertRaisesRegex(PermissionError, "manifest mismatches"):
+            restored.prepare_task_recovery(self.task_id)
+        self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
 
 if __name__ == "__main__":
     unittest.main()
