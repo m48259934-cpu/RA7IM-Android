@@ -64,7 +64,26 @@ def _safe_directory(workspace, relative):
     return resolved
 
 
-def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
+def _safe_stdout_target(workspace, relative):
+    if not isinstance(relative, str) or not relative:
+        raise ValueError("مسار stdout غير صالح")
+    parts = Path(relative).parts
+    if (len(parts) != 2 or parts[0] not in {"work", "outputs"}
+            or parts[1] in {"", ".", ".."} or parts[1].startswith(".")
+            or "/" in parts[1] or "\\\\" in parts[1]):
+        raise ValueError("يُسمح بملف مباشر داخل work أو outputs فقط")
+    parent = _safe_directory(workspace, parts[0])
+    target = parent / parts[1]
+    if target.is_symlink() or target.exists():
+        raise ValueError("ملف stdout موجود مسبقًا أو غير آمن")
+    try:
+        target.resolve(strict=False).relative_to(workspace)
+    except ValueError as exc:
+        raise ValueError("مسار stdout خارج مساحة المهمة") from exc
+    return target
+
+
+def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=None):
     workspace = get_workspace(task_id)
 
     if not isinstance(argv, list) or not argv or len(argv) > MAX_ARGS:
@@ -118,6 +137,7 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
             errors="replace",
             timeout=timeout,
             shell=False,
@@ -126,6 +146,10 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
 
         stdout = result.stdout or ""
         stderr = result.stderr or ""
+        if stdout_path is not None:
+            target = _safe_stdout_target(workspace, stdout_path)
+            with target.open("x", encoding="utf-8", newline="") as stream:
+                stream.write(stdout)
 
         return {
             "ok": result.returncode == 0,
@@ -136,6 +160,7 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             "stderr_truncated": len(stderr) > MAX_OUTPUT,
             "cwd": str(workdir.relative_to(workspace)),
             "command": argv,
+            "stdout_path": stdout_path,
         }
 
     except subprocess.TimeoutExpired as exc:
