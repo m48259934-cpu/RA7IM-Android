@@ -13,7 +13,7 @@ DEPENDENCY_PROBES = {
     "python": {"type": "runtime"},
     "pip": {"type": "python_module_command", "module": "pip"},
     "numpy": {"type": "numpy_runtime", "module": "numpy"},
-    "playwright": {"type": "module", "module": "playwright"},
+    "playwright": {"type": "playwright_import"},
     "chromium": {"type": "playwright_chromium"},
     "faster-whisper": {
         "type": "faster_whisper_import",
@@ -276,6 +276,50 @@ def _faster_whisper_import_probe(name, module_name):
 
 
 
+
+def _playwright_import_probe(name):
+    """Verify the Playwright Python API without launching a browser."""
+    try:
+        from playwright.sync_api import sync_playwright
+        if not callable(sync_playwright):
+            raise TypeError("sync_playwright is not callable")
+        with sync_playwright() as playwright:
+            if not hasattr(playwright, "chromium"):
+                raise RuntimeError("Playwright Chromium API is unavailable")
+        return {
+            "name": name,
+            "status": "available",
+            "discovery_status": "discovered",
+            "verification_status": "operational",
+            "operational": True,
+            "probe": "playwright_api_import",
+            "version": None,
+            "details": "Playwright sync API initialized successfully.",
+        }
+    except ImportError:
+        return {
+            "name": name,
+            "status": "missing",
+            "discovery_status": "missing",
+            "verification_status": "not_found",
+            "operational": False,
+            "probe": "playwright_api_import",
+            "version": None,
+            "details": "Playwright Python package is not installed.",
+        }
+    except Exception as exc:
+        return {
+            "name": name,
+            "status": "available",
+            "discovery_status": "discovered",
+            "verification_status": "failed",
+            "operational": False,
+            "probe": "playwright_api_import",
+            "version": None,
+            "details": type(exc).__name__ + ": " + str(exc)[:300],
+        }
+
+
 def _arabic_font_probe(name):
     """Check whether fontconfig can resolve a font with Arabic coverage."""
     executable = shutil.which("fc-match")
@@ -418,6 +462,9 @@ def _probe(name):
 
     if kind == "arabic_font":
         return _arabic_font_probe(name)
+
+    if kind == "playwright_import":
+        return _playwright_import_probe(name)
 
     if kind == "executable":
         return _executable_probe(name, config["names"], config.get("version_args"))
