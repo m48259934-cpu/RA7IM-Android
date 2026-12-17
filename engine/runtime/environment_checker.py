@@ -407,6 +407,7 @@ def _playwright_chromium_probe(name):
                 headless=True, args=["--no-sandbox"]
             )
             try:
+                result["version"] = browser.version
                 page = browser.new_page()
                 value = page.evaluate("1 + 1")
                 if value != 2:
@@ -415,7 +416,6 @@ def _playwright_chromium_probe(name):
                 browser.close()
         result["verification_status"] = "operational"
         result["operational"] = True
-        result["version"] = playwright.chromium.name
     except ImportError:
         result.update({
             "status": "missing", "discovery_status": "missing",
