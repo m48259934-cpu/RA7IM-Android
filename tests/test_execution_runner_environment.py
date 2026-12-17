@@ -93,6 +93,28 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
                 str(configured.resolve()),
             )
 
+    def test_explicit_system_chromium_path_is_preserved_for_skill_process(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            user_home = root / "user-home"
+            user_home.mkdir()
+            chromium = root / "chromium"
+            chromium.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            chromium.chmod(0o755)
+
+            env = self._run(
+                workspace,
+                user_home,
+                {"RA7IM_CHROMIUM_EXECUTABLE": str(chromium)},
+            )
+
+            self.assertEqual(
+                env["RA7IM_CHROMIUM_EXECUTABLE"],
+                str(chromium.resolve()),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
