@@ -2,13 +2,14 @@
 import shlex
 from pathlib import Path, PurePosixPath
 
+FORBIDDEN_SHELL_CHARS = {";", "&", "|", "<", "`", "$", "\\", "\n", "\r"}
+
 
 def _parse_command(raw):
     if not isinstance(raw, str) or not raw.strip() or len(raw) > 2000:
         raise ValueError("Invalid command")
-        forbidden_chars = {";", "&", "|", "<", "`", "$", "\\", "\n", "\r"}
-        if any(char in raw for char in forbidden_chars):
-            continue
+    if any(char in raw for char in FORBIDDEN_SHELL_CHARS):
+        raise ValueError("Unsupported shell syntax")
     if raw.count(">") > 1:
         raise ValueError("Only one stdout redirection is supported")
     stdout_path = None
@@ -127,7 +128,7 @@ def map_workspace_command_paths(plan, workspace):
         raw = item.get("command")
         if not isinstance(raw, str) or not raw.strip():
             continue
-        if any(char in raw for char in ";&|<`$\\\\\n\\r"):
+        if any(char in raw for char in FORBIDDEN_SHELL_CHARS):
             continue
         if raw.count(">") > 1:
             continue
