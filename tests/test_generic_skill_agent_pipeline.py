@@ -119,7 +119,7 @@ class GenericSkillAgentPipelineTests(unittest.TestCase):
                 controller.approve_task(task_id, True)
                 controller.transition(task_id, "running")
 
-                def fake_runner(_task_id, argv, cwd="skill", timeout=300):
+                def fake_runner(_task_id, argv, cwd="skill", timeout=300, stdout_path=None):
                     output = workspace / "outputs" / (case["domain"].replace(" ", "_") + ".txt")
                     output.write_text("synthetic result from " + argv[-1], encoding="utf-8")
                     return {
