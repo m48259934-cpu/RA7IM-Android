@@ -600,6 +600,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
             raw_arguments = function.get("arguments", "{}")
             emit({"type": "tool_start", "name": name or "tool"})
 
+            tool_vision_content = None
             try:
                 if not isinstance(call_id, str) or not call_id:
                     raise ValueError("Missing tool call ID")
@@ -676,6 +677,18 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                         ):
                             task_cards.append(card)
 
+                if name == "inspect_task_image" and isinstance(result, dict):
+                    image_url = result.pop("_vision_image_url", None)
+                    if not isinstance(image_url, str) or not image_url.startswith("data:image/"):
+                        raise ValueError("Task image inspection did not return a valid image")
+                    tool_vision_content = [
+                        {"type": "text", "text": json.dumps(
+                            {"ok": True, "result": result,
+                             "instruction": "Inspect the attached task preview image visually. Report concrete visual issues and compare them with the skill requirements."},
+                            ensure_ascii=False
+                        )},
+                        {"type": "image_url", "image_url": {"url": image_url}},
+                    ]
                 output = {"ok": True, "result": result}
 
             except Exception as exc:
@@ -693,7 +706,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
             history.append({
                 "role": "tool",
                 "tool_call_id": call_id,
-                "content": serialized
+                "content": tool_vision_content if output.get("ok") and tool_vision_content else serialized
             })
 
         # Add untrusted skill documents only after every tool result in this batch.
