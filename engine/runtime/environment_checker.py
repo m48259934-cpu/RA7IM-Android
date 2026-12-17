@@ -19,6 +19,7 @@ DEPENDENCY_PROBES = {
         "type": "faster_whisper_import",
         "module": "faster_whisper",
     },
+    "fonts-noto-core": {"type": "arabic_font"},
     "node.js": {"type": "executable", "names": ["node"]},
     "npm": {"type": "executable", "names": ["npm"]},
     "git": {"type": "executable", "names": ["git"]},
@@ -274,6 +275,77 @@ def _faster_whisper_import_probe(name, module_name):
     return {"name": name, **result}
 
 
+
+def _arabic_font_probe(name):
+    """Check whether fontconfig can resolve a font with Arabic coverage."""
+    executable = shutil.which("fc-match")
+    if not executable:
+        return {
+            "name": name,
+            "status": "unknown",
+            "discovery_status": "unknown",
+            "verification_status": "unsupported_probe",
+            "operational": None,
+            "probe": "fc_match_arabic_font",
+            "version": None,
+            "details": "fc-match is unavailable; Arabic font coverage was not verified.",
+        }
+
+    try:
+        completed = subprocess.run(
+            [executable, "-f", "%{family}", ":lang=ar"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+            shell=False,
+        )
+        family = (completed.stdout or "").strip()
+        if completed.returncode == 0 and family:
+            return {
+                "name": name,
+                "status": "available",
+                "discovery_status": "discovered",
+                "verification_status": "operational",
+                "operational": True,
+                "probe": "fc_match_arabic_font",
+                "version": family[:200],
+                "details": "Resolved Arabic-capable font family: " + family[:200],
+            }
+        return {
+            "name": name,
+            "status": "missing",
+            "discovery_status": "missing",
+            "verification_status": "not_found",
+            "operational": False,
+            "probe": "fc_match_arabic_font",
+            "version": None,
+            "details": "fontconfig did not resolve an Arabic-capable font.",
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "name": name,
+            "status": "unknown",
+            "discovery_status": "discovered",
+            "verification_status": "timeout",
+            "operational": None,
+            "probe": "fc_match_arabic_font",
+            "version": None,
+            "details": "Arabic font lookup timed out.",
+        }
+    except (OSError, ValueError) as exc:
+        return {
+            "name": name,
+            "status": "unknown",
+            "discovery_status": "discovered",
+            "verification_status": "failed",
+            "operational": None,
+            "probe": "fc_match_arabic_font",
+            "version": None,
+            "details": type(exc).__name__ + ": " + str(exc)[:200],
+        }
+
+
 def _probe(name):
     key = ALIASES.get(name.lower(), name.lower())
     config = DEPENDENCY_PROBES.get(key)
@@ -343,6 +415,9 @@ def _probe(name):
 
     if kind == "faster_whisper_import":
         return _faster_whisper_import_probe(name, config["module"])
+
+    if kind == "arabic_font":
+        return _arabic_font_probe(name)
 
     if kind == "executable":
         return _executable_probe(name, config["names"], config.get("version_args"))
