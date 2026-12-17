@@ -58,6 +58,7 @@ def execute_manifest_by_stage(task_id, plan, controller, runner, workspace, snap
                 result = runner(
                     task_id, item["argv"], cwd=item.get("cwd", "skill"),
                     timeout=item.get("timeout", 300),
+                    stdout_path=item.get("stdout_path"),
                 )
             except Exception as exc:
                 result = {
@@ -187,6 +188,7 @@ def execute_single_stage(
                 item["argv"],
                 cwd=item.get("cwd", "skill"),
                 timeout=item.get("timeout", 300),
+                stdout_path=item.get("stdout_path"),
             )
         except Exception as exc:
             result = {
