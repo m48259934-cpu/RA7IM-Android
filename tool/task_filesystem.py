@@ -98,12 +98,13 @@ def read_task_file(task_id, path, offset=0, limit=8000):
         raise ValueError("الملف النصي غير موجود أو امتداده غير مدعوم")
     if target.stat().st_size > MAX_FILE_BYTES:
         raise ValueError("الملف يتجاوز حد القراءة")
-    content = target.read_text(encoding="utf-8")
+    raw_content = target.read_bytes()
+    content = raw_content.decode("utf-8")
     if offset > len(content):
         raise ValueError("موضع القراءة يتجاوز نهاية الملف")
     chunk = content[offset:offset + limit]
     next_offset = offset + len(chunk)
-    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    digest = hashlib.sha256(raw_content).hexdigest()
     return {"ok": True, "task_id": task_id, "path": relative,
             "offset": offset, "next_offset": next_offset,
             "total_chars": len(content), "content": chunk,
