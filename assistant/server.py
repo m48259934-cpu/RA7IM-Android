@@ -359,7 +359,7 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - مثال التفريغ: python scripts/transcribe.py ../inputs/voice.mp3 ../work/script.txt > ../work/words.json. مثال المعاينة: python scripts/render.py ../work/story.json --stills ../work/sheet.jpg. مثال الفيديو: python scripts/render.py ../work/story.json --audio ../inputs/voice.mp3 --words ../work/words.json --out ../outputs/video.mp4. لا تدّعِ أن ملفًا أُنتج إلا بعد التحقق من وجوده وقراءته عند كونه نصيًا.
 - مرّر skill_id في الطلب الحالي، أو task_id عند متابعة مهمة محفوظة في رسالة لاحقة.
 - بعد موافقة المستخدم، ابدأ باستدعاء get_execution_task لقراءة الخطة وسجل التنفيذ، ثم اقرأ تعليمات المرحلة المطلوبة باستخدام read_task_skill_file مع task_id نفسه.
-- لا تستدعِ execute_skill_stage قبل قراءة ملف مصدر المرحلة كاملًا باستخدام read_task_skill_file حتى eof=true في الطلب الحالي؛ لا يكفي أنك قرأته قبل الموافقة.
+- لا تستدعِ execute_skill_stage أو complete_agent_stage قبل قراءة ملف مصدر المرحلة كاملًا باستخدام read_task_skill_file حتى eof=true في الطلب الحالي؛ لا يكفي أنك قرأته قبل الموافقة.
 - إذا كانت النتيجة eof=false، استدعِ الأداة مجددًا باستخدام next_offset الذي أعادته النتيجة، وواصل القراءة حتى eof=true.
 - لا تعتبر الجزء الأول أو أي جزء منفرد ملفًا كاملًا، ولا تلخّص تعليمات المهارة أو تتخذ قرارات اعتمادًا على قراءة جزئية.
 - اجمع الأجزاء بالترتيب، ولا تتجاوز أي جزء أو تكرر جزءًا سبق قراءته.
