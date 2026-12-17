@@ -263,11 +263,12 @@ def prepare_execution(plan):
         return {"ok": True, "status": "needs_stage_definition",
                 "reasons": ["No valid documented stages."],
                 "execution_ready": False, "commands_executable": False}
-    if not isinstance(commands, list) or not commands:
-        return {"ok": True, "status": "needs_commands",
-                "reasons": ["No direct documented commands were found."],
+    if not isinstance(commands, list):
+        return {"ok": True, "status": "invalid_commands",
+                "reasons": ["The documented command list is invalid."],
                 "execution_ready": False, "commands_executable": False}
 
+    agent_only = len(commands) == 0
     production_commands = [
         item for item in commands
         if isinstance(item, dict)
@@ -278,7 +279,7 @@ def prepare_execution(plan):
         if not isinstance(item, dict)
         or item.get("category") != "production_candidate"
     ]
-    if not production_commands:
+    if not production_commands and not agent_only:
         return {"ok": True, "status": "unsupported_commands",
                 "reasons": ["No commands were approved as production candidates."],
                 "execution_ready": False, "commands_executable": False}
@@ -347,7 +348,9 @@ def prepare_execution(plan):
             for item in excluded_commands
         ],
         "excluded_command_count": len(excluded_commands),
-        "execution_ready": True, "commands_executable": True,
+        "execution_ready": True,
+        "commands_executable": bool(manifest),
+        "agent_actions_supported": agent_only,
         "execution_authorized": False, "executed_skill_code": False,
         "commands_executed": False, "installed_anything": False
     }
@@ -369,10 +372,31 @@ def validate_execution_manifest(plan):
     manifest = preparation.get("execution_manifest")
     commands = plan.get("commands")
     stages = preparation.get("stages")
-    if not isinstance(manifest, list) or not manifest or len(manifest) > 30:
-        raise ValueError("Execution manifest is empty or invalid")
+    if not isinstance(manifest, list) or len(manifest) > 30:
+        raise ValueError("Execution manifest is invalid")
     if not isinstance(commands, list):
         raise ValueError("Reviewed command list is invalid")
+    if (
+        not manifest and not commands
+        and preparation.get("agent_actions_supported") is True
+        and preparation.get("execution_ready") is True
+        and preparation.get("commands_executable") is False
+    ):
+        stages = preparation.get("stages")
+        if not isinstance(stages, list) or not stages:
+            raise ValueError("Prepared agent-action stages are missing")
+        stage_ids = [
+            item.get("stage_id") for item in stages if isinstance(item, dict)
+        ]
+        if (
+            len(stage_ids) != len(stages)
+            or any(not isinstance(item, str) or not item for item in stage_ids)
+            or len(stage_ids) != len(set(stage_ids))
+        ):
+            raise ValueError("Prepared agent-action stage identities are invalid")
+        return {"ok": True, "commands": 0, "stages": len(stages), "agent_actions_supported": True}
+    if not manifest:
+        raise ValueError("Execution manifest is empty")
     production_commands = [
         item for item in commands
         if isinstance(item, dict)
