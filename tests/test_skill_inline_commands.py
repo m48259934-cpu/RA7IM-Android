@@ -11,16 +11,16 @@ from engine.runtime.skill_analyzer import analyze_skill_data
 class InlineSkillCommandTests(unittest.TestCase):
     def test_inline_stage_commands_form_production_manifest(self):
         skill_text = (
-            "---\\n"
-            "name: animator\\n"
-            "description: Render a narrated 2D video.\\n"
-            "---\\n"
-            "## المراحل\\n"
-            "1. **التفريغ**: `python scripts/transcribe.py ../inputs/voice.mp3 ../work/script.txt > ../work/words.json`\\n"
-            "2. **فحص اللقطات**: `python scripts/render.py ../work/story.json --stills ../work/sheet.jpg`\\n"
-            "3. **الإخراج**: `python scripts/render.py ../work/story.json --audio ../inputs/voice.mp3 --out ../outputs/video.mp4`\\n"
-            "## التثبيت\\n"
-            "`pip install -r requirements.txt`\\n"
+            "---\n"
+            "name: animator\n"
+            "description: Render a narrated 2D video.\n"
+            "---\n"
+            "## المراحل\n"
+            "1. **التفريغ**: `python scripts/transcribe.py ../inputs/voice.mp3 ../work/script.txt > ../work/words.json`\n"
+            "2. **فحص اللقطات**: `python scripts/render.py ../work/story.json --stills ../work/sheet.jpg`\n"
+            "3. **الإخراج**: `python scripts/render.py ../work/story.json --audio ../inputs/voice.mp3 --out ../outputs/video.mp4`\n"
+            "## التثبيت\n"
+            "`pip install -r requirements.txt`\n"
         )
         analysis = analyze_skill_data({
             "ok": True,
