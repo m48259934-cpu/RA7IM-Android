@@ -18,7 +18,7 @@ from tool.local_model_files import resolve_model_file
 from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
-from tool.task_filesystem import write_task_file, read_task_file, list_task_files
+from tool.task_filesystem import write_task_file, read_task_file, list_task_files, inspect_task_image
 from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, propose_project_file_change, apply_engine_change
 from urllib.parse import urlsplit, unquote
 
@@ -2570,7 +2570,7 @@ class Handler(BaseHTTPRequestHandler):
                 "get_execution_task": controller.get_task,
                 "write_task_file": write_task_file,
                 "read_task_file": read_task_file,
-                "list_task_files": list_task_files,
+                "list_task_files": list_task_files,\n                "inspect_task_image": inspect_task_image,
                 "list_task_outputs": list_task_outputs,
                 "read_uploaded_document": read_attached_document_handler,
                 "read_task_output": read_task_output,
