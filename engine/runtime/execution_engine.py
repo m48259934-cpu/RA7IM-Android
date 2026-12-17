@@ -33,6 +33,190 @@ def _parse_command(raw):
     return argv, stdout_path
 
 
+WORKSPACE_PATH_FLAGS = {
+    "--audio": "inputs",
+    "--voice": "inputs",
+    "--input": "inputs",
+    "--words": "work",
+    "--script": "work",
+    "--story": "work",
+    "--stills": "work",
+    "--out": "outputs",
+    "--output": "outputs",
+    "--video": "outputs",
+}
+AUDIO_INPUT_SUFFIXES = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
+VIDEO_OUTPUT_SUFFIXES = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
+WORK_FILE_SUFFIXES = {".txt", ".json", ".csv", ".md", ".jpg", ".jpeg", ".png", ".webp", ".xml", ".yaml", ".yml"}
+
+
+def _map_workspace_file(value, directory, skill_root, attachments):
+    path = PurePosixPath(value)
+    if path.is_absolute() or len(path.parts) != 1 or value in {"", ".", ".."}:
+        return value, None
+    if any(char in value for char in ("/", "\\\\")) or value.startswith("."):
+        return value, None
+    if (skill_root / value).is_file():
+        return value, None
+
+    attachment_names = {
+        str(item.get("name", "")).casefold(): item
+        for item in attachments if isinstance(item, dict) and item.get("name")
+    }
+    selected = attachment_names.get(value.casefold())
+    if selected is not None:
+        target_directory = "inputs"
+        target_name = str(selected["name"])
+    elif path.suffix.lower() in AUDIO_INPUT_SUFFIXES:
+        audio_items = [
+            item for item in attachments
+            if isinstance(item, dict) and item.get("type") == "audio"
+            and isinstance(item.get("name"), str) and item["name"]
+        ]
+        if len(audio_items) == 1:
+            target_directory = "inputs"
+            target_name = audio_items[0]["name"]
+        else:
+            target_directory = directory or "inputs"
+            target_name = value
+    else:
+        target_directory = directory or (
+            "outputs" if path.suffix.lower() in VIDEO_OUTPUT_SUFFIXES else
+            "work" if path.suffix.lower() in WORK_FILE_SUFFIXES else None
+        )
+        target_name = value
+
+    if target_directory not in {"inputs", "work", "outputs"} or not target_name:
+        return value, None
+    return "../" + target_directory + "/" + target_name, {
+        "from": value, "to": "../" + target_directory + "/" + target_name
+    }
+
+
+def map_workspace_command_paths(plan, workspace):
+    """Map documented bare file names into the isolated task workspace layout.
+
+    Executable and skill-relative paths remain unchanged. The mapped commands
+    are stored in the reviewed plan so the user approves the exact paths that
+    the runner will execute.
+    """
+    if not isinstance(plan, dict):
+        raise ValueError("Execution plan is missing")
+    root = Path(workspace).resolve(strict=True)
+    skill_root = root / "skill"
+    if not skill_root.is_dir() or skill_root.is_symlink():
+        raise ValueError("Task skill directory is missing or unsafe")
+    workspace_info = plan.get("workspace")
+    attachments = (
+        workspace_info.get("attachments", [])
+        if isinstance(workspace_info, dict) else []
+    )
+    if not isinstance(attachments, list):
+        attachments = []
+
+    commands = plan.get("commands")
+    if not isinstance(commands, list):
+        return {"mapped_commands": 0, "mappings": []}
+
+    total_mapped = 0
+    all_mappings = []
+    for item in commands:
+        if not isinstance(item, dict) or item.get("category") != "production_candidate":
+            continue
+        raw = item.get("command")
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        if any(char in raw for char in ";&|<`$\\\\\n\\r"):
+            continue
+        if raw.count(">") > 1:
+            continue
+
+        command_text = raw
+        redirect_text = None
+        if ">" in raw:
+            command_text, redirect_text = raw.split(">", 1)
+            if command_text.rstrip().endswith("2"):
+                continue
+        try:
+            argv = shlex.split(command_text)
+        except ValueError:
+            continue
+        if not argv:
+            continue
+
+        mappings = []
+        mapped_argv = []
+        expected_directory = None
+        for token in argv:
+            if token in WORKSPACE_PATH_FLAGS:
+                mapped_argv.append(token)
+                expected_directory = WORKSPACE_PATH_FLAGS[token]
+                continue
+            if expected_directory is not None:
+                mapped, evidence = _map_workspace_file(
+                    token, expected_directory, skill_root, attachments
+                )
+                mapped_argv.append(mapped)
+                if evidence:
+                    mappings.append(evidence)
+                expected_directory = None
+                continue
+            if token.startswith("--") and "=" in token:
+                flag, value = token.split("=", 1)
+                directory = WORKSPACE_PATH_FLAGS.get(flag)
+                if directory:
+                    mapped, evidence = _map_workspace_file(
+                        value, directory, skill_root, attachments
+                    )
+                    mapped_argv.append(flag + "=" + mapped)
+                    if evidence:
+                        mappings.append(evidence)
+                    continue
+            mapped, evidence = _map_workspace_file(
+                token, None, skill_root, attachments
+            )
+            mapped_argv.append(mapped)
+            if evidence:
+                mappings.append(evidence)
+
+        mapped_redirect = None
+        if redirect_text is not None:
+            try:
+                targets = shlex.split(redirect_text)
+            except ValueError:
+                targets = []
+            if len(targets) == 1:
+                target = targets[0]
+                suffix = PurePosixPath(target).suffix.lower()
+                redirect_directory = (
+                    "outputs" if suffix in VIDEO_OUTPUT_SUFFIXES else "work"
+                )
+                mapped_redirect, evidence = _map_workspace_file(
+                    target, redirect_directory, skill_root, attachments
+                )
+                if evidence:
+                    mappings.append(evidence)
+
+        mapped_command = shlex.join(mapped_argv)
+        if redirect_text is not None:
+            if mapped_redirect is None:
+                continue
+            mapped_command += " > " + shlex.quote(mapped_redirect)
+
+        if mapped_command != raw:
+            item["documented_command"] = item.get("documented_command", raw)
+            item["command"] = mapped_command
+            item["path_mappings"] = mappings
+            total_mapped += 1
+            all_mappings.append({
+                "stage_id": item.get("stage_id"),
+                "original_command": raw,
+                "mapped_command": mapped_command,
+                "mappings": mappings,
+            })
+
+    return {"mapped_commands": total_mapped, "mappings": all_mappings}
+
 def prepare_execution(plan):
     if not isinstance(plan, dict) or plan.get("ok") is not True:
         return {"ok": False, "status": "invalid_plan",
