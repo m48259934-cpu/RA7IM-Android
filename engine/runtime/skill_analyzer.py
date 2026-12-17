@@ -57,8 +57,8 @@ GATE_PATTERN = re.compile(
     r"the user must approve|"
     r"do not proceed until the user|"
     r"unless the user confirms)\b"
-    r"|(?:اسأل المستخدم|انتظر تأكيد المستخدم|"
-    r"انتظر موافقة المستخدم|بموافقة المستخدم)",
+    r"|(?:اسأل المستخدم|انتظر تأكيد المستخدم|انتظر موافقة المستخدم|"
+    r"انتظر الموافقة|انتظر اختياره|انتظر اختيار المستخدم|لا تكمل بدونه|بموافقة المستخدم)",
     re.I,
 )
 
@@ -69,7 +69,7 @@ QUALITY_PATTERN = re.compile(
     r"do not proceed unless|"
     r"quality bar|acceptance criteria)\b"
     r"|(?:يجب اجتياز|يجب التحقق|"
-    r"معايير القبول|لا تنتقل قبل)",
+    r"معايير القبول|لا تنتقل قبل|افتح الصورة|انظر إليها|تأكد من)",
     re.I,
 )
 
