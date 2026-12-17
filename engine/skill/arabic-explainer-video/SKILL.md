@@ -65,7 +65,7 @@ Writes `work/preview/<id>.png` per scene and `t_<a>_<b>_<type>.png` showing each
 
 ### 6. Render
 ```
-python scripts/render.py work/scenes.json --audio voice.mp3 --out video.mp4 [--quality lite] [--music bg.mp3 --music-vol 0.12]
+python scripts/render.py work/scenes.json --audio voice.mp3 --out video.mp4
 ```
 Frames are captured by seeking, transitions are composed in the master page, sound effects are synthesized and mixed under the narration, and music (if given) ducks automatically when the narrator speaks. Rendering is slow; tell the user and print progress. Use only music the user supplied or royalty-free tracks they confirm; never include copyrighted music.
 
