@@ -123,6 +123,25 @@ class StageExecutionTests(unittest.TestCase):
         self.assertIn(("stage_result", "stage_001", False), controller.events)
         self.assertNotIn(("stage_verified", "stage_001", False), controller.events)
 
+    def test_empty_single_stage_is_not_marked_verified(self):
+        controller = FakeController()
+        plan = make_plan()
+        plan["execution_preparation"]["execution_manifest"] = [
+            item for item in plan["execution_preparation"]["execution_manifest"]
+            if item["stage_id"] != "stage_001"
+        ]
+        result = execute_single_stage(
+            "task", plan, "stage_001", controller,
+            lambda *a, **k: {"ok": True, "returncode": 0},
+            "/synthetic/workspace", lambda _: {"ok": True},
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], "requires_agent_action")
+        self.assertEqual(result["commands_run"], 0)
+        self.assertFalse(result["verification"]["passed"])
+        self.assertNotIn(("stage_started", "stage_001"), controller.events)
+        self.assertNotIn(("stage_verified", "stage_001", True), controller.events)
+
     def test_single_stage_verification_exception_fails_closed(self):
         controller = FakeController()
         result = execute_single_stage(
