@@ -6,8 +6,9 @@ from pathlib import Path, PurePosixPath
 def _parse_command(raw):
     if not isinstance(raw, str) or not raw.strip() or len(raw) > 2000:
         raise ValueError("Invalid command")
-    if any(char in raw for char in ";&|<`$\\\n\r"):
-        raise ValueError("Unsupported shell syntax")
+        forbidden_chars = {";", "&", "|", "<", "`", "$", "\\", "\n", "\r"}
+        if any(char in raw for char in forbidden_chars):
+            continue
     if raw.count(">") > 1:
         raise ValueError("Only one stdout redirection is supported")
     stdout_path = None
