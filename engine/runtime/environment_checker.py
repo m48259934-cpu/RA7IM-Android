@@ -10,6 +10,9 @@ import os
 
 DEPENDENCY_PROBES = {
     "ffmpeg": {"type": "executable", "names": ["ffmpeg"], "version_args": ["-version"]},
+    "ffprobe": {"type": "executable", "names": ["ffprobe"], "version_args": ["-version"]},
+    "cairosvg": {"type": "module", "module": "cairosvg"},
+    "pillow": {"type": "module", "module": "PIL"},
     "python": {"type": "runtime"},
     "pip": {"type": "python_module_command", "module": "pip"},
     "numpy": {"type": "numpy_runtime", "module": "numpy"},
