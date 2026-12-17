@@ -287,6 +287,21 @@ def _extract_skill_document_references(content, source_path):
     )
     candidates.extend(match.group(1) for match in path_pattern.finditer(content))
 
+    # Resolve common local example/template files relative to the document
+    # that mentions them, even when the author omits the directory.
+    bare_example_pattern = re.compile(
+        r"(?<![A-Za-z0-9_./-])"
+        r"((?:example|sample|template)(?:[-_][A-Za-z0-9_-]+)?"
+        r"\.(?:json|yaml|yml|toml|md|txt))"
+        r"(?![A-Za-z0-9_.-])",
+        re.IGNORECASE,
+    )
+    candidates.extend(
+        posixpath.join(source_directory, match.group(1))
+        if source_directory else match.group(1)
+        for match in bare_example_pattern.finditer(content)
+    )
+
     references = []
     seen = set()
     for target in candidates:
