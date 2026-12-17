@@ -142,6 +142,15 @@ class CommandClassificationTests(unittest.TestCase):
             ],
         )
 
+    def test_render_preview_flag_is_a_production_stage_not_validation(self):
+        command = (
+            "python scripts/render.py ../work/scenes.json "
+            "--audio ../inputs/voice.mp3 --preview"
+        )
+        result = classify_and_map_commands(self.analysis(command))
+        self.assertEqual(result[0]["category"], "production_candidate")
+        self.assertTrue(result[0]["eligible_for_execution"])
+
 
 if __name__ == "__main__":
     unittest.main()
