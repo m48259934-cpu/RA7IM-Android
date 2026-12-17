@@ -144,5 +144,35 @@ class ExecutionToolBatchGuardTests(unittest.TestCase):
         self.assertEqual(result, "سأكمل المرحلة المستقلة أولًا.")
         complete.assert_not_called()
 
+
+    def test_file_revision_cannot_be_batched_with_other_tools(self):
+        model = Mock(side_effect=[
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    tool_call("call-1", "revise_task_file", {
+                        "task_id": "a" * 32,
+                        "stage_id": "stage-1",
+                        "path": "outputs/draft.md",
+                        "expected_sha256": "0" * 64,
+                        "content": "Revised draft.",
+                    }),
+                    tool_call("call-2", "list_installed_skills", {}),
+                ],
+            },
+            {"role": "assistant", "content": "سأراجع الملف وحده بعد فحص نتيجة المراجعة."},
+        ])
+        revise = Mock(return_value={"ok": True})
+        with patch("tool.agent._call_model_stream", model):
+            result = run_agent(
+                "https://example.invalid", "key", "model",
+                [{"role": "user", "content": "راجع المخرج"}],
+                extra_handlers={"revise_task_file": revise},
+            )
+        self.assertEqual(result, "سأراجع الملف وحده بعد فحص نتيجة المراجعة.")
+        revise.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

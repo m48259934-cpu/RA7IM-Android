@@ -676,6 +676,9 @@ class ExecutionController:
             mapped_stages = mapping.get("stages") if isinstance(mapping, dict) else None
             if not isinstance(mapped_stages, list):
                 raise ValueError("Stage dependency mapping is missing")
+            cycles = mapping.get("cycles")
+            if not isinstance(cycles, list) or cycles:
+                raise ValueError("Stage dependency graph is invalid or cyclic")
             dependencies = {}
             for item in mapped_stages:
                 if not isinstance(item, dict):
@@ -697,6 +700,12 @@ class ExecutionController:
             } if isinstance(progress, list) else set()
             if not isinstance(progress, list) or set(dependencies) != progress_ids:
                 raise ValueError("Stage dependency mapping does not match task progress")
+            if any(
+                dependency not in progress_ids
+                for required in dependencies.values()
+                for dependency in required
+            ):
+                raise ValueError("Stage dependency references an unknown stage")
             invalidated = {stage_id}
             changed = True
             while changed:
