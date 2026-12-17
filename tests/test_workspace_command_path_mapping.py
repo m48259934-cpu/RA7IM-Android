@@ -149,6 +149,66 @@ class WorkspaceCommandPathMappingTests(unittest.TestCase):
                 "--out ../outputs/video.mp4",
             )
 
+    def test_actual_explainer_skill_paths_map_into_task_workspace(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "skill" / "scripts").mkdir(parents=True)
+            (root / "inputs").mkdir()
+            (root / "work").mkdir()
+            (root / "outputs").mkdir()
+            (root / "skill" / "scripts" / "transcribe.py").write_text(
+                "pass", encoding="utf-8"
+            )
+            plan = {
+                "workspace": {"attachments": [{
+                    "type": "audio", "name": "narration.mp3",
+                    "path": "inputs/narration.mp3",
+                }]},
+                "commands": [
+                    {"command": "python scripts/transcribe.py voice.mp3 --out work/transcript.json --lang ar",
+                     "category": "production_candidate", "stage_id": "stage_001"},
+                    {"command": "python scripts/render.py work/scenes.json --audio voice.mp3 --preview",
+                     "category": "production_candidate", "stage_id": "stage_002"},
+                    {"command": "python scripts/render.py work/scenes.json --audio voice.mp3 --out video.mp4",
+                     "category": "production_candidate", "stage_id": "stage_003"},
+                ],
+            }
+            report = map_workspace_command_paths(plan, root)
+            self.assertEqual(report["mapped_commands"], 3)
+            self.assertEqual(plan["commands"][0]["command"],
+                "python scripts/transcribe.py ../inputs/narration.mp3 --out ../work/transcript.json --lang ar")
+            self.assertEqual(plan["commands"][1]["command"],
+                "python scripts/render.py ../work/scenes.json --audio ../inputs/narration.mp3 --preview")
+            self.assertEqual(plan["commands"][2]["command"],
+                "python scripts/render.py ../work/scenes.json --audio ../inputs/narration.mp3 --out ../outputs/video.mp4")
+            prepared = prepare_execution({
+                "ok": True, "status": "ready_for_review",
+                "stages": [{"title": "transcribe"}, {"title": "preview"}, {"title": "render"}],
+                "commands": plan["commands"],
+            })
+            self.assertTrue(prepared["execution_ready"], prepared)
+            self.assertEqual(prepared["execution_manifest"][0]["argv"], [
+                "python", "scripts/transcribe.py", "../inputs/narration.mp3",
+                "--out", "../work/transcript.json", "--lang", "ar",
+            ])
+
+    def test_out_flag_routes_json_intermediates_to_work_and_video_to_outputs(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "skill").mkdir()
+            plan = {
+                "workspace": {"attachments": []},
+                "commands": [
+                    {"command": "python make.py --out transcript.json",
+                     "category": "production_candidate", "stage_id": "stage_001"},
+                    {"command": "python render.py --out final.mp4",
+                     "category": "production_candidate", "stage_id": "stage_001"},
+                ],
+            }
+            map_workspace_command_paths(plan, root)
+            self.assertIn("--out ../work/transcript.json", plan["commands"][0]["command"])
+            self.assertIn("--out ../outputs/final.mp4", plan["commands"][1]["command"])
+
 
 if __name__ == "__main__":
     unittest.main()
