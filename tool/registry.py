@@ -250,7 +250,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "read_task_file",
-            "description": "اقرأ ملفًا نصيًا من work/ أو outputs/ في مساحة المهمة على أجزاء. لا تقرأ الملفات الثنائية.",
+            "description": "اقرأ ملفًا نصيًا من work/ أو outputs/ في مساحة المهمة على أجزاء. يعيد sha256 لبصمة الملف كاملة، استخدمها مع revise_task_file عند مراجعة مخرج من مرحلة agent-only. لا تقرأ الملفات الثنائية.",
             "parameters": {
                 "type": "object",
                 "properties": {
