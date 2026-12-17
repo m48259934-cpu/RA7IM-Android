@@ -1,3 +1,4 @@
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -149,6 +150,25 @@ class GenericSkillDependencyTests(unittest.TestCase):
         self.assertEqual(requirements["ffmpeg"], "explicitly_required")
         self.assertEqual(requirements["chromium"], "explicitly_required")
         self.assertEqual(requirements["fonts-noto-core"], "optional")
+
+
+    def test_arabic_font_probe_checks_fontconfig_language_coverage(self):
+        with patch(
+            "engine.runtime.environment_checker.shutil.which",
+            return_value="/usr/bin/fc-match",
+        ), patch(
+            "engine.runtime.environment_checker.subprocess.run",
+            return_value=subprocess.CompletedProcess(
+                ["fc-match"], 0, stdout="Noto Naskh Arabic", stderr=""
+            ),
+        ) as run:
+            result = _probe("fonts-noto-core")
+
+        self.assertEqual(result["status"], "available")
+        self.assertTrue(result["operational"])
+        self.assertEqual(result["version"], "Noto Naskh Arabic")
+        self.assertEqual(result["probe"], "fc_match_arabic_font")
+        run.assert_called_once()
 
 
 if __name__ == "__main__":
