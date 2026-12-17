@@ -165,6 +165,40 @@ class StageExecutionTests(unittest.TestCase):
         self.assertIn(("stage_verified", "stage_001", False), controller.events)
         self.assertNotIn(("stage_started", "stage_002"), controller.events)
 
+    def test_stdout_target_is_forwarded_only_when_approved(self):
+        controller = FakeController()
+        plan = {"execution_preparation": {
+            "stages": [{"stage_id": "stage_001"}],
+            "execution_manifest": [{
+                "order": 1, "stage_id": "stage_001",
+                "command": "python task.py > ../work/result.json",
+                "argv": ["python", "task.py"],
+                "stdout_path": "work/result.json",
+            }],
+        }}
+        observed = {}
+        def runner(task_id, argv, **kwargs):
+            observed.update(kwargs)
+            return {"ok": True, "returncode": 0}
+        result = execute_manifest_by_stage(
+            "task", plan, controller, runner,
+            "/synthetic/workspace", lambda _: {"ok": True},
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(observed.get("stdout_path"), "work/result.json")
+
+    def test_no_stdout_target_does_not_add_runner_keyword(self):
+        controller = FakeController()
+        observed = {}
+        def runner(task_id, argv, **kwargs):
+            observed.update(kwargs)
+            return {"ok": True, "returncode": 0}
+        execute_manifest_by_stage(
+            "task", make_plan(), controller, runner,
+            "/synthetic/workspace", lambda _: {"ok": True},
+        )
+        self.assertNotIn("stdout_path", observed)
+
 
 if __name__ == "__main__":
     unittest.main()
