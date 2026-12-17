@@ -1,6 +1,11 @@
 """Safe text-file tools scoped to an individual skill task workspace."""
 
 from pathlib import Path, PurePosixPath
+import hashlib
+import hmac
+import os
+import re
+import tempfile
 
 from engine.runtime.skill_workspace import get_workspace
 
@@ -98,10 +103,11 @@ def read_task_file(task_id, path, offset=0, limit=8000):
         raise ValueError("موضع القراءة يتجاوز نهاية الملف")
     chunk = content[offset:offset + limit]
     next_offset = offset + len(chunk)
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
     return {"ok": True, "task_id": task_id, "path": relative,
             "offset": offset, "next_offset": next_offset,
             "total_chars": len(content), "content": chunk,
-            "eof": next_offset >= len(content)}
+            "sha256": digest, "eof": next_offset >= len(content)}
 
 
 def list_task_files(task_id, directory="work", limit=200):
@@ -156,6 +162,74 @@ def inspect_task_image(task_id, path):
         "size": size, "mime_type": image_mimes[suffix],
         "_vision_image_url": f"data:{image_mimes[suffix]};base64,{encoded}",
     }
+
+
+
+def revise_task_file(task_id, stage_id, path, expected_sha256, content, controller):
+    """Revise a verified agent-authored text artifact with optimistic concurrency."""
+    if not isinstance(content, str):
+        raise ValueError("محتوى الملف يجب أن يكون نصًا")
+    encoded = content.encode("utf-8")
+    if len(encoded) > MAX_FILE_BYTES:
+        raise ValueError("حجم الملف يتجاوز 2 MB")
+    if not isinstance(expected_sha256, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", expected_sha256):
+        raise ValueError("بصمة الملف المتوقعة غير صالحة")
+    _, target, relative = _target(task_id, path)
+    if target.suffix.casefold() not in TEXT_SUFFIXES:
+        raise ValueError("امتداد الملف غير مدعوم للمراجعة النصية")
+    if not target.is_file() or target.stat().st_size > MAX_FILE_BYTES:
+        raise ValueError("الملف غير موجود أو يتجاوز حد المراجعة")
+    current_digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    if not hmac.compare_digest(current_digest, expected_sha256.lower()):
+        raise PermissionError("تغير الملف منذ قراءته؛ أعد قراءته قبل المراجعة")
+    task = controller.get_task(task_id)
+    if task.get("execution_authorized") is not True or task.get("state") != "running":
+        raise PermissionError("تتطلب مراجعة الملف مهمة معتمدة وقيد التنفيذ")
+    stage_matches = [
+        item for item in task.get("stage_progress", [])
+        if isinstance(item, dict) and item.get("stage_id") == stage_id
+    ]
+    if len(stage_matches) != 1 or stage_matches[0].get("status") != "verified":
+        raise PermissionError("يجب أن تكون مرحلة الملف متحققة قبل مراجعتها")
+    artifacts = (stage_matches[0].get("result") or {}).get("artifacts")
+    if not isinstance(artifacts, list) or relative not in artifacts:
+        raise PermissionError("يمكن مراجعة الملفات المسجلة كمخرجات لهذه المرحلة فقط")
+    preparation = (task.get("plan") or {}).get("execution_preparation") or {}
+    manifest = preparation.get("execution_manifest")
+    if not isinstance(manifest, list):
+        raise ValueError("Execution manifest is invalid")
+    if any(isinstance(item, dict) and item.get("stage_id") == stage_id for item in manifest):
+        raise PermissionError("Command-backed stages must be repaired through their approved commands")
+
+    fd, temporary = tempfile.mkstemp(
+        prefix="ra7im-revision-", suffix=target.suffix, dir=str(target.parent)
+    )
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+        latest_digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        if not hmac.compare_digest(latest_digest, expected_sha256.lower()):
+            raise PermissionError("تغير الملف أثناء المراجعة؛ لم يتم تطبيق التعديل")
+        invalidation = controller.invalidate_stage_and_dependents(
+            task_id, stage_id, "Agent revised a previously verified text artifact"
+        )
+        os.replace(temporary, target)
+        temporary = None
+        return {
+            "ok": True, "task_id": task_id, "path": relative,
+            "size": target.stat().st_size,
+            "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+            "invalidated_stages": invalidation["invalidated_stages"],
+            "next_step": "Re-read the affected stage instructions, complete the revised stage, and re-run every invalidated dependent stage.",
+        }
+    finally:
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
 
 
 TOOLS = {

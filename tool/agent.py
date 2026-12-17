@@ -571,7 +571,8 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         # plus final verification) and the agent would execute them before it
         # has reviewed the previous tool result.
         control_tool_names = {
-            "execute_skill_stage", "complete_agent_stage", "verify_skill_task", "ask_user_question"
+            "execute_skill_stage", "complete_agent_stage", "revise_task_file",
+            "verify_skill_task", "ask_user_question"
         }
         control_calls = [
             call for call in calls

@@ -230,6 +230,25 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "revise_task_file",
+            "description": "راجع ملفًا نصيًا أنشأه الوكيل في مرحلة متحققة باستخدام بصمة sha256 من read_task_file. تعيد فتح المرحلة وكل مراحلها التابعة، ويجب تنفيذها والتحقق منها مجددًا قبل التحقق النهائي. لا تستخدمها لملفات مراحل الأوامر.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "stage_id": {"type": "string", "minLength": 1, "maxLength": 100},
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "expected_sha256": {"type": "string", "minLength": 64, "maxLength": 64},
+                    "content": {"type": "string", "maxLength": 2000000}
+                },
+                "required": ["task_id", "stage_id", "path", "expected_sha256", "content"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "read_task_file",
             "description": "اقرأ ملفًا نصيًا من work/ أو outputs/ في مساحة المهمة على أجزاء. لا تقرأ الملفات الثنائية.",
             "parameters": {

@@ -659,6 +659,87 @@ class ExecutionController:
             raise ValueError("Stage not found or identity is ambiguous")
         return matches[0]
 
+
+    def invalidate_stage_and_dependents(self, task_id, stage_id, reason):
+        """Reopen a verified stage and every downstream stage after an output revision."""
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
+            raise ValueError("A revision reason is required")
+        with self._lock:
+            task = self._get_task(task_id)
+            if task.get("state") != "running" or task.get("execution_authorized") is not True:
+                raise PermissionError("An approved running task is required for revision")
+            target = self._get_stage_progress_entry(task, stage_id)
+            if target.get("status") != "verified":
+                raise PermissionError("Only a verified agent stage can be revised")
+            plan = task.get("plan")
+            mapping = plan.get("stage_dependency_mapping") if isinstance(plan, dict) else None
+            mapped_stages = mapping.get("stages") if isinstance(mapping, dict) else None
+            if not isinstance(mapped_stages, list):
+                raise ValueError("Stage dependency mapping is missing")
+            dependencies = {}
+            for item in mapped_stages:
+                if not isinstance(item, dict):
+                    raise ValueError("Invalid stage dependency entry")
+                current_id = item.get("stage_id")
+                required = item.get("depends_on")
+                if (
+                    not isinstance(current_id, str) or not current_id
+                    or current_id in dependencies
+                    or not isinstance(required, list)
+                    or any(not isinstance(value, str) or not value for value in required)
+                    or len(required) != len(set(required))
+                ):
+                    raise ValueError("Invalid or duplicate stage dependency definition")
+                dependencies[current_id] = required
+            progress = task.get("stage_progress")
+            progress_ids = {
+                item.get("stage_id") for item in progress if isinstance(item, dict)
+            } if isinstance(progress, list) else set()
+            if not isinstance(progress, list) or set(dependencies) != progress_ids:
+                raise ValueError("Stage dependency mapping does not match task progress")
+            invalidated = {stage_id}
+            changed = True
+            while changed:
+                changed = False
+                for current_id, required in dependencies.items():
+                    if current_id not in invalidated and any(
+                        dependency in invalidated for dependency in required
+                    ):
+                        invalidated.add(current_id)
+                        changed = True
+            affected = [
+                item for item in progress
+                if isinstance(item, dict) and item.get("stage_id") in invalidated
+            ]
+            if any(item.get("status") == "running" for item in affected):
+                raise PermissionError("A running stage cannot be invalidated")
+            execution_progress = task.get("execution_progress", [])
+            if not isinstance(execution_progress, list):
+                raise ValueError("Execution progress is invalid")
+            task["execution_progress"] = [
+                item for item in execution_progress
+                if not isinstance(item, dict) or item.get("stage_id") not in invalidated
+            ]
+            for item in affected:
+                item["status"] = "queued"
+                item["result"] = None
+                item["verification"] = None
+                for key in ("started_at", "interrupted_at", "unknown_reason"):
+                    item.pop(key, None)
+            task["execution_result"] = None
+            task["verification_result"] = None
+            ordered = [
+                item.get("stage_id") for item in progress
+                if isinstance(item, dict) and item.get("stage_id") in invalidated
+            ]
+            self._event(task, "stage_revision_requested", {
+                "stage_id": stage_id,
+                "invalidated_stages": ordered,
+                "reason": reason.strip(),
+            })
+            self._persist_task(task)
+            return {"ok": True, "invalidated_stages": ordered}
+
     def _validate_stage_dependencies(self, task, stage_id):
         plan = task.get("plan")
         if not isinstance(plan, dict):

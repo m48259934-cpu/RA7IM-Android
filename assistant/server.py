@@ -18,7 +18,7 @@ from tool.local_model_files import resolve_model_file
 from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
-from tool.task_filesystem import write_task_file, read_task_file, list_task_files, inspect_task_image
+from tool.task_filesystem import write_task_file, read_task_file, list_task_files, inspect_task_image, revise_task_file
 from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, propose_project_file_change, apply_engine_change
 from urllib.parse import urlsplit, unquote
 
@@ -350,6 +350,7 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - إذا كانت النتيجة eof=false، تابع باستخدام next_offset حتى eof=true.
 - بعد إنشاء المهمة استخدم read_task_skill_file لقراءة أي ملفات إضافية من نسخة مساحة المهمة.
 - أنشئ ملفات العمل الوسيطة التي تتطلبها المهارة داخل مساحة المهمة باستخدام write_task_file، وبمسارات تبدأ بـ work/ أو outputs/ فقط. استخدم read_task_file وlist_task_files لمراجعتها واستعراضها.
+- revise_task_file: راجع ملفًا نصيًا أنشأه الوكيل باستخدام بصمة sha256 من read_task_file؛ تعيد فتح مرحلته وكل المراحل التابعة لها لإعادة التنفيذ والتحقق.
 - عندما تنتج المهارة صورة معاينة أو لوحة مشاهد، استخدم inspect_task_image على مسار الصورة داخل work/ أو outputs/ كي يراها النموذج ويفحصها بصريًا فعلًا؛ لا تعتبر فحص سلامة الملفات بديلًا عن الفحص البصري.
 - أدوات ملفات المهمة تتعامل مع النصوص فقط، ولا تشغّل الكود أو تثبّت التبعيات. إنشاء ملف لا يعني تنفيذ محتواه.
 - write_task_file ينشئ ملفات جديدة فقط ولا يستبدل ملفًا موجودًا. اختر اسمًا جديدًا عند الحاجة بدل محاولة تجاوز حماية الاستبدال.
@@ -374,6 +375,10 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - لا تطلب من الأداة تنفيذ قائمة مراحل، ولا تستدعِ مراحل متعددة في استدعاء واحد. انتظر نتيجة المرحلة الحالية.
 - افحص نتيجة المرحلة وسجل التحقق فيها. لا تنتقل إلى مرحلة تعتمد عليها إلا إذا كانت حالتها verified. إذا فشلت المرحلة أو لم ينجح التحقق، توقف واشرح العائق ولا تحاول تجاوز الفشل.
 - كرر اختيار مرحلة واحدة واستدعاءها بعد مراجعة نتيجة المرحلة السابقة، إلى أن تصبح جميع المراحل verified.
+- قبل التحقق النهائي، افحص المخرجات النصية التي أنشأتها بقراءتها كاملة عبر read_task_file أو read_task_output، وقارن محتواها بمتطلبات المهارة. افحص الصور بصريًا عبر inspect_task_image والوسائط بأدوات التحقق المناسبة عند توفرها.
+- إذا اكتشفت خطأ في ملف نصي أنشأته مرحلة agent-only متحققة، صححه باستخدام revise_task_file مع sha256 الذي أعادته read_task_file. تعيد هذه الأداة المرحلة وكل المراحل التابعة إلى queued؛ أعد قراءة تعليماتها، ثم نفّذها وتحقق منها وأعد المراحل التابعة بالترتيب.
+- لا تستخدم revise_task_file لملفات مراحل الأوامر المعتمدة؛ أصلحها بإعادة تشغيل المرحلة وأوامرها المعتمدة.
+- لا تدّعِ أن التحقق الشكلي يثبت الجودة الدلالية؛ راجع المحتوى فعليًا، وإذا تعذر إثبات مطلب فتوقف واذكره.
 - بعد تحقق جميع المراحل فقط، استدعِ verify_skill_task مرة واحدة. لا تعلن نجاح المهمة أو تسليم مخرجاتها إلا إذا أعادت الأداة ok=true وtask_state="completed".
 - بعد نجاح التحقق النهائي فقط، استدعِ list_task_outputs باستخدام task_id نفسه، واعرض للمستخدم أسماء الملفات وروابط التنزيل التي أعادها الخادم حرفيًا. لا تخترع مخرجات أو روابط.
 - إذا احتجت إلى فحص ملف نصي ناتج، استخدم read_task_output مع offset وlimit، وتابع next_offset حتى eof=true. لا تستخدمها للملفات الثنائية؛ اعرض رابط تنزيلها بدلًا من ذلك.
@@ -2644,6 +2649,9 @@ class Handler(BaseHTTPRequestHandler):
                 "get_execution_task": controller.get_task,
                 "write_task_file": write_task_file,
                 "read_task_file": read_task_file,
+                "revise_task_file": lambda task_id, stage_id, path, expected_sha256, content: revise_task_file(
+                    task_id, stage_id, path, expected_sha256, content, controller
+                ),
                 "list_task_files": list_task_files,
                 "inspect_task_image": inspect_task_image_handler,
                 "list_task_outputs": list_task_outputs,
