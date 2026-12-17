@@ -353,6 +353,9 @@ def _probe(name):
     if kind == "numpy_runtime":
         return _numpy_runtime_probe(name)
 
+    if kind == "playwright_chromium":
+        return _playwright_chromium_probe(name)
+
     if kind == "python_module_command":
         return _python_module_command_probe(
             name, config["module"]
@@ -383,6 +386,48 @@ def _probe(name):
         "probe": "unsupported_probe_type",
         "version": None,
     }
+
+
+def _playwright_chromium_probe(name):
+    """Launch the already-installed Playwright browser; never install anything."""
+    result = {
+        "name": name,
+        "status": "available",
+        "discovery_status": "discovered",
+        "verification_status": "not_tested",
+        "operational": None,
+        "probe": "playwright_chromium_launch",
+        "version": None,
+        "details": "Checks the existing Playwright-managed Chromium installation.",
+    }
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(
+                headless=True, args=["--no-sandbox"]
+            )
+            try:
+                page = browser.new_page()
+                value = page.evaluate("1 + 1")
+                if value != 2:
+                    raise RuntimeError("Chromium evaluation returned an unexpected value")
+            finally:
+                browser.close()
+        result["verification_status"] = "operational"
+        result["operational"] = True
+        result["version"] = playwright.chromium.name
+    except ImportError:
+        result.update({
+            "status": "missing", "discovery_status": "missing",
+            "verification_status": "not_found", "operational": False,
+            "details": "Playwright Python package is not installed.",
+        })
+    except Exception as exc:
+        result.update({
+            "verification_status": "failed", "operational": False,
+            "details": type(exc).__name__ + ": " + str(exc)[:300],
+        })
+    return result
 
 
 def check_environment(dependencies):
