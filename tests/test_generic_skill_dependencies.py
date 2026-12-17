@@ -100,6 +100,23 @@ class GenericSkillDependencyTests(unittest.TestCase):
         self.assertIsNone(result["operational"])
         self.assertEqual(result["verification_status"], "unsupported_probe")
 
+    def test_chromium_probe_uses_playwright_launch_check(self):
+        with patch(
+            "engine.runtime.environment_checker._playwright_chromium_probe",
+            return_value={
+                "name": "chromium",
+                "probe": "playwright_chromium_launch",
+                "verification_status": "operational",
+                "operational": True,
+            },
+        ) as launch_probe, patch(
+            "engine.runtime.environment_checker.shutil.which"
+        ) as which:
+            result = _probe("chromium")
+        launch_probe.assert_called_once_with("chromium")
+        which.assert_not_called()
+        self.assertEqual(result["probe"], "playwright_chromium_launch")
+
 
 if __name__ == "__main__":
     unittest.main()
