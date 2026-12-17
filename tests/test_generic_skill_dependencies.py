@@ -2,7 +2,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from engine.runtime.environment_checker import _probe
+from engine.runtime.environment_checker import _probe, check_skill_environment
 from engine.runtime.skill_analyzer import analyze_skill_data
 
 
@@ -256,6 +256,64 @@ class GenericSkillDependencyTests(unittest.TestCase):
         self.assertEqual(dependencies["ffprobe"]["requirement"], "explicitly_required")
         self.assertEqual(dependencies["cairosvg"]["requirement"], "explicitly_required")
         self.assertEqual(dependencies["pillow"]["requirement"], "explicitly_required")
+
+
+    def test_analyzed_skill_dependencies_flow_into_read_only_environment_check(self):
+        analysis = analyze_skill_data({
+            "ok": True,
+            "skill_id": "motion-comic-integration",
+            "skill_md": "# Motion comic\nThe renderer requires FFmpeg and ffprobe.",
+            "files": [
+                {
+                    "path": "SKILL.md",
+                    "kind": "text",
+                    "content": (
+                        "# Motion comic\n"
+                        "The renderer requires FFmpeg and ffprobe.\n"
+                        "CairoSVG converts SVGs and Pillow encodes frames.\n"
+                    ),
+                },
+                {
+                    "path": "requirements.txt",
+                    "kind": "text",
+                    "content": "CairoSVG>=2.7\nPillow>=10\n",
+                },
+            ],
+        })
+
+        expected = {"ffmpeg", "ffprobe", "cairosvg", "pillow"}
+        declared = {
+            item["name"]
+            for group in ("explicit", "optional", "unverified")
+            for item in analysis["dependency_assessment"][group]
+        }
+        self.assertTrue(expected.issubset(declared))
+
+        def safe_probe(name):
+            return {
+                "name": name,
+                "status": "available" if name in {"ffmpeg", "ffprobe"} else "unknown",
+                "discovery_status": "discovered" if name in {"ffmpeg", "ffprobe"} else "unknown",
+                "verification_status": "operational" if name in {"ffmpeg", "ffprobe"} else "unsupported_probe",
+                "operational": True if name in {"ffmpeg", "ffprobe"} else None,
+                "probe": "test_safe_probe",
+                "version": None,
+            }
+
+        with patch(
+            "engine.runtime.environment_checker._probe",
+            side_effect=safe_probe,
+        ) as probe:
+            report = check_skill_environment(analysis)
+
+        checked = {call.args[0] for call in probe.call_args_list}
+        self.assertTrue(expected.issubset(checked))
+        self.assertEqual(report["summary"]["total"], len(checked))
+        self.assertEqual(report["summary"]["operational"], 2)
+        self.assertEqual(report["summary"]["unknown"], 2)
+        self.assertTrue(report["read_only"])
+        self.assertFalse(report["installed_anything"])
+        self.assertFalse(report["executed_skill_code"])
 
 
 if __name__ == "__main__":
