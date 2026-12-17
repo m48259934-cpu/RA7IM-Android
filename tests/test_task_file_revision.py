@@ -105,6 +105,11 @@ class TaskFileRevisionTests(unittest.TestCase):
 
 
     def test_revision_blocks_finalization_until_affected_stages_are_reverified(self):
+        with self.controller._lock:
+            task = self.controller._get_task(self.task_id)
+            task["plan"]["execution_preparation"]["execution_manifest"] = []
+            task["execution_progress"] = []
+            self.controller._persist_task(task)
         read = self._read()
         self._revise(read["sha256"])
         self.controller.transition(self.task_id, "verifying")
