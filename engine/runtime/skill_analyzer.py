@@ -29,6 +29,7 @@ DEPENDENCY_PATTERNS = [
     ("playwright", r"\bplaywright\b"),
     ("chromium", r"\bchromium\b"),
     ("faster-whisper", r"\bfaster[-_]whisper\b"),
+    ("fonts-noto-core", r"\bfonts-noto-core\b"),
     ("node.js", r"\bnode(?:\.js)?\b"),
     ("npm", r"\bnpm\b"),
     ("git", r"\bgit\b"),
@@ -710,13 +711,33 @@ def analyze_skill_data(data):
             item["text"] for item in dependency.get("evidence", [])
         )
 
-        if optional_pattern.search(evidence_text):
+        declared_in_requirements = any(
+            source.replace("\\", "/").rsplit("/", 1)[-1].lower()
+            in {"requirements.txt", "requirements-dev.txt"}
+            for source in dependency.get("sources", [])
+        )
+        runtime_evidence = (
+            name == "ffmpeg"
+            and re.search(
+                r"(?i)(?:with|using|requires?)\\s+ffmpeg\\b|"
+                r"ffmpeg\\s+(?:only|required)|مع\\s*ffmpeg|ffmpeg\\s+فقط",
+                evidence_text,
+            )
+        ) or (
+            name == "chromium"
+            and re.search(
+                r"(?i)playwright.{0,40}chromium|chromium.{0,40}(?:launch|browser)",
+                evidence_text,
+            )
+        )
+
+        if optional_pattern.search(evidence_text) or name == "fonts-noto-core":
             requirement = "optional"
-        elif required_pattern.search(evidence_text):
+        elif required_pattern.search(evidence_text) or declared_in_requirements or runtime_evidence:
             requirement = "explicitly_required"
         elif (
             name == "python"
-            and re.search(r"(?i)python\s+3\.10\+.*included project tools", evidence_text)
+            and re.search(r"(?i)python\\s+3\\.10\\+.*included project tools", evidence_text)
         ):
             requirement = "explicitly_required"
         else:
