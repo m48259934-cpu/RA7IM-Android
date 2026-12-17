@@ -161,5 +161,42 @@ class ReferencedSkillAnalysisTests(unittest.TestCase):
         self.assertTrue(any("افتح الصورة" in item for item in quality_text))
 
 
+    def test_requirement_manifest_can_document_a_fallback_dependency_as_optional(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "optional-transcriber",
+            "skill_md": (
+                "# Optional transcription backend\\n"
+                "faster-whisper is optional; when unavailable, use the "
+                "FFmpeg and NumPy fallback.\\n"
+            ),
+            "files": [
+                {
+                    "path": "SKILL.md",
+                    "kind": "text",
+                    "content": (
+                        "# Optional transcription backend\\n"
+                        "faster-whisper is optional; when unavailable, use the "
+                        "FFmpeg and NumPy fallback.\\n"
+                    ),
+                },
+                {
+                    "path": "requirements.txt",
+                    "kind": "text",
+                    "content": "numpy\\nplaywright\\nfaster-whisper\\n",
+                },
+            ],
+        })
+
+        dependencies = {item["name"]: item for item in result["dependencies"]}
+        self.assertEqual(
+            dependencies["faster-whisper"]["requirement"], "optional"
+        )
+        self.assertNotIn(
+            "faster-whisper",
+            {item["name"] for item in result["dependency_assessment"]["explicit"]},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
