@@ -161,5 +161,6 @@ def inspect_task_image(task_id, path):
 TOOLS = {
     "write_task_file": write_task_file,
     "read_task_file": read_task_file,
-    "list_task_files": list_task_files,\n    "inspect_task_image": inspect_task_image,
+    "list_task_files": list_task_files,
+    "inspect_task_image": inspect_task_image,
 }
