@@ -1,6 +1,12 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from engine.runtime.execution_engine import _parse_command
+from engine.runtime.execution_engine import (
+    _parse_command, prepare_execution, validate_execution_manifest,
+)
+from engine.runtime.execution_runner import run_skill_command
 
 
 class StdoutRedirectionParsingTests(unittest.TestCase):
@@ -39,6 +45,60 @@ class StdoutRedirectionParsingTests(unittest.TestCase):
         ):
             with self.subTest(command=command), self.assertRaises(ValueError):
                 _parse_command(command)
+
+    def test_manifest_stores_and_revalidates_stdout_target(self):
+        plan = {
+            "ok": True,
+            "status": "ready_for_review",
+            "stages": [{"title": "Transcribe"}],
+            "commands": [{
+                "command": "python scripts/transcribe.py > ../work/words.json",
+                "category": "production_candidate",
+                "stage_id": "stage_001",
+            }],
+        }
+        preparation = prepare_execution(plan)
+        self.assertTrue(preparation["execution_ready"])
+        self.assertEqual(
+            preparation["execution_manifest"][0]["stdout_path"],
+            "work/words.json",
+        )
+        plan["execution_preparation"] = preparation
+        self.assertTrue(validate_execution_manifest(plan)["ok"])
+        plan["execution_preparation"]["execution_manifest"][0]["stdout_path"] = "outputs/forged.json"
+        with self.assertRaises(ValueError):
+            validate_execution_manifest(plan)
+
+    def test_runner_writes_utf8_stdout_to_new_task_file(self):
+        with TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "skill").mkdir()
+            (workspace / "work").mkdir()
+            with patch("engine.runtime.execution_runner.get_workspace", return_value=workspace):
+                result = run_skill_command(
+                    "a" * 32, ["python", "-c", "print('مرحبا')"],
+                    cwd="skill", stdout_path="work/result.txt",
+                )
+            self.assertTrue(result["ok"])
+            self.assertEqual((workspace / "work" / "result.txt").read_text(encoding="utf-8"), "مرحبا\\n")
+
+    def test_runner_refuses_existing_target_before_command_execution(self):
+        with TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "skill").mkdir()
+            (workspace / "work").mkdir()
+            target = workspace / "work" / "existing.txt"
+            target.write_text("keep", encoding="utf-8")
+            marker = workspace / "work" / "should-not-exist.txt"
+            with patch("engine.runtime.execution_runner.get_workspace", return_value=workspace):
+                with self.assertRaises(ValueError):
+                    run_skill_command(
+                        "a" * 32,
+                        ["python", "-c", f"open({str(marker)!r}, 'w').write('ran')"],
+                        cwd="skill", stdout_path="work/existing.txt",
+                    )
+            self.assertEqual(target.read_text(encoding="utf-8"), "keep")
+            self.assertFalse(marker.exists())
 
 
 if __name__ == "__main__":
