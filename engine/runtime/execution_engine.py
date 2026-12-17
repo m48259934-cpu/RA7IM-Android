@@ -47,9 +47,28 @@ def prepare_execution(plan):
         return {"ok": True, "status": "needs_stage_definition",
                 "reasons": ["No valid documented stages."],
                 "execution_ready": False, "commands_executable": False}
-    if not isinstance(commands, list) or not commands or len(commands) > 30:
+    if not isinstance(commands, list) or not commands:
         return {"ok": True, "status": "needs_commands",
                 "reasons": ["No direct documented commands were found."],
+                "execution_ready": False, "commands_executable": False}
+
+    production_commands = [
+        item for item in commands
+        if isinstance(item, dict)
+        and item.get("category") == "production_candidate"
+    ]
+    excluded_commands = [
+        item for item in commands
+        if not isinstance(item, dict)
+        or item.get("category") != "production_candidate"
+    ]
+    if not production_commands:
+        return {"ok": True, "status": "unsupported_commands",
+                "reasons": ["No commands were approved as production candidates."],
+                "execution_ready": False, "commands_executable": False}
+    if len(production_commands) > 30:
+        return {"ok": True, "status": "unsupported_commands",
+                "reasons": ["The production command count exceeds the allowed limit."],
                 "execution_ready": False, "commands_executable": False}
 
     manifest = []
@@ -60,7 +79,7 @@ def prepare_execution(plan):
     }
     blocked = {"sh", "bash", "dash", "zsh", "fish", "busybox", "su", "sudo"}
     try:
-        for i, item in enumerate(commands, 1):
+        for i, item in enumerate(production_commands, 1):
             raw = item.get("command") if isinstance(item, dict) else None
             if not isinstance(raw, str) or not raw.strip() or len(raw) > 2000:
                 raise ValueError(f"Invalid command {i}")
@@ -100,6 +119,18 @@ def prepare_execution(plan):
         "ok": True, "status": "ready", "stages": normalized,
         "stage_count": len(normalized), "command_count": len(manifest),
         "execution_manifest": manifest,
+        "excluded_commands": [
+            {
+                "command": str(item.get("command", ""))[:2000]
+                if isinstance(item, dict) else "",
+                "category": str(item.get("category", "invalid"))
+                if isinstance(item, dict) else "invalid",
+                "reason": str(item.get("classification_reason", "Not eligible for production execution"))[:500]
+                if isinstance(item, dict) else "Invalid command record",
+            }
+            for item in excluded_commands
+        ],
+        "excluded_command_count": len(excluded_commands),
         "execution_ready": True, "commands_executable": True,
         "execution_authorized": False, "executed_skill_code": False,
         "commands_executed": False, "installed_anything": False
@@ -124,8 +155,15 @@ def validate_execution_manifest(plan):
     stages = preparation.get("stages")
     if not isinstance(manifest, list) or not manifest or len(manifest) > 30:
         raise ValueError("Execution manifest is empty or invalid")
-    if not isinstance(commands, list) or len(commands) != len(manifest):
-        raise ValueError("Manifest does not match the reviewed command list")
+    if not isinstance(commands, list):
+        raise ValueError("Reviewed command list is invalid")
+    production_commands = [
+        item for item in commands
+        if isinstance(item, dict)
+        and item.get("category") == "production_candidate"
+    ]
+    if len(production_commands) != len(manifest):
+        raise ValueError("Manifest does not match reviewed production commands")
     if not isinstance(stages, list) or not stages:
         raise ValueError("Prepared stages are missing")
 
@@ -138,7 +176,7 @@ def validate_execution_manifest(plan):
 
     blocked = {"sh", "bash", "dash", "zsh", "fish", "busybox", "su", "sudo"}
     seen_orders = set()
-    for index, (entry, reviewed) in enumerate(zip(manifest, commands), 1):
+    for index, (entry, reviewed) in enumerate(zip(manifest, production_commands), 1):
         if not isinstance(entry, dict) or not isinstance(reviewed, dict):
             raise ValueError(f"Invalid manifest entry {index}")
         order = entry.get("order")
