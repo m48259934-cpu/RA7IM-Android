@@ -1,0 +1,98 @@
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from engine.runtime.execution_runner import run_skill_command
+
+
+class ExecutionRunnerEnvironmentTests(unittest.TestCase):
+    def _run(self, workspace, user_home, extra_env=None):
+        completed = subprocess.CompletedProcess(
+            args=["/usr/bin/python", "-V"],
+            returncode=0,
+            stdout="",
+            stderr="",
+        )
+        with patch(
+            "engine.runtime.execution_runner.get_workspace",
+            return_value=workspace,
+        ), patch(
+            "engine.runtime.execution_runner.shutil.which",
+            return_value="/usr/bin/python",
+        ), patch(
+            "engine.runtime.execution_runner.Path.home",
+            return_value=user_home,
+        ), patch(
+            "engine.runtime.execution_runner.subprocess.run",
+            return_value=completed,
+        ) as run, patch.dict(
+            "os.environ",
+            extra_env or {},
+            clear=False,
+        ):
+            result = run_skill_command(
+                "task", ["python", "-V"], cwd="skill"
+            )
+        self.assertTrue(result["ok"])
+        return run.call_args.kwargs["env"]
+
+    def test_task_local_playwright_cache_survives_isolated_home(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            task_cache = workspace / ".runtime_home" / ".cache" / "ms-playwright"
+            task_cache.mkdir(parents=True)
+            user_home = root / "user-home"
+            user_home.mkdir()
+
+            env = self._run(workspace, user_home)
+
+            self.assertEqual(
+                env["PLAYWRIGHT_BROWSERS_PATH"],
+                str(task_cache.resolve()),
+            )
+            self.assertEqual(env["HOME"], str(workspace / ".runtime_home"))
+
+    def test_existing_user_playwright_cache_is_preserved(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            user_home = root / "user-home"
+            user_cache = user_home / ".cache" / "ms-playwright"
+            user_cache.mkdir(parents=True)
+
+            env = self._run(workspace, user_home)
+
+            self.assertEqual(
+                env["PLAYWRIGHT_BROWSERS_PATH"],
+                str(user_cache.resolve()),
+            )
+
+    def test_configured_playwright_cache_takes_precedence(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            user_home = root / "user-home"
+            user_home.mkdir()
+            configured = root / "custom-browser-cache"
+            configured.mkdir()
+
+            env = self._run(
+                workspace,
+                user_home,
+                {"PLAYWRIGHT_BROWSERS_PATH": str(configured)},
+            )
+
+            self.assertEqual(
+                env["PLAYWRIGHT_BROWSERS_PATH"],
+                str(configured.resolve()),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
