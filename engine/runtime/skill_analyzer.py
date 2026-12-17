@@ -737,7 +737,7 @@ def analyze_skill_data(data):
             requirement = "explicitly_required"
         elif (
             name == "python"
-            and re.search(r"(?i)python\s+3\.10\\+.*included project tools", evidence_text)
+            and re.search(r"(?i)python\s+3\.10\+.*included project tools", evidence_text)
         ):
             requirement = "explicitly_required"
         else:
