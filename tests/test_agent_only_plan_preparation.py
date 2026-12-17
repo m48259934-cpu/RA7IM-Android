@@ -42,7 +42,7 @@ class AgentOnlyPlanPreparationTests(unittest.TestCase):
         }
         preparation = prepare_execution(plan)
         self.assertFalse(preparation["execution_ready"])
-        self.assertFalse(preparation["agent_actions_supported"])
+        self.assertNotIn("agent_actions_supported", preparation)
 
 
 if __name__ == "__main__":
