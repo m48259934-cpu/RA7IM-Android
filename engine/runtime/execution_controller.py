@@ -774,7 +774,7 @@ class ExecutionController:
             if not isinstance(approved_item, dict) or approved_item.get("order") != order:
                 raise ValueError("Approved manifest order is invalid")
 
-            for key in ("command", "stage_id", "argv", "cwd", "timeout"):
+            for key in ("command", "stage_id", "argv", "cwd", "timeout", "stdout_path"):
                 if key in approved_item and item.get(key) != approved_item.get(key):
                     raise PermissionError("Command differs from the approved manifest")
             if item.get("command") != approved_item.get("command"):
@@ -795,6 +795,7 @@ class ExecutionController:
                 "command": str(approved_item.get("command", ""))[:2000],
                 "source": approved_item.get("source"),
                 "line": approved_item.get("line"),
+                "stdout_path": approved_item.get("stdout_path"),
                 "status": "running",
                 "started_at": _now(),
             }
@@ -915,6 +916,7 @@ class ExecutionController:
                     or item.get("status") != "completed" or item.get("ok") is not True
                     or item.get("command") != approved.get("command")
                     or item.get("stage_id") != approved.get("stage_id")
+                    or item.get("stdout_path") != approved.get("stdout_path")
                 ):
                     raise PermissionError("Recorded commands do not match successful approved execution")
             task["execution_result"] = deepcopy(result)
@@ -1113,6 +1115,7 @@ class ExecutionController:
                     or item.get("ok") is not True
                     or item.get("stage_id") != expected.get("stage_id")
                     or item.get("command") != expected.get("command")
+                    or item.get("stdout_path") != expected.get("stdout_path")
                     or item.get("returncode") not in (None, 0)
                     or stage_status.get(expected.get("stage_id")) != "verified"
                 ):
