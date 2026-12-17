@@ -114,8 +114,6 @@ def validate_execution_manifest(plan):
 
     This is a pure validation function: it never runs commands.
     """
-    import shlex
-
     if not isinstance(plan, dict):
         raise ValueError("Execution plan is missing")
     preparation = plan.get("execution_preparation")
@@ -138,7 +136,6 @@ def validate_execution_manifest(plan):
     if len(stage_ids) != len(stages):
         raise ValueError("Prepared stage identities are invalid")
 
-    forbidden = set(";&|><`$\n\r")
     blocked = {"sh", "bash", "dash", "zsh", "fish", "busybox", "su", "sudo"}
     seen_orders = set()
     for index, (entry, reviewed) in enumerate(zip(manifest, commands), 1):
