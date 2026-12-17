@@ -83,6 +83,45 @@ def _safe_stdout_target(workspace, relative):
     return target
 
 
+def _add_termux_runtime_environment(env):
+    """Expose only trusted Termux runtime library/font paths to task processes."""
+    prefix_value = os.environ.get("PREFIX")
+    if not prefix_value:
+        return
+
+    prefix = Path(prefix_value)
+    try:
+        if not prefix.is_absolute() or prefix.is_symlink() or not prefix.is_dir():
+            return
+        resolved_prefix = prefix.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return
+
+    env["PREFIX"] = str(resolved_prefix)
+
+    # Termux native executables and Python extensions commonly depend on
+    # shared libraries under $PREFIX/lib. Do not inherit arbitrary
+    # LD_LIBRARY_PATH entries from the parent process.
+    library_dir = resolved_prefix / "lib"
+    if library_dir.is_dir() and not library_dir.is_symlink():
+        try:
+            env["LD_LIBRARY_PATH"] = str(library_dir.resolve(strict=True))
+        except (OSError, RuntimeError):
+            pass
+
+    # Fontconfig in Termux uses its own configuration tree. Preserve the
+    # trusted prefix paths so Chromium can render Arabic with installed fonts.
+    font_dir = resolved_prefix / "etc" / "fonts"
+    if font_dir.is_dir() and not font_dir.is_symlink():
+        try:
+            env["FONTCONFIG_PATH"] = str(font_dir.resolve(strict=True))
+            font_config = font_dir / "fonts.conf"
+            if font_config.is_file() and not font_config.is_symlink():
+                env["FONTCONFIG_FILE"] = str(font_config.resolve(strict=True))
+        except (OSError, RuntimeError):
+            pass
+
+
 def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=None):
     workspace = get_workspace(task_id)
 
@@ -125,6 +164,8 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
     }
+
+    _add_termux_runtime_environment(env)
 
     # A configured system Chromium may live outside PATH. Preserve only an
     # existing executable explicitly selected by the local environment.
