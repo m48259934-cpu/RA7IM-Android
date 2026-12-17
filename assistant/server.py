@@ -2543,7 +2543,7 @@ class Handler(BaseHTTPRequestHandler):
                 manifest = prep.get("execution_manifest")
                 progress = task.get("stage_progress")
                 commands = task.get("execution_progress")
-                if not isinstance(stages, list) or not stages or not isinstance(manifest, list) or not manifest:
+                if not isinstance(stages, list) or not stages or not isinstance(manifest, list):
                     raise ValueError("Task stages or execution manifest are missing")
                 if not isinstance(progress, list) or len(progress) != len(stages) or any(
                     not isinstance(item, dict) or item.get("status") != "verified" for item in progress
@@ -2560,11 +2560,15 @@ class Handler(BaseHTTPRequestHandler):
                 from engine.runtime.verification_engine import (
                     verify_workspace, verify_execution_result, verify_declared_outputs
                 )
+                agent_only = len(manifest) == 0
                 execution_result = {
                     "ok": True, "commands_total": len(manifest),
-                    "commands_run": len(successful), "commands_executed": True,
+                    "commands_run": len(successful),
+                    "commands_executed": not agent_only,
                     "results": successful,
                 }
+                if agent_only:
+                    execution_result["agent_stages_completed"] = len(stages)
                 controller.transition(task_id, "verifying")
                 try:
                     controller.record_execution_result(task_id, execution_result)
@@ -2572,7 +2576,22 @@ class Handler(BaseHTTPRequestHandler):
                     report = verify_workspace(workspace, plan.get("verification_baseline"))
                     if not isinstance(report, dict) or not isinstance(report.get("checks"), list):
                         raise ValueError("Workspace verification returned an invalid report")
-                    report["checks"].append(verify_execution_result(execution_result))
+                    if agent_only:
+                        report["checks"].append({
+                            "id": "agent_stages_completed",
+                            "passed": all(
+                                isinstance(item, dict)
+                                and item.get("status") == "verified"
+                                and isinstance(item.get("result"), dict)
+                                and item["result"].get("ok") is True
+                                and isinstance(item.get("verification"), dict)
+                                and item["verification"].get("passed") is True
+                                for item in progress
+                            ),
+                            "evidence": f"{len(progress)} of {len(stages)} agent stages have verified results",
+                        })
+                    else:
+                        report["checks"].append(verify_execution_result(execution_result))
                     evidence = report.get("evidence") or {}
                     output_check = verify_declared_outputs(
                         workspace, plan.get("outputs", []), evidence.get("changed_files", [])

@@ -307,7 +307,24 @@ class ExecutionController:
                 execution = task.get("execution_result")
                 verification = task.get("verification_result")
 
-                execution_ok = (
+                manifest = (
+                    task.get("plan", {}).get("execution_preparation", {}).get("execution_manifest")
+                    if isinstance(task.get("plan"), dict) else None
+                )
+                stages = task.get("stage_progress")
+                all_stages_verified = (
+                    isinstance(stages, list) and bool(stages)
+                    and all(
+                        isinstance(stage, dict)
+                        and stage.get("status") == "verified"
+                        and isinstance(stage.get("result"), dict)
+                        and stage["result"].get("ok") is True
+                        and isinstance(stage.get("verification"), dict)
+                        and stage["verification"].get("passed") is True
+                        for stage in stages
+                    )
+                )
+                command_execution_ok = (
                     isinstance(execution, dict)
                     and execution.get("ok") is True
                     and execution.get("commands_executed") is True
@@ -318,6 +335,17 @@ class ExecutionController:
                     and not isinstance(execution.get("commands_run"), bool)
                     and execution["commands_run"] == execution["commands_total"]
                 )
+                agent_only_execution_ok = (
+                    isinstance(execution, dict)
+                    and execution.get("ok") is True
+                    and execution.get("commands_executed") is False
+                    and execution.get("commands_total") == 0
+                    and execution.get("commands_run") == 0
+                    and execution.get("agent_stages_completed") == len(stages or [])
+                    and manifest == []
+                    and all_stages_verified
+                )
+                execution_ok = command_execution_ok or agent_only_execution_ok
 
                 checks = (
                     verification.get("checks")
@@ -883,17 +911,19 @@ class ExecutionController:
                 raise ValueError(f"Execution result requires boolean {field}")
         total = result.get("commands_total")
         ran = result.get("commands_run")
+        executed = result.get("commands_executed")
         if (
-            not isinstance(total, int) or isinstance(total, bool) or total < 1
-            or not isinstance(ran, int) or isinstance(ran, bool) or ran < 0
-            or ran > total
+            not isinstance(total, int) or isinstance(total, bool) or total < 0
+            or not isinstance(ran, int) or isinstance(ran, bool)
+            or ran < 0 or ran > total
+            or not isinstance(executed, bool)
         ):
             raise ValueError("Execution command totals are invalid")
-        if result.get("ok") is not True or ran != total or result.get("commands_executed") is not True:
-            raise PermissionError("Only a fully successful execution can be finalized")
         results = result.get("results")
         if not isinstance(results, list) or len(results) != total:
             raise ValueError("Execution result details do not match command totals")
+        if result.get("ok") is not True or ran != total:
+            raise PermissionError("Only a fully successful execution can be finalized")
         with self._lock:
             task = self._get_task(task_id)
             if task.get("state") != "verifying" or task.get("execution_authorized") is not True:
@@ -904,6 +934,35 @@ class ExecutionController:
             progress = task.get("execution_progress")
             if not isinstance(manifest, list) or len(manifest) != total:
                 raise ValueError("Execution totals differ from the approved manifest")
+            if total == 0:
+                stage_progress = task.get("stage_progress")
+                if (
+                    executed is not False or manifest != [] or progress not in (None, [])
+                    or not isinstance(stage_progress, list) or not stage_progress
+                    or result.get("agent_stages_completed") != len(stage_progress)
+                    or any(
+                        not isinstance(stage, dict)
+                        or stage.get("status") != "verified"
+                        or not isinstance(stage.get("result"), dict)
+                        or stage["result"].get("ok") is not True
+                        or not isinstance(stage.get("verification"), dict)
+                        or stage["verification"].get("passed") is not True
+                        for stage in stage_progress
+                    )
+                ):
+                    raise PermissionError(
+                        "A zero-command task requires every agent stage to be verified."
+                    )
+                task["execution_result"] = deepcopy(result)
+                task["executed_skill_code"] = False
+                self._event(task, "execution_result_recorded", {
+                    "commands_executed": False, "success": True,
+                    "agent_stages_completed": len(stage_progress),
+                })
+                self._persist_task(task)
+                return deepcopy(task)
+            if executed is not True:
+                raise PermissionError("A command manifest requires successful command execution")
             if not isinstance(progress, list) or len(progress) != total:
                 raise ValueError("Recorded command progress is incomplete")
             recorded = {item.get("order"): item for item in progress if isinstance(item, dict)}
