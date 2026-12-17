@@ -55,11 +55,13 @@ def execute_manifest_by_stage(task_id, plan, controller, runner, workspace, snap
         for item in items:
             controller.record_command_started(task_id, item)
             try:
-                result = runner(
-                    task_id, item["argv"], cwd=item.get("cwd", "skill"),
-                    timeout=item.get("timeout", 300),
-                    stdout_path=item.get("stdout_path"),
-                )
+                runner_kwargs = {
+                    "cwd": item.get("cwd", "skill"),
+                    "timeout": item.get("timeout", 300),
+                }
+                if item.get("stdout_path") is not None:
+                    runner_kwargs["stdout_path"] = item["stdout_path"]
+                result = runner(task_id, item["argv"], **runner_kwargs)
             except Exception as exc:
                 result = {
                     "ok": False, "returncode": None,
@@ -183,13 +185,13 @@ def execute_single_stage(
     for item in items:
         controller.record_command_started(task_id, item)
         try:
-            result = runner(
-                task_id,
-                item["argv"],
-                cwd=item.get("cwd", "skill"),
-                timeout=item.get("timeout", 300),
-                stdout_path=item.get("stdout_path"),
-            )
+            runner_kwargs = {
+                "cwd": item.get("cwd", "skill"),
+                "timeout": item.get("timeout", 300),
+            }
+            if item.get("stdout_path") is not None:
+                runner_kwargs["stdout_path"] = item["stdout_path"]
+            result = runner(task_id, item["argv"], **runner_kwargs)
         except Exception as exc:
             result = {
                 "ok": False, "returncode": None,
