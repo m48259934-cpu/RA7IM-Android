@@ -187,6 +187,57 @@ class StageExecutionTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(observed.get("stdout_path"), "work/result.json")
 
+
+    def test_transcription_output_is_created_and_stage_is_verified(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from engine.runtime.verification_engine import snapshot_workspace
+
+        with TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "skill").mkdir()
+            (workspace / "work").mkdir()
+            plan = {"execution_preparation": {
+                "stages": [{"stage_id": "stage_001"}],
+                "execution_manifest": [{
+                    "order": 1,
+                    "stage_id": "stage_001",
+                    "command": (
+                        "python scripts/transcribe.py ../inputs/voice.mp3 "
+                        "../work/script.txt > ../work/words.json"
+                    ),
+                    "argv": [
+                        "python", "scripts/transcribe.py",
+                        "../inputs/voice.mp3", "../work/script.txt",
+                    ],
+                    "stdout_path": "work/words.json",
+                }],
+            }}
+            controller = FakeController()
+            observed = {}
+
+            def runner(task_id, argv, **kwargs):
+                observed.update(kwargs)
+                target = workspace / kwargs["stdout_path"]
+                target.write_text(
+                    '{"words":[{"word":"hello","start":0.0,"end":0.3}]}',
+                    encoding="utf-8",
+                )
+                return {"ok": True, "returncode": 0}
+
+            result = execute_single_stage(
+                "task", plan, "stage_001", controller, runner,
+                workspace, snapshot_workspace,
+            )
+
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(observed["stdout_path"], "work/words.json")
+            self.assertTrue((workspace / "work/words.json").is_file())
+            self.assertIn(
+                ("stage_verified", "stage_001", True),
+                controller.events,
+            )
+
     def test_no_stdout_target_does_not_add_runner_keyword(self):
         controller = FakeController()
         observed = {}
