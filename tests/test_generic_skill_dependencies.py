@@ -122,22 +122,22 @@ class GenericSkillDependencyTests(unittest.TestCase):
         result = analyze_skill_data({
             "ok": True,
             "skill_id": "video-skill",
-            "skill_md": "# Video skill\\nUse faster-whisper when available; otherwise use the fallback.",
+            "skill_md": "# Video skill\nUse faster-whisper when available; otherwise use the fallback.",
             "files": [
                 {
                     "path": "SKILL.md",
                     "kind": "text",
                     "content": (
-                        "# Video skill\\n"
-                        "The renderer requires FFmpeg and Playwright Chromium.\\n"
-                        "Use faster-whisper when available; otherwise use the fallback.\\n"
+                        "# Video skill\n"
+                        "The renderer requires FFmpeg and Playwright Chromium.\n"
+                        "Use faster-whisper when available; otherwise use the fallback.\n"
                         "Install fonts-noto-core if Arabic glyphs are missing."
                     ),
                 },
                 {
                     "path": "requirements.txt",
                     "kind": "text",
-                    "content": "numpy\\nplaywright\\nfaster-whisper\\n",
+                    "content": "numpy\nplaywright\nfaster-whisper\n",
                 },
             ],
         })
