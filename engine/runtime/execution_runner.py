@@ -126,6 +126,24 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
         "LC_ALL": "C.UTF-8",
     }
 
+    # A configured system Chromium may live outside PATH. Preserve only an
+    # existing executable explicitly selected by the local environment.
+    for variable in ("RA7IM_CHROMIUM_EXECUTABLE", "CHROMIUM_EXECUTABLE_PATH"):
+        configured = os.environ.get(variable)
+        if not configured:
+            continue
+        candidate = Path(configured)
+        try:
+            if (
+                candidate.is_absolute()
+                and candidate.is_file()
+                and not candidate.is_symlink()
+                and os.access(candidate, os.X_OK)
+            ):
+                env[variable] = str(candidate.resolve(strict=True))
+        except (OSError, RuntimeError):
+            continue
+
     # HOME is isolated per task, but Playwright may already have been installed
     # by the user or by an earlier approved setup step. Preserve only an
     # existing browser-cache directory so rendering can reuse that installation.
