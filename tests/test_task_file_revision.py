@@ -103,6 +103,27 @@ class TaskFileRevisionTests(unittest.TestCase):
         task = self.controller.get_task(self.task_id)
         self.assertEqual(task["stage_progress"][0]["status"], "verified")
 
+
+    def test_revision_blocks_finalization_until_affected_stages_are_reverified(self):
+        read = self._read()
+        self._revise(read["sha256"])
+        self.controller.transition(self.task_id, "verifying")
+        with self.assertRaisesRegex(PermissionError, "every agent stage"):
+            self.controller.record_execution_result(self.task_id, {
+                "ok": True,
+                "commands_total": 0,
+                "commands_run": 0,
+                "commands_executed": False,
+                "results": [],
+                "agent_stages_completed": 3,
+            })
+        task = self.controller.get_task(self.task_id)
+        self.assertIsNone(task.get("execution_result"))
+        self.assertEqual(
+            [item["status"] for item in task["stage_progress"]],
+            ["queued", "queued", "verified"],
+        )
+
     def test_only_artifacts_recorded_by_the_stage_can_be_revised(self):
         digest = self._read()["sha256"]
         with patch("tool.task_filesystem.get_workspace", return_value=self.root):
