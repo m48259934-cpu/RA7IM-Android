@@ -342,7 +342,7 @@ body{background:#212121!important}
   </div>
 </div>
 <input id="fileAudio" type="file" accept="audio/mpeg,audio/wav,audio/mp4,.mp3,.wav,.m4a" hidden onchange="attachFile(this)">
-<input id="fileSkill" type="file" accept="application/zip,application/x-zip-compressed,.zip" hidden onchange="attachFile(this)">
+<input id="fileSkill" type="file" accept="application/zip,application/x-zip-compressed,.zip,.skill" hidden onchange="attachFile(this)">
 <div class="modal-backdrop" id="settingsBackdrop" onclick="if(event.target===this)closeSettings()">
   <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal-head"><h2 id="settingsTitle">إعدادات RA7IM</h2><button class="icon-btn" onclick="closeSettings()" aria-label="إغلاق">×</button></div>
@@ -490,7 +490,7 @@ function toChatHistoryMessage(item){
 }
 function render(){
  const root=document.getElementById('conversation');root.replaceChildren();
- if(!current.length){const w=document.createElement('div');w.className='welcome';const logo=document.createElement('div');logo.className='hero-mark';logo.innerHTML=ra7imLogo();const h=document.createElement('h1');h.textContent='كيف يمكنني مساعدتك؟';const p=document.createElement('p');p.textContent='اسأل، أنشئ، حلّل، أو ابدأ مهمة جديدة.';const grid=document.createElement('div');grid.className='suggestions';[['تحليل مهارة وتجهيز خطة','أرفق ملف ZIP للمهارة'],['العمل على ملف صوتي','أرفق ملفك الصوتي'],['إنشاء مشروع جديد','اكتب النتيجة التي تريدها'],['فحص ملفات مشروع','اطلب تحليل ملفاتك']].forEach(([a,b])=>{const x=document.createElement('button');x.className='suggestion';x.textContent=a;x.onclick=()=>{if(b.includes('ZIP'))chooseSkill();else if(b.includes('الصوتي'))chooseAudio();else{document.getElementById('prompt').value=b;document.getElementById('prompt').focus()}};grid.append(x)});w.append(logo,h,p,grid);root.append(w)}
+ if(!current.length){const w=document.createElement('div');w.className='welcome';const logo=document.createElement('div');logo.className='hero-mark';logo.innerHTML=ra7imLogo();const h=document.createElement('h1');h.textContent='كيف يمكنني مساعدتك؟';const p=document.createElement('p');p.textContent='اسأل، أنشئ، حلّل، أو ابدأ مهمة جديدة.';const grid=document.createElement('div');grid.className='suggestions';[['تحليل مهارة وتجهيز خطة','أرفق ملف ZIP أو SKILL للمهارة'],['العمل على ملف صوتي','أرفق ملفك الصوتي'],['إنشاء مشروع جديد','اكتب النتيجة التي تريدها'],['فحص ملفات مشروع','اطلب تحليل ملفاتك']].forEach(([a,b])=>{const x=document.createElement('button');x.className='suggestion';x.textContent=a;x.onclick=()=>{if(b.includes('ZIP'))chooseSkill();else if(b.includes('الصوتي'))chooseAudio();else{document.getElementById('prompt').value=b;document.getElementById('prompt').focus()}};grid.append(x)});w.append(logo,h,p,grid);root.append(w)}
  current.forEach((item,i)=>{
   if(item.type==='requirement_question'){renderRequirementQuestion(root,item,i);return}
   if(item.type==='execution_review'){renderExecutionReview(root,item,i);return}
@@ -519,7 +519,7 @@ async function attachFile(el){
   if(chatBusy){alert('انتظر انتهاء الرد الحالي.');el.value='';return}
 
   const file=el.files[0];
-  const zip=file.name.toLowerCase().endsWith('.zip');
+  const zip=/\.(zip|skill)$/i.test(file.name);
   const label=document.getElementById('attachment');
   let stage='بدء معالجة الملف';
 
