@@ -70,7 +70,7 @@ def _safe_stdout_target(workspace, relative):
     parts = Path(relative).parts
     if (len(parts) != 2 or parts[0] not in {"work", "outputs"}
             or parts[1] in {"", ".", ".."} or parts[1].startswith(".")
-            or "/" in parts[1] or "\\\\" in parts[1]):
+            or "/" in parts[1] or "\\" in parts[1]):
         raise ValueError("يُسمح بملف مباشر داخل work أو outputs فقط")
     parent = _safe_directory(workspace, parts[0])
     target = parent / parts[1]
