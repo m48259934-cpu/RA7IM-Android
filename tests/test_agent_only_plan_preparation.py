@@ -17,15 +17,12 @@ class AgentOnlyPlanPreparationTests(unittest.TestCase):
             ],
             "commands": [],
         }
-
         preparation = prepare_execution(plan)
-
         self.assertTrue(preparation["execution_ready"])
         self.assertFalse(preparation["commands_executable"])
         self.assertTrue(preparation["agent_actions_supported"])
         self.assertEqual(preparation["execution_manifest"], [])
         self.assertEqual(preparation["stage_count"], 2)
-
         plan["execution_preparation"] = preparation
         validation = validate_execution_manifest(plan)
         self.assertTrue(validation["ok"])
@@ -43,9 +40,7 @@ class AgentOnlyPlanPreparationTests(unittest.TestCase):
                 "stage_id": "stage_001",
             }],
         }
-
         preparation = prepare_execution(plan)
-
         self.assertFalse(preparation["execution_ready"])
         self.assertFalse(preparation["agent_actions_supported"])
 
