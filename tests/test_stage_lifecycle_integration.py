@@ -88,7 +88,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def runner(self, task_id, argv, cwd="skill", timeout=300):
+    def runner(self, task_id, argv, cwd="skill", timeout=300, stdout_path=None):
         if argv[0] == "fake-generate":
             output = self.workspace / "outputs" / "video.mp4"
             output.parent.mkdir(parents=True, exist_ok=True)
