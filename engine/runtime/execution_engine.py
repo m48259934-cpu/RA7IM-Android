@@ -1,5 +1,37 @@
 """Prepare a reviewable command manifest."""
 import shlex
+from pathlib import PurePosixPath
+
+
+def _parse_command(raw):
+    if not isinstance(raw, str) or not raw.strip() or len(raw) > 2000:
+        raise ValueError("Invalid command")
+    if any(char in raw for char in ";&|`$\\\n\r"):
+        raise ValueError("Unsupported shell syntax")
+    if raw.count(">") > 1:
+        raise ValueError("Only one stdout redirection is supported")
+    stdout_path = None
+    command_text = raw
+    if ">" in raw:
+        command_text, target_text = raw.split(">", 1)
+        if target_text.startswith(">") or command_text.rstrip().endswith("2"):
+            raise ValueError("Unsupported redirection")
+        targets = shlex.split(target_text)
+        if len(targets) != 1:
+            raise ValueError("stdout redirection requires one target")
+        target = PurePosixPath(targets[0])
+        if (target.is_absolute() or len(target.parts) != 3
+                or target.parts[0] != ".."
+                or target.parts[1] not in {"work", "outputs"}
+                or target.parts[2].startswith(".")
+                or not all(ch.isalnum() or ch in "._-" for ch in target.parts[2])):
+            raise ValueError("stdout target must be ../work/name or ../outputs/name")
+        stdout_path = target.parts[1] + "/" + target.parts[2]
+    argv = shlex.split(command_text)
+    if not argv or len(argv) > 80:
+        raise ValueError("Invalid command arguments")
+    return argv, stdout_path
+
 
 def prepare_execution(plan):
     if not isinstance(plan, dict) or plan.get("ok") is not True:
@@ -26,7 +58,6 @@ def prepare_execution(plan):
         for index, stage in enumerate(stages, 1)
         if isinstance(stage, dict)
     }
-    forbidden = set(";&|><`$")
     blocked = {"sh", "bash", "dash", "zsh", "fish", "busybox", "su", "sudo"}
     try:
         for i, item in enumerate(commands, 1):
@@ -38,9 +69,7 @@ def prepare_execution(plan):
             stage_id = item.get("stage_id")
             if not isinstance(stage_id, str) or stage_id not in allowed_stage_ids:
                 raise ValueError(f"Command {i} is not mapped to a documented stage")
-            if "\n" in raw or "\r" in raw or any(c in forbidden for c in raw):
-                raise ValueError(f"Unsupported shell syntax in command {i}")
-            argv = shlex.split(raw)
+            argv, stdout_path = _parse_command(raw)
             if not argv or len(argv) > 80 or argv[0].rsplit("/", 1)[-1].lower() in blocked:
                 raise ValueError(f"Unsupported executable in command {i}")
             manifest.append({
@@ -48,7 +77,7 @@ def prepare_execution(plan):
                 "source": str(item.get("source", ""))[:500],
                 "line": item.get("line"), "stage_id": stage_id,
                 "category": item.get("category"),
-                "cwd": "skill", "timeout": 300
+                "cwd": "skill", "timeout": 300, "stdout_path": stdout_path
             })
     except (ValueError, TypeError) as exc:
         return {"ok": True, "status": "unsupported_commands",
@@ -131,14 +160,14 @@ def validate_execution_manifest(plan):
             raise ValueError(f"Command {index} has an invalid stage association")
         if entry.get("category") != "production_candidate":
             raise ValueError(f"Manifest command {index} has an invalid category")
-        if any(char in raw for char in forbidden):
-            raise ValueError(f"Command {index} contains unsupported shell syntax")
         try:
-            argv = shlex.split(raw)
+            argv, stdout_path = _parse_command(raw)
         except ValueError as exc:
-            raise ValueError(f"Command {index} cannot be parsed") from exc
+            raise ValueError(f"Command {index} cannot be parsed: {exc}") from exc
         if not argv or entry.get("argv") != argv:
             raise ValueError(f"Manifest argv {index} differs from reviewed command")
+        if entry.get("stdout_path") != stdout_path:
+            raise ValueError(f"Manifest stdout target {index} differs from reviewed command")
         if argv[0].rsplit("/", 1)[-1].lower() in blocked:
             raise ValueError(f"Command {index} uses a blocked shell executable")
         if entry.get("cwd") != "skill":
