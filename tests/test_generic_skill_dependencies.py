@@ -118,5 +118,38 @@ class GenericSkillDependencyTests(unittest.TestCase):
         self.assertEqual(result["probe"], "playwright_chromium_launch")
 
 
+    def test_requirements_manifest_marks_dependencies_required_unless_docs_mark_optional(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "video-skill",
+            "skill_md": "# Video skill\\nUse faster-whisper when available; otherwise use the fallback.",
+            "files": [
+                {
+                    "path": "SKILL.md",
+                    "kind": "text",
+                    "content": (
+                        "# Video skill\\n"
+                        "The renderer requires FFmpeg and Playwright Chromium.\\n"
+                        "Use faster-whisper when available; otherwise use the fallback.\\n"
+                        "Install fonts-noto-core if Arabic glyphs are missing."
+                    ),
+                },
+                {
+                    "path": "requirements.txt",
+                    "kind": "text",
+                    "content": "numpy\\nplaywright\\nfaster-whisper\\n",
+                },
+            ],
+        })
+
+        requirements = {item["name"]: item["requirement"] for item in result["dependencies"]}
+        self.assertEqual(requirements["numpy"], "explicitly_required")
+        self.assertEqual(requirements["playwright"], "explicitly_required")
+        self.assertEqual(requirements["faster-whisper"], "optional")
+        self.assertEqual(requirements["ffmpeg"], "explicitly_required")
+        self.assertEqual(requirements["chromium"], "explicitly_required")
+        self.assertEqual(requirements["fonts-noto-core"], "optional")
+
+
 if __name__ == "__main__":
     unittest.main()
