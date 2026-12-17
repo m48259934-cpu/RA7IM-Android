@@ -2433,6 +2433,35 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return result
 
+            def complete_agent_stage_handler(task_id, stage_id, summary, artifacts=None):
+                task = controller.get_task(task_id)
+                if task.get("execution_authorized") is not True:
+                    raise PermissionError("Explicit user approval is required")
+                plan = task.get("plan") or {}
+                preparation = plan.get("execution_preparation") or {}
+                prepared_stages = preparation.get("stages") or []
+                stage_matches = [
+                    item for item in prepared_stages
+                    if isinstance(item, dict) and item.get("stage_id") == stage_id
+                ]
+                if len(stage_matches) != 1:
+                    raise ValueError("تعريف المرحلة غير موجود أو ملتبس")
+                stage_source = stage_matches[0].get("source")
+                if not isinstance(stage_source, str) or not stage_source.strip():
+                    raise PermissionError("لا يوجد ملف تعليمات موثق لهذه المرحلة")
+                _require_complete_task_skill_read(
+                    request_state["task_skill_reads"], task_id, stage_source
+                )
+                from engine.runtime.skill_workspace import get_workspace
+                from engine.runtime.verification_engine import snapshot_workspace
+                from engine.runtime.stage_execution import complete_agent_stage
+                return complete_agent_stage(
+                    task_id=task_id, plan=plan, stage_id=stage_id,
+                    summary=summary, artifacts=artifacts,
+                    controller=controller, workspace=get_workspace(task_id),
+                    snapshotter=snapshot_workspace,
+                )
+
             def execute_skill_stage_handler(task_id, stage_id):
                 task = controller.get_task(task_id)
                 if task.get("execution_authorized") is not True:
@@ -2583,6 +2612,7 @@ class Handler(BaseHTTPRequestHandler):
                 "read_skill_source_file": read_skill_source_handler,
                 "read_task_skill_file": read_skill_handler,
                 "execute_skill_stage": execute_skill_stage_handler,
+                "complete_agent_stage": complete_agent_stage_handler,
                 "verify_skill_task": verify_skill_task_handler,
                 "list_engine_files": list_engine_files,
                 "read_engine_file": read_engine_file,
