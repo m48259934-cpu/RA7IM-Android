@@ -996,6 +996,33 @@ class ExecutionController:
             if task.get("state") != "verifying":
                 raise ValueError("Task is not in the verification phase")
 
+            # Final verification is not allowed to bypass the per-stage
+            # verification loop. Every documented stage must have a successful
+            # execution result and an explicit passing verification record.
+            stage_progress = task.get("stage_progress")
+            if not isinstance(stage_progress, list) or not stage_progress:
+                raise PermissionError(
+                    "Final verification requires recorded stage progress."
+                )
+            for stage in stage_progress:
+                if not isinstance(stage, dict):
+                    raise PermissionError("Stage progress contains an invalid entry.")
+                if stage.get("status") != "verified":
+                    raise PermissionError(
+                        "Final verification requires every stage to be verified."
+                    )
+                stage_result = stage.get("result")
+                stage_verification = stage.get("verification")
+                if not (
+                    isinstance(stage_result, dict)
+                    and stage_result.get("ok") is True
+                    and isinstance(stage_verification, dict)
+                    and stage_verification.get("passed") is True
+                ):
+                    raise PermissionError(
+                        "A stage is missing successful execution or verification evidence."
+                    )
+
             task["verification_result"] = deepcopy(result)
             self._event(task, "verification_result_recorded", {
                 "success": result["ok"],
