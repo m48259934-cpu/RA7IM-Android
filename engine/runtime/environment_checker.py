@@ -14,10 +14,7 @@ DEPENDENCY_PROBES = {
     "pip": {"type": "python_module_command", "module": "pip"},
     "numpy": {"type": "numpy_runtime", "module": "numpy"},
     "playwright": {"type": "module", "module": "playwright"},
-    "chromium": {
-        "type": "executable",
-        "names": ["chromium", "chromium-browser", "chrome"],
-    },
+    "chromium": {"type": "playwright_chromium"},
     "faster-whisper": {
         "type": "faster_whisper_import",
         "module": "faster_whisper",
