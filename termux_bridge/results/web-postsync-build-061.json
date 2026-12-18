@@ -1,0 +1,14 @@
+{
+  "job_id": "web-postsync-build-061",
+  "status": "completed",
+  "result": {
+    "ok": false,
+    "returncode": 127,
+    "command": [
+      "npm",
+      "run",
+      "build"
+    ],
+    "output": "\nnpm notice run ra7im-web@0.0.0 build\nnpm notice run tsc -b && vite build\nsh: 1: tsc: not found\n"
+  }
+}
