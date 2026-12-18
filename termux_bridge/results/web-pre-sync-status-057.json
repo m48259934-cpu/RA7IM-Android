@@ -1,0 +1,15 @@
+{
+  "job_id": "web-pre-sync-status-057",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "returncode": 0,
+    "command": [
+      "git",
+      "status",
+      "--short",
+      "--branch"
+    ],
+    "output": "## HEAD (no branch)\n\n"
+  }
+}
