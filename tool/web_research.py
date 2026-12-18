@@ -100,7 +100,7 @@ def _request_once(url, timeout=DEFAULT_TIMEOUT, max_bytes=MAX_RESPONSE_BYTES):
     connection_class = _PinnedHTTPSConnection if scheme == "https" else _PinnedHTTPConnection
     connection = connection_class(host, port, address, timeout)
     try:
-        connection.putrequest("GET", target, skip_accept_encoding=True)
+        connection.putrequest("GET", target, skip_host=True, skip_accept_encoding=True)
         connection.putheader("Host", host_header)
         connection.putheader("User-Agent", USER_AGENT)
         connection.putheader("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9")
