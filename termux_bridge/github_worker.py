@@ -32,8 +32,55 @@ def safe_path(value):
     if not value or any(x.startswith(".") for x in Path(value).parts): raise ValueError("Hidden path denied")
     return p
 
+def apply_ocr_fix():
+    server=safe_path("assistant/server.py")
+    tests=safe_path("tests/test_document_extraction.py")
+    source=server.read_text(encoding="utf-8")
+    test_source=tests.read_text(encoding="utf-8")
+    old="def _ocr_pdf_pages(data, page_indexes):\n    # OCR only scanned/near-empty PDF pages when Termux OCR tools are installed.\n"
+    new=old+"    deadline = time.monotonic() + 60.0\n"
+    if "deadline = time.monotonic() + 60.0" not in source:
+        if source.count(old)!=1: raise ValueError("OCR function anchor not unique; no files changed")
+        source=source.replace(old,new,1)
+    test_marker="    def test_ocr_is_optional_when_system_tools_are_missing(self):\n        with patch('assistant.server.shutil.which', return_value=None):\n            self.assertEqual(_ocr_pdf_pages(b'%PDF-test', [0]), {})\n"
+    additions="""
+
+    def test_ocr_executes_pdf_conversion_and_tesseract(self):
+        from pathlib import Path
+        from subprocess import CompletedProcess
+        def fake_run(command, **kwargs):
+            if command[1:] == ['--list-langs']:
+                return CompletedProcess(command, 0, stdout='List of available languages (1):\\neng\\n', stderr='')
+            if command[0].endswith('pdftoppm'):
+                Path(command[-1] + '.png').write_bytes(b'fake image')
+                return CompletedProcess(command, 0, stdout=b'', stderr=b'')
+            return CompletedProcess(command, 0, stdout='recognized text\\n', stderr='')
+        with patch('assistant.server.shutil.which', side_effect=['/usr/bin/pdftoppm', '/usr/bin/tesseract']), \\
+             patch('assistant.server.subprocess.run', side_effect=fake_run):
+            self.assertEqual(_ocr_pdf_pages(b'%PDF-test', [0]), {0: 'recognized text'})
+
+    def test_ocr_stops_when_global_deadline_is_exhausted(self):
+        with patch('assistant.server.shutil.which', side_effect=['/usr/bin/pdftoppm', '/usr/bin/tesseract']), \\
+             patch('assistant.server.time.monotonic', side_effect=[0.0, 61.0]), \\
+             patch('assistant.server.subprocess.run') as run:
+            self.assertEqual(_ocr_pdf_pages(b'%PDF-test', [0]), {})
+            run.assert_not_called()
+"""
+    if "def test_ocr_executes_pdf_conversion_and_tesseract" not in test_source:
+        if test_source.count(test_marker)!=1: raise ValueError("OCR test anchor not unique; no files changed")
+        test_source=test_source.replace(test_marker,test_marker+additions,1)
+    tmp_server=server.with_name(server.name+".ra7im-tmp")
+    tmp_tests=tests.with_name(tests.name+".ra7im-tmp")
+    tmp_server.write_text(source,encoding="utf-8")
+    tmp_tests.write_text(test_source,encoding="utf-8")
+    os.replace(tmp_server,server)
+    os.replace(tmp_tests,tests)
+    return {"ok":True,"changed":["assistant/server.py","tests/test_document_extraction.py"],
+            "deadline_seconds":60,"tests_added":2}
+
 def execute(op,args):
     if op=="health": return {"ok":True,"python":sys.version.split()[0],"platform":platform.platform(),"root":str(ROOT)}
+    if op=="apply_ocr_fix": return apply_ocr_fix()
     if op=="list_files":
         base=safe_path(args.get("directory","."))
         out=[]
