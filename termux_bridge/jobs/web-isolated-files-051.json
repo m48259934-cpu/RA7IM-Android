@@ -1,0 +1,8 @@
+{
+  "id": "web-isolated-files-051",
+  "operation": "list_files",
+  "args": {
+    "directory": "."
+  },
+  "approved": true
+}
