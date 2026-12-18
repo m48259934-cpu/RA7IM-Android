@@ -1,0 +1,1 @@
+{"id":"web-read-registry-052","operation":"read_file","args":{"path":"tool/registry.py","offset":0,"limit":30000},"approved":true}
