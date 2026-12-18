@@ -1,0 +1,8 @@
+{
+  "id": "inspect-analyzer-009",
+  "operation": "read_file",
+  "args": {
+    "path": "engine/runtime/skill_analyzer.py"
+  },
+  "approved": true
+}
