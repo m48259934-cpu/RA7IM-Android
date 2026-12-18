@@ -1,0 +1,10 @@
+{
+  "id": "read-server-chunk-033",
+  "operation": "read_file",
+  "args": {
+    "path": "assistant/server.py",
+    "offset": 80000,
+    "limit": 30000
+  },
+  "approved": true
+}
