@@ -1,4 +1,7 @@
-"""Safe, approval-gated file access for an individual skill task workspace."""
+"""Safe, approval-gated file access for an individual skill task workspace.
+
+The skill source is readable, but writes are limited to the task work and output areas.
+"""
 
 from pathlib import Path, PurePosixPath
 
