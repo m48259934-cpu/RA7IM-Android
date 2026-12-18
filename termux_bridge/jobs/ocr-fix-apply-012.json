@@ -1,0 +1,6 @@
+{
+  "id": "ocr-fix-apply-012",
+  "operation": "apply_ocr_fix",
+  "approved": true,
+  "args": {}
+}
