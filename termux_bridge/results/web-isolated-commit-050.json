@@ -1,0 +1,15 @@
+{
+  "job_id": "web-isolated-commit-050",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "returncode": 0,
+    "command": [
+      "git",
+      "log",
+      "-1",
+      "--format=%H%n%cs%n%s"
+    ],
+    "output": "218ab61b530b57f7819c2ab5e0a2ebc2faa63dd0\n2026-12-18\nTermux bridge result web-preflight-status-047\n\n"
+  }
+}
