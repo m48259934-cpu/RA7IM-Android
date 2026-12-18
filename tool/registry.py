@@ -123,6 +123,19 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "list_capabilities",
+            "description": "اعرض كتالوج قدرات RA7IM العامة والأدوات المرتبطة بها. الكتالوج وصفي موثوق ولا يسمح للمهارات بتسجيل قدرات جديدة.",
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "discover_media_capabilities",
             "description": "اكتشاف قدرات الوسائط المتاحة فعليًا، بما فيها FFmpeg وFFprobe والمشفّرات والفلاتر. فحص للقراءة فقط ولا يثبت شيئًا.",
             "parameters": {
