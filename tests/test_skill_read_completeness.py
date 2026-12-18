@@ -63,7 +63,7 @@ class SkillReadCompletenessTests(unittest.TestCase):
         self.assertFalse(result["execution_authorized"])
         self.assertIn("read_error:guide.md", result["reasons"])
 
-    def test_planner_keeps_legacy_complete_analysis_compatible(self):
+    def test_planner_blocks_when_completeness_metadata_is_missing(self):
         result = build_execution_plan(
             analysis={
                 "ok": True,
@@ -75,7 +75,46 @@ class SkillReadCompletenessTests(unittest.TestCase):
             environment={"dependencies": []},
         )
 
-        self.assertTrue(result["ok"])
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], "not_ready")
+
+    def test_analyzer_detects_missing_local_reference(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "sample",
+            "skill_md": "# Sample\\nSee [guide](references/guide.md).",
+            "files": [{
+                "path": "SKILL.md",
+                "kind": "text",
+                "content": "# Sample\\nSee [guide](references/guide.md).",
+            }],
+            "read_complete": True,
+            "incomplete_reasons": [],
+            "errors": [],
+            "truncated": False,
+        })
+
+        self.assertFalse(result["read_complete"])
+        self.assertEqual(result["unresolved_references"][0]["status"], "missing")
+        self.assertIn("unresolved_reference:references/guide.md", result["incomplete_reasons"])
+
+    def test_analyzer_resolves_present_local_reference(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "sample",
+            "skill_md": "# Sample\\nSee [guide](references/guide.md).",
+            "files": [
+                {"path": "SKILL.md", "kind": "text", "content": "# Sample\\nSee [guide](references/guide.md)."},
+                {"path": "references/guide.md", "kind": "text", "content": "# Guide"},
+            ],
+            "read_complete": True,
+            "incomplete_reasons": [],
+            "errors": [],
+            "truncated": False,
+        })
+
+        self.assertTrue(result["read_complete"])
+        self.assertEqual(result["references"][0]["status"], "text")
 
 
 if __name__ == "__main__":
