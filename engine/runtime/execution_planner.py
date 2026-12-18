@@ -20,6 +20,21 @@ def build_execution_plan(
             "installed_anything": False,
         }
 
+    if analysis.get("read_complete") is False:
+        reasons = ["Skill files were not read completely; execution planning is blocked."]
+        incomplete_reasons = analysis.get("incomplete_reasons", [])
+        if isinstance(incomplete_reasons, list) and incomplete_reasons:
+            reasons.extend(str(item)[:300] for item in incomplete_reasons[:50])
+        return {
+            "ok": False,
+            "status": "not_ready",
+            "reasons": reasons,
+            "read_complete": False,
+            "execution_authorized": False,
+            "executed_skill_code": False,
+            "installed_anything": False,
+        }
+
     dependencies = environment.get("dependencies", [])
     if not isinstance(dependencies, list):
         dependencies = []
