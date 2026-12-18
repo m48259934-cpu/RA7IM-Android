@@ -954,6 +954,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("تعذر إنشاء لقطة آمنة لمساحة العمل")
             plan["verification_baseline"] = workspace_baseline
 
+            if skill_id_clean == "arabic-explainer-video":
+                from engine.runtime.execution_engine import resolve_skill_command_templates
+                plan["command_template_resolution"] = resolve_skill_command_templates(
+                    plan, workspace_info
+                )
+
             execution_preparation = prepare_execution(plan)
             plan["execution_preparation"] = execution_preparation
 
@@ -1585,7 +1591,16 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                     raise
 
+            from engine.runtime.task_workspace import (
+                list_task_workspace_files,
+                read_task_workspace_file,
+                write_task_workspace_file,
+            )
+
             extra_handlers = {
+                "list_task_workspace_files": list_task_workspace_files,
+                "read_task_workspace_file": read_task_workspace_file,
+                "write_task_workspace_file": write_task_workspace_file,
                 "list_installed_skills": self.agent_list_installed_skills,
                 "assess_skill_for_task": assess_skill_handler,
                 "read_skill_source_file": read_skill_source_handler,
