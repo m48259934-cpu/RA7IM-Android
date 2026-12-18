@@ -16,6 +16,7 @@ on:
       - "engine/runtime/environment_checker.py"
       - "engine/runtime/media_tools.py"
       - "tests/test_media_capabilities.py"
+      - "tools/check_media_runtime.py"
       - "tests/test_skill_workspace_execution.py"
       - ".github/workflows/skill-runtime.yml"
 
@@ -38,7 +39,7 @@ jobs:
           python -m py_compile engine/runtime/command_mapper.py engine/runtime/execution_engine.py
           python -m py_compile engine/runtime/skill_workspace.py engine/runtime/task_workspace.py
           python -m py_compile engine/runtime/capability_registry.py engine/runtime/environment_checker.py
-          python -m py_compile engine/runtime/media_tools.py
+          python -m py_compile engine/runtime/media_tools.py tools/check_media_runtime.py
 
       - name: Run skill workspace and execution tests
         run: |
