@@ -1,0 +1,20 @@
+name: Reader completeness tests
+
+on:
+  push:
+    branches:
+      - feature/reader-completeness-guard
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  reader-completeness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run reader completeness tests
+        run: python -m unittest tests.test_skill_read_completeness -v
