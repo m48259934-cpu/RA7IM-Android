@@ -1,0 +1,8 @@
+{
+  "id": "inspect-server-007",
+  "operation": "read_file",
+  "args": {
+    "path": "assistant/server.py"
+  },
+  "approved": true
+}
