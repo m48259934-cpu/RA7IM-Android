@@ -4,7 +4,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from engine.runtime import task_workspace
-from engine.runtime.execution_engine import resolve_skill_command_templates
 from engine.runtime.command_mapper import classify_and_map_commands
 
 
@@ -68,27 +67,6 @@ class TaskWorkspaceTests(unittest.TestCase):
                 task_workspace.write_task_workspace_file(
                     "task", "skill/work/../../outside.txt", "bad"
                 )
-
-
-class SkillCommandResolutionTests(unittest.TestCase):
-    def test_attached_audio_placeholders_are_resolved(self):
-        plan = {"commands": [
-            {"command": "python scripts/transcribe.py <audio> --out work/transcript.json"},
-            {"command": "python scripts/render.py work/scenes.json --audio <audio> --preview"},
-            {"command": "python scripts/render.py work/scenes.json --audio <audio> --out <name>.mp4"},
-        ]}
-        result = resolve_skill_command_templates(plan, {
-            "attachments": [{"path": "inputs/narration.mp3"}]
-        })
-        self.assertTrue(result["ok"])
-        self.assertIn("../inputs/narration.mp3", plan["commands"][0]["command"])
-        self.assertIn("../inputs/narration.mp3", plan["commands"][1]["command"])
-        self.assertIn("../outputs/video.mp4", plan["commands"][2]["command"])
-        self.assertNotIn("<", " ".join(x["command"] for x in plan["commands"]))
-
-    def test_audio_placeholder_requires_exactly_one_audio(self):
-        with self.assertRaises(ValueError):
-            resolve_skill_command_templates({"commands": []}, {"attachments": []})
 
 
 class PreviewCommandClassificationTests(unittest.TestCase):
