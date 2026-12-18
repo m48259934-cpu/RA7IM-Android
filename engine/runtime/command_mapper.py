@@ -81,7 +81,13 @@ def classify_and_map_commands(analysis):
             category = "installation"
             eligible = False
             reason = "Installation commands require a separate explicit setup workflow."
-        elif VALIDATION.search(command):
+        elif (
+            VALIDATION.search(command)
+            and not (
+                re.search(r"(?i)\bpython(?:3)?\s+scripts/render\.py\b", command)
+                and re.search(r"(?i)(?:^|\s)--preview(?:$|\s)", command)
+            )
+        ):
             category = "validation"
             eligible = False
             reason = "Validation or test commands are review-only, not production steps."
