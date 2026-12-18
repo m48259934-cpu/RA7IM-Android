@@ -68,6 +68,7 @@ class WebResearchSecurityTests(unittest.TestCase):
                     "<body><h1>Hello</h1><p>World</p><style>.x{}</style></body></html>")
         title, text = parser.result()
         self.assertEqual(title, "Useful title")
+        self.assertNotIn("Useful title", text)
         self.assertIn("Hello", text)
         self.assertIn("World", text)
         self.assertNotIn("secret", text)
