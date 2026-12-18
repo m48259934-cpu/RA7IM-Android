@@ -427,7 +427,15 @@ def analyze_skill_data(data):
                 "line": item["line"],
             })
 
+    read_complete = data.get("read_complete") is not False
+    incomplete_reasons = data.get("incomplete_reasons", [])
+    if not isinstance(incomplete_reasons, list):
+        incomplete_reasons = ["invalid_reader_completeness_metadata"]
+        read_complete = False
+
     warnings = []
+    if not read_complete:
+        warnings.append("Skill reading is incomplete; execution planning must be blocked.")
     if data.get("truncated"):
         warnings.append("Skill reading was truncated; analysis may be incomplete.")
     if data.get("errors"):
@@ -494,6 +502,8 @@ def analyze_skill_data(data):
         "quality_checks": quality_checks,
         "file_count": data.get("file_count", len(files)),
         "truncated": bool(data.get("truncated")),
+        "read_complete": read_complete,
+        "incomplete_reasons": incomplete_reasons,
         "reader_errors": data.get("errors", []),
         "warnings": warnings,
         "safety": {
