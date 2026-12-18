@@ -1,0 +1,10 @@
+{
+  "job_id": "initial-health-001",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "python": "3.14.10",
+    "platform": "Android-14-aarch64-64bit",
+    "root": "/data/data/com.termux/files/home/RA7IM_Explainer_Studio"
+  }
+}
