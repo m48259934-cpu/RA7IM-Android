@@ -4,7 +4,7 @@ import json
 import re
 import shutil
 import subprocess
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 
 from engine.runtime.skill_workspace import get_workspace
 
@@ -135,10 +135,9 @@ def inspect_media(task_id, path):
     media_path, size = _resolve_media_file(task_id, path)
     completed = subprocess.run(
         [
-            ffprobe, "-v", "error", "-show_entries",
-            "format=format_name,duration,size,bit_rate",
+            ffprobe, "-v", "error", "-protocol_whitelist", "file",
             "-show_entries",
-            "stream=index,codec_type,codec_name,profile,width,height,pix_fmt,r_frame_rate,sample_rate,channels,channel_layout,duration,bit_rate",
+            "format=format_name,duration,size,bit_rate:stream=index,codec_type,codec_name,profile,width,height,pix_fmt,r_frame_rate,sample_rate,channels,channel_layout,duration,bit_rate",
             "-of", "json", str(media_path),
         ],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
