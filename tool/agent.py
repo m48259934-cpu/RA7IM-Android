@@ -367,7 +367,11 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         # Otherwise a provider could batch multiple stage calls (or a stage call
         # plus final verification) and the agent would execute them before it
         # has reviewed the previous tool result.
-        execution_tool_names = {"execute_skill_stage", "verify_skill_task"}
+        execution_tool_names = {
+            "write_task_workspace_file",
+            "execute_skill_stage",
+            "verify_skill_task",
+        }
         execution_calls = [
             call for call in calls
             if ((call.get("function") or {}).get("name") in execution_tool_names)
