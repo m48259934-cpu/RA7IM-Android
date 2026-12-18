@@ -170,6 +170,7 @@ class _ReadableHTML(HTMLParser):
     def handle_data(self, data):
         if self.in_title:
             self.title_parts.append(data)
+            return
         if not self.skip_depth:
             value = data.strip()
             if value:
