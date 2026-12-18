@@ -1,0 +1,15 @@
+{
+  "job_id": "web-preflight-status-047",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "returncode": 0,
+    "command": [
+      "git",
+      "status",
+      "--short",
+      "--branch"
+    ],
+    "output": "## claude-grade-rebuild...origin/claude-grade-rebuild\n M assistant/server.py\n M engine/runtime/skill_analyzer.py\n M ra7im-web/src/App.tsx\n M tests/test_document_extraction.py\n?? RA7IM-arabic-story-animator-integration-patch.zip\n?? README-APPLY-AR.md\n?? README_AR.txt\n?? skills/\n?? tests/test_live_gemini_agent_integration.py\n?? tests/test_skill_analyzer_arabic_workflow.py\n?? tools/diagnose_local_model.py\n?? tools/download_semantic_memory_model.sh\n\n"
+  }
+}
