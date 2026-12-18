@@ -1,0 +1,16 @@
+{
+  "job_id": "integration-doc-tests-036",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "returncode": 0,
+    "command": [
+      "/data/data/com.termux/files/usr/bin/python",
+      "-m",
+      "unittest",
+      "tests.test_document_extraction",
+      "-v"
+    ],
+    "output": "\ntest_docx_paragraph_text_is_extracted (tests.test_document_extraction.DocumentExtractionTests.test_docx_paragraph_text_is_extracted) ... ok\ntest_docx_table_cells_are_extracted_in_document_order (tests.test_document_extraction.DocumentExtractionTests.test_docx_table_cells_are_extracted_in_document_order) ... ok\ntest_invalid_office_archive_is_rejected (tests.test_document_extraction.DocumentExtractionTests.test_invalid_office_archive_is_rejected) ... ok\ntest_long_document_generic_query_samples_across_document (tests.test_document_extraction.DocumentExtractionTests.test_long_document_generic_query_samples_across_document) ... ok\ntest_long_document_retrieval_keeps_query_relevant_sections (tests.test_document_extraction.DocumentExtractionTests.test_long_document_retrieval_keeps_query_relevant_sections) ... ok\ntest_ocr_executes_pdf_conversion_and_tesseract (tests.test_document_extraction.DocumentExtractionTests.test_ocr_executes_pdf_conversion_and_tesseract) ... ok\ntest_ocr_is_optional_when_system_tools_are_missing (tests.test_document_extraction.DocumentExtractionTests.test_ocr_is_optional_when_system_tools_are_missing) ... ok\ntest_ocr_stops_when_global_deadline_is_exhausted (tests.test_document_extraction.DocumentExtractionTests.test_ocr_stops_when_global_deadline_is_exhausted) ... ok\ntest_plain_utf8_text_remains_supported (tests.test_document_extraction.DocumentExtractionTests.test_plain_utf8_text_remains_supported) ... ok\ntest_pptx_slides_are_extracted_in_numeric_order (tests.test_document_extraction.DocumentExtractionTests.test_pptx_slides_are_extracted_in_numeric_order) ... ok\ntest_short_document_is_never_truncated (tests.test_document_extraction.DocumentExtractionTests.test_short_document_is_never_truncated) ... ok\ntest_xlsx_shared_and_inline_strings_are_extracted (tests.test_document_extraction.DocumentExtractionTests.test_xlsx_shared_and_inline_strings_are_extracted) ... ok\n\n----------------------------------------------------------------------\nRan 12 tests in 0.031s\n\nOK\n"
+  }
+}
