@@ -1,0 +1,1 @@
+{"id":"integration-live-test-source-039","operation":"read_file","args":{"path":"tests/test_live_gemini_agent_integration.py","offset":0,"limit":10000},"approved":true}
