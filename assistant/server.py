@@ -964,12 +964,6 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("تعذر إنشاء لقطة آمنة لمساحة العمل")
             plan["verification_baseline"] = workspace_baseline
 
-            if skill_id_clean == "arabic-explainer-video":
-                from engine.runtime.execution_engine import resolve_skill_command_templates
-                plan["command_template_resolution"] = resolve_skill_command_templates(
-                    plan, workspace_info
-                )
-
             execution_preparation = prepare_execution(plan)
             plan["execution_preparation"] = execution_preparation
 
