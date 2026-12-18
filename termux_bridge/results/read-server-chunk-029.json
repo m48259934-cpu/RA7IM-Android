@@ -1,0 +1,14 @@
+{
+  "job_id": "read-server-chunk-029",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "path": "assistant/server.py",
+    "content": "r.list_tasks()\n            })\n\n        if route.startswith(\"/api/tasks/\"):\n            task_id = route[len(\"/api/tasks/\"):]\n            try:\n                if not task_id or \"/\" in task_id or uuid.UUID(task_id).hex != task_id:\n                    return self.send_json(404, {\"ok\": False, \"error\": \"Task not found\"})\n                task = controller.get_task(task_id)\n                return self.send_json(200, {\"ok\": True, \"task\": task})\n            except (ValueError, KeyError):\n                return self.send_json(404, {\"ok\": False, \"error\": \"Task not found\"})\n\n        if self.path == \"/api/skills\":\n            return self.send_json(200, {\n                \"ok\": True,\n                \"skills\": self.list_skills()\n            })\n        if self.path == \"/api/health\":\n            return self.send_json(200, {\n                \"ok\": True,\n                \"assistant\": \"ready\" if all(os.environ.get(k) for k in (\n                    \"RA7IM_AI_API_KEY\", \"RA7IM_AI_ENDPOINT\", \"RA7IM_AI_MODEL\"\n    ",
+    "offset": 21000,
+    "next_offset": 22000,
+    "total_chars": 101227,
+    "eof": false,
+    "truncated": true
+  }
+}
