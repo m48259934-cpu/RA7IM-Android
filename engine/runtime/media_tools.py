@@ -133,17 +133,23 @@ def inspect_media(task_id, path):
         return {"ok": False, "error": "ffprobe_not_found", "inspection_ready": False}
 
     media_path, size = _resolve_media_file(task_id, path)
-    completed = subprocess.run(
-        [
-            ffprobe, "-v", "error", "-protocol_whitelist", "file",
-            "-show_entries",
-            "format=format_name,duration,size,bit_rate:stream=index,codec_type,codec_name,profile,width,height,pix_fmt,r_frame_rate,sample_rate,channels,channel_layout,duration,bit_rate",
-            "-of", "json", str(media_path),
-        ],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, text=True, errors="replace",
-        timeout=PROBE_TIMEOUT, check=False, shell=False,
-    )
+    try:
+        completed = subprocess.run(
+            [
+                ffprobe, "-v", "error", "-protocol_whitelist", "file",
+                "-show_entries",
+                "format=format_name,duration,size,bit_rate:stream=index,codec_type,codec_name,profile,width,height,pix_fmt,r_frame_rate,sample_rate,channels,channel_layout,duration,bit_rate",
+                "-of", "json", str(media_path),
+            ],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, errors="replace",
+            timeout=PROBE_TIMEOUT, check=False, shell=False,
+        )
+    
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "ffprobe_timeout"}
+    except OSError as exc:
+        return {"ok": False, "error": "ffprobe_error", "details": type(exc).__name__}
     if completed.returncode != 0:
         return {
             "ok": False, "error": "ffprobe_failed",
