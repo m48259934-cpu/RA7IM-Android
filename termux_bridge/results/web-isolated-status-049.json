@@ -1,0 +1,15 @@
+{
+  "job_id": "web-isolated-status-049",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "returncode": 0,
+    "command": [
+      "git",
+      "status",
+      "--short",
+      "--branch"
+    ],
+    "output": "## HEAD (no branch)\n\n"
+  }
+}
