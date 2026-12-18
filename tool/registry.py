@@ -235,6 +235,59 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "list_task_workspace_files",
+            "description": "استعراض ملفات مساحة مهمة مهارة محددة. للقراءة والتنظيم فقط؛ لا يكشف الملفات المخفية أو الروابط الرمزية.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string"},
+                    "directory": {"type": "string"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 300}
+                },
+                "required": ["task_id"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_task_workspace_file",
+            "description": "قراءة ملف نصي من مساحة المهمة، مع تقسيم الملفات الطويلة إلى أجزاء باستخدام offset وnext_offset.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string"},
+                    "path": {"type": "string"},
+                    "offset": {"type": "integer", "minimum": 0},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 8000}
+                },
+                "required": ["task_id", "path"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_task_workspace_file",
+            "description": "إنشاء أو تحديث ملف نصي بعد موافقة المستخدم الصريحة على المهمة فقط. الكتابة محصورة في skill/work وoutputs داخل مساحة المهمة؛ لا حذف ولا وصول خارجها.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string"},
+                    "path": {"type": "string"},
+                    "content": {"type": "string"}
+                },
+                "required": ["task_id", "path", "content"],
+                "additionalProperties": False
+            }
+        }
+    },
+
+    {
+        "type": "function",
+        "function": {
             "name": "list_engine_files",
             "description": "استعراض ملفات المحرك المسموح بها داخل assistant وengine وtool وtests.",
             "parameters": {"type": "object", "properties": {
