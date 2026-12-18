@@ -1,0 +1,91 @@
+import unittest
+from unittest.mock import patch
+
+from tool import web_research
+
+
+class WebResearchSecurityTests(unittest.TestCase):
+    def test_rejects_non_http_schemes(self):
+        with self.assertRaises(ValueError):
+            web_research._validate_and_resolve("file:///etc/passwd")
+
+    def test_rejects_url_credentials(self):
+        with self.assertRaises(ValueError):
+            web_research._validate_and_resolve("https://user:pass@example.com/")
+
+    def test_rejects_localhost(self):
+        with self.assertRaises(ValueError):
+            web_research._validate_and_resolve("http://localhost/")
+
+    def test_rejects_private_ip_literal(self):
+        with self.assertRaises(ValueError):
+            web_research._validate_and_resolve("http://192.168.1.10/")
+
+    def test_rejects_loopback_ipv6(self):
+        with self.assertRaises(ValueError):
+            web_research._validate_and_resolve("http://[::1]/")
+
+    def test_rejects_nonstandard_ports(self):
+        with self.assertRaises(ValueError):
+            web_research._validate_and_resolve("https://example.com:8443/")
+
+    def test_rejects_dns_results_containing_private_address(self):
+        records = [
+            (2, 1, 6, "", ("93.184.216.34", 443)),
+            (2, 1, 6, "", ("10.0.0.2", 443)),
+        ]
+        with patch("tool.web_research.socket.getaddrinfo", return_value=records):
+            with self.assertRaises(ValueError):
+                web_research._validate_and_resolve("https://example.com/")
+
+    def test_returns_public_dns_address_for_pinned_connection(self):
+        records = [(2, 1, 6, "", ("93.184.216.34", 443))]
+        with patch("tool.web_research.socket.getaddrinfo", return_value=records):
+            parsed = web_research._validate_and_resolve("https://example.com/path?q=1")
+        self.assertEqual(parsed[3], "93.184.216.34")
+        self.assertEqual(parsed[4], "/path?q=1")
+
+    def test_redirect_to_private_address_is_revalidated(self):
+        responses = [
+            (302, {"location": "http://127.0.0.1/admin"}, b""),
+        ]
+        with patch("tool.web_research._request_once", side_effect=responses):
+            with self.assertRaises(ValueError):
+                web_research._safe_fetch("https://example.com/")
+
+    def test_redirect_limit_is_enforced(self):
+        with patch("tool.web_research._request_once", return_value=(
+            302, {"location": "/again"}, b""
+        )):
+            with self.assertRaises(RuntimeError):
+                web_research._safe_fetch("https://example.com/")
+
+    def test_html_reader_removes_script_and_style_content(self):
+        parser = web_research._ReadableHTML()
+        parser.feed("<html><head><title>Useful title</title><script>secret()</script></head>"
+                    "<body><h1>Hello</h1><p>World</p><style>.x{}</style></body></html>")
+        title, text = parser.result()
+        self.assertEqual(title, "Useful title")
+        self.assertIn("Hello", text)
+        self.assertIn("World", text)
+        self.assertNotIn("secret", text)
+        self.assertNotIn(".x", text)
+
+    def test_search_parser_extracts_result(self):
+        parser = web_research._SearchResults(3)
+        parser.feed('<div class="result"><a class="result__a" href="https://example.org/a">Example page</a>'
+                    '<a class="result__snippet">A useful summary</a></div>')
+        self.assertEqual(len(parser.results), 1)
+        self.assertEqual(parser.results[0]["title"], "Example page")
+        self.assertEqual(parser.results[0]["url"], "https://example.org/a")
+        self.assertEqual(parser.results[0]["snippet"], "A useful summary")
+
+    def test_search_validates_input(self):
+        with self.assertRaises(ValueError):
+            web_research.web_search("")
+        with self.assertRaises(ValueError):
+            web_research.web_search("x", max_results=99)
+
+
+if __name__ == "__main__":
+    unittest.main()
