@@ -9,6 +9,7 @@ import os
 
 DEPENDENCY_PROBES = {
     "ffmpeg": {"type": "executable", "names": ["ffmpeg"], "version_args": ["-version"]},
+    "ffprobe": {"type": "executable", "names": ["ffprobe"], "version_args": ["-version"]},
     "python": {"type": "runtime"},
     "pip": {"type": "python_module_command", "module": "pip"},
     "numpy": {"type": "numpy_runtime", "module": "numpy"},
@@ -35,6 +36,7 @@ ALIASES = {
     "nodejs": "node.js",
     "faster_whisper": "faster-whisper",
     "chrome": "chromium",
+    "ffprobe": "ffprobe",
     "rustc": "rust",
 }
 
