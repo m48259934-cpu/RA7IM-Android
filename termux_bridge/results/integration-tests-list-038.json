@@ -1,0 +1,161 @@
+{
+  "job_id": "integration-tests-list-038",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "files": [
+      {
+        "path": "tests/__pycache__/test_agent_complete_skill_document.cpython-314.pyc",
+        "size": 5423
+      },
+      {
+        "path": "tests/__pycache__/test_agent_execution_batch.cpython-314.pyc",
+        "size": 4473
+      },
+      {
+        "path": "tests/__pycache__/test_agent_skill_document_integration.cpython-314.pyc",
+        "size": 5740
+      },
+      {
+        "path": "tests/__pycache__/test_agent_stream_reassembly.cpython-314.pyc",
+        "size": 5457
+      },
+      {
+        "path": "tests/__pycache__/test_approval_manifest_validation.cpython-314.pyc",
+        "size": 4549
+      },
+      {
+        "path": "tests/__pycache__/test_attached_skill_assessment.cpython-314.pyc",
+        "size": 5563
+      },
+      {
+        "path": "tests/__pycache__/test_attached_skill_task_integration.cpython-314.pyc",
+        "size": 18354
+      },
+      {
+        "path": "tests/__pycache__/test_command_classification.cpython-314.pyc",
+        "size": 6186
+      },
+      {
+        "path": "tests/__pycache__/test_document_extraction.cpython-314.pyc",
+        "size": 11429
+      },
+      {
+        "path": "tests/__pycache__/test_dynamic_question_backend.cpython-314.pyc",
+        "size": 4214
+      },
+      {
+        "path": "tests/__pycache__/test_dynamic_question_ui.cpython-314.pyc",
+        "size": 2590
+      },
+      {
+        "path": "tests/__pycache__/test_execution_result_verification.cpython-314.pyc",
+        "size": 2563
+      },
+      {
+        "path": "tests/__pycache__/test_live_gemini_agent_integration.cpython-314.pyc",
+        "size": 3600
+      },
+      {
+        "path": "tests/__pycache__/test_skill_analyzer_arabic_workflow.cpython-314.pyc",
+        "size": 4899
+      },
+      {
+        "path": "tests/__pycache__/test_skill_workspace_security.cpython-314.pyc",
+        "size": 12072
+      },
+      {
+        "path": "tests/__pycache__/test_stage_execution.cpython-314.pyc",
+        "size": 8410
+      },
+      {
+        "path": "tests/__pycache__/test_stage_lifecycle_integration.cpython-314.pyc",
+        "size": 8579
+      },
+      {
+        "path": "tests/__pycache__/test_task_skill_file_reader.cpython-314.pyc",
+        "size": 10115
+      },
+      {
+        "path": "tests/__pycache__/test_verification_output_match.cpython-314.pyc",
+        "size": 2835
+      },
+      {
+        "path": "tests/test_agent_complete_skill_document.py",
+        "size": 2746
+      },
+      {
+        "path": "tests/test_agent_execution_batch.py",
+        "size": 3876
+      },
+      {
+        "path": "tests/test_agent_skill_document_integration.py",
+        "size": 4578
+      },
+      {
+        "path": "tests/test_agent_stream_reassembly.py",
+        "size": 2976
+      },
+      {
+        "path": "tests/test_approval_manifest_validation.py",
+        "size": 2385
+      },
+      {
+        "path": "tests/test_attached_skill_assessment.py",
+        "size": 3053
+      },
+      {
+        "path": "tests/test_attached_skill_task_integration.py",
+        "size": 11870
+      },
+      {
+        "path": "tests/test_command_classification.py",
+        "size": 4547
+      },
+      {
+        "path": "tests/test_document_extraction.py",
+        "size": 6508
+      },
+      {
+        "path": "tests/test_dynamic_question_backend.py",
+        "size": 1988
+      },
+      {
+        "path": "tests/test_dynamic_question_ui.py",
+        "size": 953
+      },
+      {
+        "path": "tests/test_execution_result_verification.py",
+        "size": 1331
+      },
+      {
+        "path": "tests/test_live_gemini_agent_integration.py",
+        "size": 2270
+      },
+      {
+        "path": "tests/test_skill_analyzer_arabic_workflow.py",
+        "size": 2223
+      },
+      {
+        "path": "tests/test_skill_workspace_security.py",
+        "size": 6943
+      },
+      {
+        "path": "tests/test_stage_execution.py",
+        "size": 4430
+      },
+      {
+        "path": "tests/test_stage_lifecycle_integration.py",
+        "size": 5430
+      },
+      {
+        "path": "tests/test_task_skill_file_reader.py",
+        "size": 5269
+      },
+      {
+        "path": "tests/test_verification_output_match.py",
+        "size": 1575
+      }
+    ]
+  }
+}
