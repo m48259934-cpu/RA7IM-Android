@@ -1,0 +1,87 @@
+import base64,json,os,platform,subprocess,sys,time
+from pathlib import Path
+from urllib.parse import quote
+
+REPO=os.getenv("RA7IM_BRIDGE_REPO","m48259934-cpu/RA7IM-Android")
+BRANCH=os.getenv("RA7IM_BRIDGE_BRANCH","feature/termux-bridge")
+ROOT=Path(os.getenv("RA7IM_PROJECT_ROOT",Path(__file__).resolve().parents[1])).resolve()
+API=f"repos/{REPO}/contents"
+
+def api(path,method="GET",fields=None):
+    cmd=["gh","api",path,"--method",method]
+    for k,v in (fields or {}).items(): cmd += ["-f",f"{k}={v}"]
+    p=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,timeout=60)
+    if p.returncode: raise RuntimeError(p.stderr[-1500:])
+    return json.loads(p.stdout) if p.stdout.strip() else {}
+
+def read_remote(path):
+    x=api(f"{API}/{quote(path,safe='/')}?ref={quote(BRANCH)}")
+    return base64.b64decode(x["content"]).decode()
+
+def write_remote(path,text,message):
+    endpoint=f"{API}/{quote(path,safe='/')}"
+    fields={"message":message,"content":base64.b64encode(text.encode()).decode(),"branch":BRANCH}
+    try: fields["sha"]=api(f"{endpoint}?ref={quote(BRANCH)}")["sha"]
+    except RuntimeError as e:
+        if "404" not in str(e): raise
+    return api(endpoint,"PUT",fields)
+
+def safe_path(value):
+    p=(ROOT/value).resolve()
+    if p!=ROOT and ROOT not in p.parents: raise ValueError("Path escapes project")
+    if not value or any(x.startswith(".") for x in Path(value).parts): raise ValueError("Hidden path denied")
+    return p
+
+def execute(op,args):
+    if op=="health": return {"ok":True,"python":sys.version.split()[0],"platform":platform.platform(),"root":str(ROOT)}
+    if op=="list_files":
+        base=safe_path(args.get("directory","."))
+        out=[]
+        for p in sorted(base.rglob("*")):
+            if p.is_symlink() or any(x.startswith(".") for x in p.relative_to(ROOT).parts): continue
+            if p.is_file(): out.append({"path":str(p.relative_to(ROOT)),"size":p.stat().st_size})
+            if len(out)>=300: break
+        return {"ok":True,"files":out}
+    if op=="read_file":
+        p=safe_path(args.get("path",""))
+        if p.is_symlink() or not p.is_file() or p.stat().st_size>1_000_000: raise ValueError("File missing, symlink, or too large")
+        s=p.read_text(encoding="utf-8")
+        return {"ok":True,"path":str(p.relative_to(ROOT)),"content":s[:30000],"truncated":len(s)>30000}
+    commands={
+      "git_status":(["git","status","--short","--branch"],ROOT),
+      "git_last_commit":(["git","log","-1","--format=%H%n%cs%n%s"],ROOT),
+      "python_syntax":([sys.executable,"-m","py_compile","assistant/server.py","tool/agent.py","tool/registry.py"],ROOT),
+      "document_tests":([sys.executable,"-m","unittest","tests.test_document_extraction","-v"],ROOT),
+      "frontend_build":(["npm","run","build"],ROOT/"ra7im-web")
+    }
+    if op not in commands: raise ValueError("Operation not allowlisted")
+    cmd,cwd=commands[op]
+    p=subprocess.run(cmd,cwd=cwd,capture_output=True,text=True,timeout=900)
+    return {"ok":p.returncode==0,"returncode":p.returncode,"command":cmd,"output":(p.stdout+"\n"+p.stderr)[-18000:]}
+
+def process(path):
+    job=json.loads(read_remote(path)); jid=str(job.get("id",""))
+    if not jid or len(jid)>80 or not all(c.isalnum() or c in "-_" for c in jid): raise ValueError("Invalid job id")
+    result_path=f"termux_bridge/results/{jid}.json"
+    try: api(f"{API}/{quote(result_path,safe='/')}?ref={quote(BRANCH)}"); return
+    except RuntimeError as e:
+        if "404" not in str(e): raise
+    if job.get("approved") is not True: result={"job_id":jid,"status":"rejected","error":"approved=true required"}
+    else:
+        try: result={"job_id":jid,"status":"completed","result":execute(str(job.get("operation","")),job.get("args") or {})}
+        except Exception as e: result={"job_id":jid,"status":"failed","error":f"{type(e).__name__}: {e}"}
+    write_remote(result_path,json.dumps(result,ensure_ascii=False,indent=2),f"Termux bridge result {jid}")
+
+def main():
+    if subprocess.run(["gh","auth","status"],cwd=ROOT,capture_output=True).returncode:
+        raise SystemExit("Authenticate GitHub CLI once with: gh auth login")
+    print(f"RA7IM GitHub relay active: {REPO}@{BRANCH}",flush=True)
+    while True:
+        try:
+            items=api(f"{API}/termux_bridge/jobs?ref={quote(BRANCH)}")
+            for item in items if isinstance(items,list) else []:
+                if item.get("type")=="file" and item.get("name","").endswith(".json"): process(item["path"])
+        except Exception as e: print(f"Relay poll error: {type(e).__name__}: {e}",flush=True)
+        time.sleep(max(10,int(os.getenv("RA7IM_BRIDGE_POLL_SECONDS","20"))))
+
+if __name__=="__main__": main()
