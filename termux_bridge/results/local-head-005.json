@@ -1,0 +1,15 @@
+{
+  "job_id": "local-head-005",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "returncode": 0,
+    "command": [
+      "git",
+      "log",
+      "-1",
+      "--format=%H%n%cs%n%s"
+    ],
+    "output": "c2d9f083b5767ba842be58ba5706d59d3afdd237\n2026-12-15\nDocument secure Termux bridge setup\n\n"
+  }
+}
