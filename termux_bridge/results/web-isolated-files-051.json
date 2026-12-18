@@ -1,0 +1,853 @@
+{
+  "job_id": "web-isolated-files-051",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "files": [
+      {
+        "path": "APPLY-FIX-AR.txt",
+        "size": 1837
+      },
+      {
+        "path": "README-ANDROID-REBUILD-AR.md",
+        "size": 1242
+      },
+      {
+        "path": "README-AR.txt",
+        "size": 1873
+      },
+      {
+        "path": "README.txt",
+        "size": 568
+      },
+      {
+        "path": "app/build.gradle",
+        "size": 696
+      },
+      {
+        "path": "app/proguard-rules.pro",
+        "size": 73
+      },
+      {
+        "path": "app/src/main/AndroidManifest.xml",
+        "size": 974
+      },
+      {
+        "path": "app/src/main/assets/index.html",
+        "size": 91395
+      },
+      {
+        "path": "app/src/main/assets/web/assets/index-1OCdyCao.css",
+        "size": 10788
+      },
+      {
+        "path": "app/src/main/assets/web/assets/index-B-aL_NgB.js",
+        "size": 542236
+      },
+      {
+        "path": "app/src/main/assets/web/favicon.svg",
+        "size": 9522
+      },
+      {
+        "path": "app/src/main/assets/web/icons.svg",
+        "size": 5031
+      },
+      {
+        "path": "app/src/main/assets/web/index.html",
+        "size": 462
+      },
+      {
+        "path": "app/src/main/java/com/ra7im/explainer/FileChooserClient.java",
+        "size": 2007
+      },
+      {
+        "path": "app/src/main/java/com/ra7im/explainer/MainActivity.java",
+        "size": 5583
+      },
+      {
+        "path": "app/src/main/res/drawable/ic_ra7im_background.xml",
+        "size": 263
+      },
+      {
+        "path": "app/src/main/res/drawable/ic_ra7im_foreground.xml",
+        "size": 482
+      },
+      {
+        "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+        "size": 228
+      },
+      {
+        "path": "app/src/main/res/values/colors.xml",
+        "size": 262
+      },
+      {
+        "path": "app/src/main/res/values/strings.xml",
+        "size": 133
+      },
+      {
+        "path": "app/src/main/res/values/styles.xml",
+        "size": 595
+      },
+      {
+        "path": "assistant/server.py",
+        "size": 84479
+      },
+      {
+        "path": "assistant/skill_installer.py",
+        "size": 7752
+      },
+      {
+        "path": "build.gradle",
+        "size": 73
+      },
+      {
+        "path": "engine/runtime/capability_registry.py",
+        "size": 2779
+      },
+      {
+        "path": "engine/runtime/command_mapper.py",
+        "size": 4609
+      },
+      {
+        "path": "engine/runtime/compatibility_evaluator.py",
+        "size": 11292
+      },
+      {
+        "path": "engine/runtime/environment_checker.py",
+        "size": 12975
+      },
+      {
+        "path": "engine/runtime/execution_controller.py",
+        "size": 35198
+      },
+      {
+        "path": "engine/runtime/execution_engine.py",
+        "size": 7431
+      },
+      {
+        "path": "engine/runtime/execution_planner.py",
+        "size": 7433
+      },
+      {
+        "path": "engine/runtime/execution_runner.py",
+        "size": 4282
+      },
+      {
+        "path": "engine/runtime/skill_analyzer.py",
+        "size": 16322
+      },
+      {
+        "path": "engine/runtime/skill_reader.py",
+        "size": 5447
+      },
+      {
+        "path": "engine/runtime/skill_workspace.py",
+        "size": 7167
+      },
+      {
+        "path": "engine/runtime/stage_adapter.py",
+        "size": 2658
+      },
+      {
+        "path": "engine/runtime/stage_dependency_mapper.py",
+        "size": 9099
+      },
+      {
+        "path": "engine/runtime/stage_execution.py",
+        "size": 9181
+      },
+      {
+        "path": "engine/runtime/stage_mapper.py",
+        "size": 10280
+      },
+      {
+        "path": "engine/runtime/verification_engine.py",
+        "size": 10665
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/SKILL.md",
+        "size": 7256
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/assets/components.js",
+        "size": 11550
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/assets/fx.js",
+        "size": 11357
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/assets/master.html",
+        "size": 5314
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/assets/runtime.js",
+        "size": 4827
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/assets/scene_template.html",
+        "size": 3063
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/references/intake.md",
+        "size": 2318
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/references/motion-and-sfx.md",
+        "size": 2449
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/references/scene-schema.md",
+        "size": 1415
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/references/style-guide.md",
+        "size": 4934
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/references/transitions.md",
+        "size": 2089
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/scripts/render.py",
+        "size": 10713
+      },
+      {
+        "path": "engine/skill/arabic-explainer-video/scripts/transcribe.py",
+        "size": 3158
+      },
+      {
+        "path": "gradle.properties",
+        "size": 134
+      },
+      {
+        "path": "patch_skill_attachment.py",
+        "size": 10647
+      },
+      {
+        "path": "ra7im-web/README.md",
+        "size": 2345
+      },
+      {
+        "path": "ra7im-web/eslint.config.js",
+        "size": 591
+      },
+      {
+        "path": "ra7im-web/index.html",
+        "size": 361
+      },
+      {
+        "path": "ra7im-web/package-lock.json",
+        "size": 157136
+      },
+      {
+        "path": "ra7im-web/package.json",
+        "size": 835
+      },
+      {
+        "path": "ra7im-web/public/favicon.svg",
+        "size": 9522
+      },
+      {
+        "path": "ra7im-web/public/icons.svg",
+        "size": 5031
+      },
+      {
+        "path": "ra7im-web/src/App.css",
+        "size": 2891
+      },
+      {
+        "path": "ra7im-web/src/App.tsx",
+        "size": 23246
+      },
+      {
+        "path": "ra7im-web/src/assets/hero.png",
+        "size": 13057
+      },
+      {
+        "path": "ra7im-web/src/assets/react.svg",
+        "size": 4126
+      },
+      {
+        "path": "ra7im-web/src/assets/vite.svg",
+        "size": 8709
+      },
+      {
+        "path": "ra7im-web/src/index.css",
+        "size": 2169
+      },
+      {
+        "path": "ra7im-web/src/main.tsx",
+        "size": 230
+      },
+      {
+        "path": "ra7im-web/src/styles.css",
+        "size": 16762
+      },
+      {
+        "path": "ra7im-web/tsconfig.app.json",
+        "size": 655
+      },
+      {
+        "path": "ra7im-web/tsconfig.json",
+        "size": 119
+      },
+      {
+        "path": "ra7im-web/tsconfig.node.json",
+        "size": 558
+      },
+      {
+        "path": "ra7im-web/vite.config.ts",
+        "size": 147
+      },
+      {
+        "path": "ra7im_dev_patch.py",
+        "size": 5726
+      },
+      {
+        "path": "ra7im_execution_patch.py",
+        "size": 9739
+      },
+      {
+        "path": "ra7im_execution_recovery_patch.py",
+        "size": 5461
+      },
+      {
+        "path": "ra7im_unknown_command_patch.py",
+        "size": 2980
+      },
+      {
+        "path": "ra7im_verification_gate_patch.py",
+        "size": 4737
+      },
+      {
+        "path": "settings.gradle",
+        "size": 322
+      },
+      {
+        "path": "termux_bridge/README_AR.md",
+        "size": 3523
+      },
+      {
+        "path": "termux_bridge/github_worker.py",
+        "size": 9866
+      },
+      {
+        "path": "termux_bridge/jobs/document-tests-004.json",
+        "size": 99
+      },
+      {
+        "path": "termux_bridge/jobs/frontend-build-006.json",
+        "size": 99
+      },
+      {
+        "path": "termux_bridge/jobs/initial-health-001.json",
+        "size": 91
+      },
+      {
+        "path": "termux_bridge/jobs/inspect-analyzer-009.json",
+        "size": 146
+      },
+      {
+        "path": "termux_bridge/jobs/inspect-server-007.json",
+        "size": 131
+      },
+      {
+        "path": "termux_bridge/jobs/inspect-tests-010.json",
+        "size": 144
+      },
+      {
+        "path": "termux_bridge/jobs/inspect-ui-008.json",
+        "size": 129
+      },
+      {
+        "path": "termux_bridge/jobs/integration-commit-035.json",
+        "size": 87
+      },
+      {
+        "path": "termux_bridge/jobs/integration-doc-tests-036.json",
+        "size": 89
+      },
+      {
+        "path": "termux_bridge/jobs/integration-live-test-source-039.json",
+        "size": 168
+      },
+      {
+        "path": "termux_bridge/jobs/integration-preflight-034.json",
+        "size": 85
+      },
+      {
+        "path": "termux_bridge/jobs/integration-syntax-037.json",
+        "size": 85
+      },
+      {
+        "path": "termux_bridge/jobs/integration-tests-list-038.json",
+        "size": 105
+      },
+      {
+        "path": "termux_bridge/jobs/local-head-005.json",
+        "size": 96
+      },
+      {
+        "path": "termux_bridge/jobs/multi-doc-head-018.json",
+        "size": 100
+      },
+      {
+        "path": "termux_bridge/jobs/multi-doc-server-019.json",
+        "size": 133
+      },
+      {
+        "path": "termux_bridge/jobs/multi-doc-status-017.json",
+        "size": 97
+      },
+      {
+        "path": "termux_bridge/jobs/multi-doc-tests-020.json",
+        "size": 146
+      },
+      {
+        "path": "termux_bridge/jobs/multi-doc-ui-021.json",
+        "size": 131
+      },
+      {
+        "path": "termux_bridge/jobs/next-agent-read-040.json",
+        "size": 125
+      },
+      {
+        "path": "termux_bridge/jobs/next-development-read-042.json",
+        "size": 137
+      },
+      {
+        "path": "termux_bridge/jobs/next-filesystem-read-043.json",
+        "size": 135
+      },
+      {
+        "path": "termux_bridge/jobs/next-registry-read-041.json",
+        "size": 131
+      },
+      {
+        "path": "termux_bridge/jobs/next-server-prompt-read-044.json",
+        "size": 139
+      },
+      {
+        "path": "termux_bridge/jobs/ocr-document-tests-016.json",
+        "size": 103
+      },
+      {
+        "path": "termux_bridge/jobs/ocr-fix-apply-011.json",
+        "size": 97
+      },
+      {
+        "path": "termux_bridge/jobs/ocr-fix-apply-012.json",
+        "size": 97
+      },
+      {
+        "path": "termux_bridge/jobs/ocr-fix-apply-014.json",
+        "size": 97
+      },
+      {
+        "path": "termux_bridge/jobs/ocr-python-syntax-015.json",
+        "size": 101
+      },
+      {
+        "path": "termux_bridge/jobs/python-syntax-003.json",
+        "size": 97
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-022.json",
+        "size": 133
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-023.json",
+        "size": 137
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-024.json",
+        "size": 175
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-025.json",
+        "size": 174
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-026.json",
+        "size": 174
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-027.json",
+        "size": 174
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-028.json",
+        "size": 175
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-029.json",
+        "size": 175
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-030.json",
+        "size": 171
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-031.json",
+        "size": 175
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-032.json",
+        "size": 175
+      },
+      {
+        "path": "termux_bridge/jobs/read-server-chunk-033.json",
+        "size": 175
+      },
+      {
+        "path": "termux_bridge/jobs/verify-project-002.json",
+        "size": 95
+      },
+      {
+        "path": "termux_bridge/jobs/verify-project-root-013.json",
+        "size": 96
+      },
+      {
+        "path": "termux_bridge/jobs/web-preflight-registry-045.json",
+        "size": 173
+      },
+      {
+        "path": "termux_bridge/jobs/web-preflight-server-046.json",
+        "size": 174
+      },
+      {
+        "path": "termux_bridge/jobs/web-preflight-status-047.json",
+        "size": 101
+      },
+      {
+        "path": "termux_bridge/requirements.txt",
+        "size": 31
+      },
+      {
+        "path": "termux_bridge/results/document-tests-004.json",
+        "size": 1997
+      },
+      {
+        "path": "termux_bridge/results/frontend-build-006.json",
+        "size": 1003
+      },
+      {
+        "path": "termux_bridge/results/initial-health-001.json",
+        "size": 235
+      },
+      {
+        "path": "termux_bridge/results/inspect-analyzer-009.json",
+        "size": 19067
+      },
+      {
+        "path": "termux_bridge/results/inspect-server-007.json",
+        "size": 35738
+      },
+      {
+        "path": "termux_bridge/results/inspect-tests-010.json",
+        "size": 5252
+      },
+      {
+        "path": "termux_bridge/results/inspect-ui-008.json",
+        "size": 32834
+      },
+      {
+        "path": "termux_bridge/results/integration-commit-035.json",
+        "size": 322
+      },
+      {
+        "path": "termux_bridge/results/integration-doc-tests-036.json",
+        "size": 2326
+      },
+      {
+        "path": "termux_bridge/results/integration-live-test-source-039.json",
+        "size": 2700
+      },
+      {
+        "path": "termux_bridge/results/integration-preflight-034.json",
+        "size": 692
+      },
+      {
+        "path": "termux_bridge/results/integration-syntax-037.json",
+        "size": 325
+      },
+      {
+        "path": "termux_bridge/results/integration-tests-list-038.json",
+        "size": 4287
+      },
+      {
+        "path": "termux_bridge/results/local-head-005.json",
+        "size": 314
+      },
+      {
+        "path": "termux_bridge/results/multi-doc-head-018.json",
+        "size": 318
+      },
+      {
+        "path": "termux_bridge/results/multi-doc-server-019.json",
+        "size": 35736
+      },
+      {
+        "path": "termux_bridge/results/multi-doc-status-017.json",
+        "size": 687
+      },
+      {
+        "path": "termux_bridge/results/multi-doc-tests-020.json",
+        "size": 6852
+      },
+      {
+        "path": "termux_bridge/results/multi-doc-ui-021.json",
+        "size": 32836
+      },
+      {
+        "path": "termux_bridge/results/next-agent-read-040.json",
+        "size": 21059
+      },
+      {
+        "path": "termux_bridge/results/next-development-read-042.json",
+        "size": 7455
+      },
+      {
+        "path": "termux_bridge/results/next-filesystem-read-043.json",
+        "size": 6192
+      },
+      {
+        "path": "termux_bridge/results/next-registry-read-041.json",
+        "size": 12681
+      },
+      {
+        "path": "termux_bridge/results/next-server-prompt-read-044.json",
+        "size": 35831
+      },
+      {
+        "path": "termux_bridge/results/ocr-document-tests-016.json",
+        "size": 2323
+      },
+      {
+        "path": "termux_bridge/results/ocr-fix-apply-011.json",
+        "size": 109
+      },
+      {
+        "path": "termux_bridge/results/ocr-fix-apply-012.json",
+        "size": 216
+      },
+      {
+        "path": "termux_bridge/results/ocr-fix-apply-014.json",
+        "size": 239
+      },
+      {
+        "path": "termux_bridge/results/ocr-python-syntax-015.json",
+        "size": 324
+      },
+      {
+        "path": "termux_bridge/results/python-syntax-003.json",
+        "size": 320
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-022.json",
+        "size": 35737
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-023.json",
+        "size": 35737
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-024.json",
+        "size": 35737
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-025.json",
+        "size": 35737
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-026.json",
+        "size": 35737
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-027.json",
+        "size": 35737
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-028.json",
+        "size": 1330
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-029.json",
+        "size": 1332
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-030.json",
+        "size": 35825
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-031.json",
+        "size": 22000
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-032.json",
+        "size": 32643
+      },
+      {
+        "path": "termux_bridge/results/read-server-chunk-033.json",
+        "size": 23063
+      },
+      {
+        "path": "termux_bridge/results/verify-project-002.json",
+        "size": 685
+      },
+      {
+        "path": "termux_bridge/results/verify-project-root-013.json",
+        "size": 240
+      },
+      {
+        "path": "termux_bridge/results/web-preflight-registry-045.json",
+        "size": 12685
+      },
+      {
+        "path": "termux_bridge/results/web-preflight-server-046.json",
+        "size": 35828
+      },
+      {
+        "path": "termux_bridge/results/web-preflight-status-047.json",
+        "size": 691
+      },
+      {
+        "path": "termux_bridge/server.py",
+        "size": 5889
+      },
+      {
+        "path": "tests/test_agent_complete_skill_document.py",
+        "size": 2746
+      },
+      {
+        "path": "tests/test_agent_execution_batch.py",
+        "size": 3876
+      },
+      {
+        "path": "tests/test_agent_skill_document_integration.py",
+        "size": 4578
+      },
+      {
+        "path": "tests/test_agent_stream_reassembly.py",
+        "size": 2976
+      },
+      {
+        "path": "tests/test_approval_manifest_validation.py",
+        "size": 2385
+      },
+      {
+        "path": "tests/test_attached_skill_assessment.py",
+        "size": 3053
+      },
+      {
+        "path": "tests/test_attached_skill_task_integration.py",
+        "size": 11870
+      },
+      {
+        "path": "tests/test_command_classification.py",
+        "size": 4547
+      },
+      {
+        "path": "tests/test_dynamic_question_backend.py",
+        "size": 1988
+      },
+      {
+        "path": "tests/test_dynamic_question_ui.py",
+        "size": 953
+      },
+      {
+        "path": "tests/test_execution_result_verification.py",
+        "size": 1331
+      },
+      {
+        "path": "tests/test_skill_workspace_security.py",
+        "size": 6943
+      },
+      {
+        "path": "tests/test_stage_execution.py",
+        "size": 4430
+      },
+      {
+        "path": "tests/test_stage_lifecycle_integration.py",
+        "size": 5430
+      },
+      {
+        "path": "tests/test_task_skill_file_reader.py",
+        "size": 5269
+      },
+      {
+        "path": "tests/test_text_similarity.py",
+        "size": 720
+      },
+      {
+        "path": "tests/test_verification_output_match.py",
+        "size": 1575
+      },
+      {
+        "path": "tool/agent.py",
+        "size": 19774
+      },
+      {
+        "path": "tool/development.py",
+        "size": 6817
+      },
+      {
+        "path": "tool/filesystem.py",
+        "size": 5596
+      },
+      {
+        "path": "tool/registry.py",
+        "size": 11396
+      },
+      {
+        "path": "tools/add_skill_tools.py",
+        "size": 3883
+      },
+      {
+        "path": "tools/apk-smoke-test/AndroidManifest.xml",
+        "size": 561
+      },
+      {
+        "path": "tools/apk-smoke-test/classes/com/ra7im/test/MainActivity.class",
+        "size": 630
+      },
+      {
+        "path": "tools/apk-smoke-test/compiled/values_strings.arsc.flat",
+        "size": 280
+      },
+      {
+        "path": "tools/apk-smoke-test/res/values/strings.xml",
+        "size": 73
+      },
+      {
+        "path": "tools/apk-smoke-test/resources.zip",
+        "size": 426
+      },
+      {
+        "path": "tools/apk-smoke-test/src/com/ra7im/test/MainActivity.java",
+        "size": 465
+      },
+      {
+        "path": "tools/build_ui_apk.py",
+        "size": 2728
+      },
+      {
+        "path": "tools/patch_agent.py",
+        "size": 4266
+      },
+      {
+        "path": "tools/patch_execution_cards.py",
+        "size": 9359
+      },
+      {
+        "path": "tools/patch_server_agent.py",
+        "size": 7780
+      },
+      {
+        "path": "tools/ra7im-frontend-check.js",
+        "size": 19054
+      }
+    ]
+  }
+}
