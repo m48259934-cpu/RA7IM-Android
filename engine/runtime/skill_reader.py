@@ -78,6 +78,7 @@ def read_skill(skill_id, skills_root=None):
 
     files = []
     errors = []
+    incomplete_reasons = []
     total_text = 0
     file_count = 0
     skill_md = None
@@ -127,6 +128,7 @@ def read_skill(skill_id, skills_root=None):
                 size = resolved.stat().st_size
 
                 if size > MAX_FILE_SIZE:
+                    incomplete_reasons.append("oversize_file:" + relative)
                     files.append({
                         "path": relative,
                         "size": size,
@@ -151,6 +153,7 @@ def read_skill(skill_id, skills_root=None):
                         "kind": "text_limit",
                     })
                     truncated = True
+                    incomplete_reasons.append("text_limit:" + relative)
                     continue
 
                 content = data.decode("utf-8-sig")
@@ -167,6 +170,7 @@ def read_skill(skill_id, skills_root=None):
                     skill_md = content
 
             except (OSError, UnicodeError, RuntimeError) as exc:
+                incomplete_reasons.append("read_error:" + relative)
                 errors.append({
                     "path": relative,
                     "error": type(exc).__name__,
@@ -184,6 +188,11 @@ def read_skill(skill_id, skills_root=None):
             "errors": errors,
         }
 
+    if truncated:
+        incomplete_reasons.append("file_or_text_limit_reached")
+
+    read_complete = not incomplete_reasons and not errors
+
     return {
         "ok": True,
         "skill_id": skill_id,
@@ -193,5 +202,7 @@ def read_skill(skill_id, skills_root=None):
         "text_bytes": total_text,
         "truncated": truncated,
         "errors": errors,
+        "read_complete": read_complete,
+        "incomplete_reasons": incomplete_reasons,
         "executed_code": False,
     }
