@@ -1,0 +1,1 @@
+{"id":"web-read-server-053c","operation":"read_file","args":{"path":"assistant/server.py","offset":60000,"limit":30000},"approved":true}
