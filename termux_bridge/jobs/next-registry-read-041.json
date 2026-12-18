@@ -1,0 +1,1 @@
+{"id":"next-registry-read-041","operation":"read_file","args":{"path":"tool/registry.py","offset":0,"limit":30000},"approved":true}
