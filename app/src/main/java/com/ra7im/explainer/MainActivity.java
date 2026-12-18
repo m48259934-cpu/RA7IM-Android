@@ -1,6 +1,7 @@
 package com.ra7im.explainer;
 
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.content.res.AssetManager;
 import android.net.Uri;
@@ -21,6 +22,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private WebView webView;
     private FileChooserClient fileChooser;
+    private SpeechBridge speechBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -95,6 +97,8 @@ public class MainActivity extends Activity {
                 return serve(url);
             }
         });
+        speechBridge = new SpeechBridge(this, webView);
+        webView.addJavascriptInterface(speechBridge, "AndroidSpeech");
         fileChooser = new FileChooserClient(this);
         webView.setWebChromeClient(fileChooser);
         setContentView(webView);
@@ -113,6 +117,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (speechBridge != null) speechBridge.onPermissionResult(requestCode, grantResults);
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (fileChooser != null && fileChooser.handleResult(requestCode, resultCode, data)) return;
         super.onActivityResult(requestCode, resultCode, data);
@@ -127,6 +137,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (fileChooser != null) { fileChooser.cancel(); fileChooser = null; }
+        if (speechBridge != null) { speechBridge.destroy(); speechBridge = null; }
         if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
         super.onDestroy();
     }
