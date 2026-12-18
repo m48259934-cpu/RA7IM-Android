@@ -1,0 +1,31 @@
+name: RA7IM Web Research Checks
+
+on:
+  push:
+    branches:
+      - work/web-research-isolated
+    paths:
+      - "tool/web_research.py"
+      - "tool/registry.py"
+      - "assistant/server.py"
+      - "tests/test_web_research.py"
+      - ".github/workflows/web-research.yml"
+
+jobs:
+  web-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout isolated branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile changed Python modules
+        run: python -m py_compile assistant/server.py tool/registry.py tool/web_research.py
+
+      - name: Run web research security and parser tests
+        run: python -m unittest tests.test_web_research -v
