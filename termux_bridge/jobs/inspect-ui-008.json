@@ -1,0 +1,8 @@
+{
+  "id": "inspect-ui-008",
+  "operation": "read_file",
+  "args": {
+    "path": "ra7im-web/src/App.tsx"
+  },
+  "approved": true
+}
