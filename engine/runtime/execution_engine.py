@@ -76,6 +76,53 @@ def prepare_execution(plan):
         "commands_executed": False, "installed_anything": False
     }
 
+
+def resolve_skill_command_templates(plan, workspace_info):
+    """Resolve only documented audio/video placeholders for an attached audio task."""
+    from pathlib import PurePosixPath
+
+    if not isinstance(plan, dict) or not isinstance(workspace_info, dict):
+        raise ValueError("A valid plan and workspace are required")
+    attachments = workspace_info.get("attachments")
+    if not isinstance(attachments, list):
+        raise ValueError("Task attachments are missing")
+    audio = [
+        item for item in attachments
+        if isinstance(item, dict)
+        and isinstance(item.get("path"), str)
+        and item["path"].startswith("inputs/")
+    ]
+    if len(audio) != 1:
+        raise ValueError("This video skill requires exactly one attached audio file")
+    audio_path = PurePosixPath(audio[0]["path"])
+    if (
+        audio_path.is_absolute()
+        or any(part in ("", ".", "..") for part in audio_path.parts)
+        or len(audio_path.parts) != 2
+    ):
+        raise ValueError("Attached audio path is invalid")
+    resolved_audio = "../" + audio_path.as_posix()
+    commands = plan.get("commands")
+    if not isinstance(commands, list):
+        raise ValueError("Skill command list is missing")
+    for item in commands:
+        if not isinstance(item, dict) or not isinstance(item.get("command"), str):
+            raise ValueError("Invalid skill command template")
+        original = item["command"]
+        command = original.replace("<audio>", resolved_audio)
+        command = command.replace("<name>.mp4", "../outputs/video.mp4")
+        if "<" in command or ">" in command:
+            raise ValueError("Unresolved command placeholder requires review")
+        item["command"] = command
+        item["template_source"] = original[:2000]
+    return {
+        "ok": True,
+        "audio_path": audio_path.as_posix(),
+        "output_path": "outputs/video.mp4",
+        "resolved_commands": len(commands),
+    }
+
+
 def execute(*args, **kwargs):
     raise PermissionError("Use the task approval execution route.")
 
