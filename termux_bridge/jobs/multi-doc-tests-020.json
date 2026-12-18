@@ -1,0 +1,8 @@
+{
+  "id": "multi-doc-tests-020",
+  "operation": "read_file",
+  "args": {
+    "path": "tests/test_document_extraction.py"
+  },
+  "approved": true
+}
