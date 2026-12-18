@@ -82,11 +82,11 @@ class SkillReadCompletenessTests(unittest.TestCase):
         result = analyze_skill_data({
             "ok": True,
             "skill_id": "sample",
-            "skill_md": "# Sample\\nSee [guide](references/guide.md).",
+            "skill_md": "# Sample\nSee [guide](references/guide.md).",
             "files": [{
                 "path": "SKILL.md",
                 "kind": "text",
-                "content": "# Sample\\nSee [guide](references/guide.md).",
+                "content": "# Sample\nSee [guide](references/guide.md).",
             }],
             "read_complete": True,
             "incomplete_reasons": [],
@@ -102,9 +102,9 @@ class SkillReadCompletenessTests(unittest.TestCase):
         result = analyze_skill_data({
             "ok": True,
             "skill_id": "sample",
-            "skill_md": "# Sample\\nSee [guide](references/guide.md).",
+            "skill_md": "# Sample\nSee [guide](references/guide.md).",
             "files": [
-                {"path": "SKILL.md", "kind": "text", "content": "# Sample\\nSee [guide](references/guide.md)."},
+                {"path": "SKILL.md", "kind": "text", "content": "# Sample\nSee [guide](references/guide.md)."},
                 {"path": "references/guide.md", "kind": "text", "content": "# Guide"},
             ],
             "read_complete": True,
