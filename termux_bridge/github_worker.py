@@ -103,8 +103,22 @@ def execute(op,args):
     if op=="read_file":
         p=safe_path(args.get("path",""))
         if p.is_symlink() or not p.is_file() or p.stat().st_size>1_000_000: raise ValueError("File missing, symlink, or too large")
+        try:
+            offset=args.get("offset",0)
+            limit=args.get("limit",20000)
+            if isinstance(offset,bool) or not isinstance(offset,int) or offset<0:
+                raise ValueError("offset must be a non-negative integer")
+            if isinstance(limit,bool) or not isinstance(limit,int) or not 1<=limit<=30000:
+                raise ValueError("limit must be an integer from 1 to 30000")
+        except (TypeError,ValueError):
+            raise ValueError("Invalid read range: offset >= 0 and limit 1..30000 required")
         s=p.read_text(encoding="utf-8")
-        return {"ok":True,"path":str(p.relative_to(ROOT)),"content":s[:30000],"truncated":len(s)>30000}
+        if offset>len(s):
+            raise ValueError("offset exceeds file length")
+        end=min(len(s),offset+limit)
+        return {"ok":True,"path":str(p.relative_to(ROOT)),"content":s[offset:end],
+                "offset":offset,"next_offset":end,"total_chars":len(s),"eof":end>=len(s),
+                "truncated":end<len(s)}
     commands={
       "git_status":(["git","status","--short","--branch"],ROOT),
       "git_last_commit":(["git","log","-1","--format=%H%n%cs%n%s"],ROOT),
