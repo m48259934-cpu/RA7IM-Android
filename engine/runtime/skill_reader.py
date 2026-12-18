@@ -84,7 +84,21 @@ def read_skill(skill_id, skills_root=None):
     skill_md = None
     truncated = False
 
-    for current, dirs, names in os.walk(root, followlinks=False):
+    def record_walk_error(exc):
+        failed_path = getattr(exc, "filename", None)
+        try:
+            relative = Path(failed_path).relative_to(root).as_posix() if failed_path else "."
+        except (ValueError, TypeError):
+            relative = "."
+        incomplete_reasons.append("directory_read_error:" + relative)
+        errors.append({
+            "path": relative,
+            "error": type(exc).__name__,
+        })
+
+    for current, dirs, names in os.walk(
+        root, followlinks=False, onerror=record_walk_error
+    ):
         current_path = Path(current)
 
         dirs[:] = sorted(
