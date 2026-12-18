@@ -12,6 +12,10 @@ on:
       - "engine/runtime/execution_engine.py"
       - "engine/runtime/skill_workspace.py"
       - "engine/runtime/task_workspace.py"
+      - "engine/runtime/capability_registry.py"
+      - "engine/runtime/environment_checker.py"
+      - "engine/runtime/media_tools.py"
+      - "tests/test_media_capabilities.py"
       - "tests/test_skill_workspace_execution.py"
       - ".github/workflows/skill-runtime.yml"
 
@@ -33,9 +37,12 @@ jobs:
           python -m py_compile assistant/server.py tool/agent.py tool/registry.py
           python -m py_compile engine/runtime/command_mapper.py engine/runtime/execution_engine.py
           python -m py_compile engine/runtime/skill_workspace.py engine/runtime/task_workspace.py
+          python -m py_compile engine/runtime/capability_registry.py engine/runtime/environment_checker.py
+          python -m py_compile engine/runtime/media_tools.py
 
       - name: Run skill workspace and execution tests
         run: |
           python -m unittest tests.test_skill_workspace_execution -v
           python -m unittest tests.test_command_classification -v
           python -m unittest tests.test_stage_execution -v
+          python -m unittest tests.test_media_capabilities -v
