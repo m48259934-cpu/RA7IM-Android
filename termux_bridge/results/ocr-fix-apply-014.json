@@ -1,0 +1,13 @@
+{
+  "job_id": "ocr-fix-apply-014",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "changed": [
+      "assistant/server.py",
+      "tests/test_document_extraction.py"
+    ],
+    "deadline_seconds": 60,
+    "tests_added": 2
+  }
+}
