@@ -1,5 +1,7 @@
 """Evidence-based skill analyzer. Never executes skill instructions."""
 import re
+import posixpath
+from urllib.parse import unquote, urlsplit
 
 try:
     from .skill_reader import read_skill
@@ -298,6 +300,80 @@ def _extract_commands(skill_lines):
     return commands
 
 
+REFERENCE_PATTERNS = (
+    re.compile(r"!?\[[^\]]*\]\(\s*<?([^\s)>]+)>?"),
+    re.compile(r"(?im)^\s*\[[^\]]+\]:\s*<?([^\s>]+)>?"),
+    re.compile(r"""(?i)\b(?:src|href)\s*=\s*["']([^"']+)["']"""),
+)
+
+
+def _resolve_skill_references(files):
+    inventory = {
+        item.get("path"): item
+        for item in files
+        if isinstance(item, dict) and isinstance(item.get("path"), str)
+    }
+    references = []
+    unresolved = []
+    non_text = []
+    seen = set()
+
+    for source in files:
+        if not isinstance(source, dict) or source.get("kind") != "text":
+            continue
+        source_path = source.get("path", "")
+        content = source.get("content", "")
+        if not isinstance(content, str):
+            continue
+
+        for pattern in REFERENCE_PATTERNS:
+            for match in pattern.finditer(content):
+                raw = match.group(1).strip().strip("<>").strip()
+                if not raw:
+                    continue
+                parsed = urlsplit(raw)
+                if parsed.scheme or parsed.netloc or raw.startswith(("#", "//")):
+                    continue
+                target = unquote(parsed.path).replace("\\", "/")
+                if not target:
+                    continue
+
+                normalized = posixpath.normpath(
+                    posixpath.join(posixpath.dirname(source_path), target)
+                )
+                key = (source_path, normalized)
+                if key in seen:
+                    continue
+                seen.add(key)
+
+                if normalized == ".." or normalized.startswith("../") or normalized.startswith("/"):
+                    record = {"source": source_path, "target": raw, "status": "unsafe_path"}
+                    references.append(record)
+                    unresolved.append(record)
+                    continue
+
+                entry = inventory.get(normalized)
+                if entry is None:
+                    prefix = normalized.rstrip("/") + "/"
+                    is_directory = any(
+                        isinstance(path, str) and path.startswith(prefix)
+                        for path in inventory
+                    )
+                    status = "directory_present" if is_directory else "missing"
+                else:
+                    status = entry.get("kind", "unknown")
+
+                record = {"source": source_path, "target": normalized, "status": status}
+                references.append(record)
+
+                if status in {"missing", "oversize", "text_limit", "excluded_sensitive", "unknown"}:
+                    unresolved.append(record)
+                elif status == "binary":
+                    non_text.append(record)
+
+    return references, unresolved, non_text
+
+
 def analyze_skill_data(data):
     """Analyze reader output without executing or installing anything."""
     if not isinstance(data, dict) or not data.get("ok"):
@@ -348,6 +424,8 @@ def analyze_skill_data(data):
         {key: value for key, value in item.items() if key != "type"}
         for item in labeled if item["type"] == "output"
     ]
+
+    references, unresolved_references, non_text_references = _resolve_skill_references(files)
 
     dependencies = _extract_dependencies(all_lines)
 
@@ -427,13 +505,24 @@ def analyze_skill_data(data):
                 "line": item["line"],
             })
 
-    read_complete = data.get("read_complete") is not False
+    read_complete = data.get("read_complete") is True
     incomplete_reasons = data.get("incomplete_reasons", [])
     if not isinstance(incomplete_reasons, list):
         incomplete_reasons = ["invalid_reader_completeness_metadata"]
         read_complete = False
 
+    if unresolved_references:
+        read_complete = False
+        incomplete_reasons = list(incomplete_reasons) + [
+            "unresolved_reference:" + item["target"]
+            for item in unresolved_references
+        ]
+
     warnings = []
+    if unresolved_references:
+        warnings.append("One or more local skill references are missing or unreadable.")
+    if non_text_references:
+        warnings.append("One or more referenced assets are non-text and require separate inspection.")
     if not read_complete:
         warnings.append("Skill reading is incomplete; execution planning must be blocked.")
     if data.get("truncated"):
@@ -505,6 +594,9 @@ def analyze_skill_data(data):
         "read_complete": read_complete,
         "incomplete_reasons": incomplete_reasons,
         "reader_errors": data.get("errors", []),
+        "references": references,
+        "unresolved_references": unresolved_references,
+        "non_text_references": non_text_references,
         "warnings": warnings,
         "safety": {
             "code_executed": False,
