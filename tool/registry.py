@@ -123,6 +123,36 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "discover_media_capabilities",
+            "description": "اكتشاف قدرات الوسائط المتاحة فعليًا، بما فيها FFmpeg وFFprobe والمشفّرات والفلاتر. فحص للقراءة فقط ولا يثبت شيئًا.",
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "inspect_media",
+            "description": "فحص ملف صوت أو فيديو داخل مساحة المهمة باستخدام FFprobe دون تعديله. يجب أن يكون المسار نسبيًا داخل مساحة المهمة.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string"},
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1024}
+                },
+                "required": ["task_id", "path"],
+                "additionalProperties": False
+            }
+        }
+    },
+
+    {
+        "type": "function",
+        "function": {
             "name": "list_installed_skills",
             "description": "عرض ملخصات المهارات المثبتة المتاحة للاختيار. لا ينفذ ملفاتها.",
             "parameters": {
