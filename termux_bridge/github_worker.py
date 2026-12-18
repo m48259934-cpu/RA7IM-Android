@@ -42,14 +42,14 @@ def apply_ocr_fix():
     if "deadline = time.monotonic() + 60.0" not in source:
         if source.count(old)!=1: raise ValueError("OCR function anchor not unique; no files changed")
         source=source.replace(old,new,1)
-    loop_old = "        for page_index in page_indexes:\\n            prefix = Path(temp_dir) / ('page-' + str(page_index + 1))\\n            try:\\n"
-    loop_new = "        for page_index in page_indexes:\\n            if time.monotonic() >= deadline:\\n                break\\n            prefix = Path(temp_dir) / ('page-' + str(page_index + 1))\\n            try:\\n"
+    loop_old = "        for page_index in page_indexes:\n            prefix = Path(temp_dir) / ('page-' + str(page_index + 1))\n            try:\n"
+    loop_new = "        for page_index in page_indexes:\n            if time.monotonic() >= deadline:\n                break\n            prefix = Path(temp_dir) / ('page-' + str(page_index + 1))\n            try:\n"
     if "if time.monotonic() >= deadline:" not in source:
         if source.count(loop_old)!=1: raise ValueError("OCR loop anchor not unique; no files changed")
         source=source.replace(loop_old,loop_new,1)
-    image_old = "                image_path = Path(str(prefix) + '.png')\\n                if not image_path.is_file() or image_path.stat().st_size > 12 * 1024 * 1024:\\n"
-    image_new = "                image_path = Path(str(prefix) + '.png')\\n                if time.monotonic() >= deadline:\\n                    break\\n                if not image_path.is_file() or image_path.stat().st_size > 12 * 1024 * 1024:\\n"
-    if "if time.monotonic() >= deadline:\\n                    break" not in source:
+    image_old = "                image_path = Path(str(prefix) + '.png')\n                if not image_path.is_file() or image_path.stat().st_size > 12 * 1024 * 1024:\n"
+    image_new = "                image_path = Path(str(prefix) + '.png')\n                if time.monotonic() >= deadline:\n                    break\n                if not image_path.is_file() or image_path.stat().st_size > 12 * 1024 * 1024:\n"
+    if "if time.monotonic() >= deadline:\n                    break" not in source:
         if source.count(image_old)!=1: raise ValueError("OCR image anchor not unique; no files changed")
         source=source.replace(image_old,image_new,1)
     test_marker="    def test_ocr_is_optional_when_system_tools_are_missing(self):\n        with patch('assistant.server.shutil.which', return_value=None):\n            self.assertEqual(_ocr_pdf_pages(b'%PDF-test', [0]), {})\n"
