@@ -20,7 +20,7 @@ def build_execution_plan(
             "installed_anything": False,
         }
 
-    if analysis.get("read_complete") is False:
+    if analysis.get("read_complete") is not True:
         reasons = ["Skill files were not read completely; execution planning is blocked."]
         incomplete_reasons = analysis.get("incomplete_reasons", [])
         if isinstance(incomplete_reasons, list) and incomplete_reasons:
