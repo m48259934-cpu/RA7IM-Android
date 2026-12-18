@@ -90,5 +90,30 @@ class WebResearchSecurityTests(unittest.TestCase):
             web_research.web_search("x", max_results=99)
 
 
+    def test_request_sends_only_explicit_host_header(self):
+        from unittest.mock import Mock
+        response = Mock()
+        response.status = 200
+        response.read.return_value = b"ok"
+        response.getheaders.return_value = [("Content-Type", "text/html; charset=utf-8")]
+        connection = Mock()
+        connection.getresponse.return_value = response
+        with patch("tool.web_research._validate_and_resolve", return_value=(
+            "https", "example.com", 443, "93.184.216.34", "/", "example.com"
+        )), patch("tool.web_research._PinnedHTTPSConnection", return_value=connection):
+            status, headers, body = web_research._request_once("https://example.com/")
+        connection.putrequest.assert_called_once_with(
+            "GET", "/", skip_host=True, skip_accept_encoding=True
+        )
+        host_headers = [
+            call for call in connection.putheader.call_args_list
+            if call.args and call.args[0].lower() == "host"
+        ]
+        self.assertEqual(len(host_headers), 1)
+        self.assertEqual(host_headers[0].args[1], "example.com")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b"ok")
+
+
 if __name__ == "__main__":
     unittest.main()
