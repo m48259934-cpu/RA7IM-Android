@@ -38,11 +38,11 @@ def _parse_names(output, marker):
     for line in output.splitlines():
         if marker == "encoder" and re.match(r"^\s*[VAS.]\S{5}\s+", line):
             parts = line.split()
-            if len(parts) > 1:
+            if len(parts) > 1 and parts[1] != "=":
                 names.append(parts[1])
         elif marker == "filter" and re.match(r"^\s*[TSC.]{3}\s+", line):
             parts = line.split()
-            if len(parts) > 1:
+            if len(parts) > 1 and parts[1] != "=":
                 names.append(parts[1])
     return sorted(set(names))
 
