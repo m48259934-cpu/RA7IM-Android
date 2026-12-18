@@ -85,10 +85,10 @@ def classify_and_map_commands(analysis):
         elif (
             VALIDATION.search(command)
             and not (
-                re.search(r"(?i)(?:^|\\s)(?:--preview|preview)(?:$|\\s)", command)
+                re.search(r"(?i)(?:^|\s)(?:--preview|preview)(?:$|\s)", command)
                 and stage_match
                 and re.search(
-                    r"(?i)\\bpreview\\b|معاينة",
+                    r"(?i)\bpreview\b|معاينة",
                     str(stage_match.get("stage_title", "")) + " " +
                     str(stage_match.get("stage_text", "")),
                 )
