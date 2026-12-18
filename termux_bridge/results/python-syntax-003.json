@@ -1,0 +1,17 @@
+{
+  "job_id": "python-syntax-003",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "returncode": 0,
+    "command": [
+      "/data/data/com.termux/files/usr/bin/python",
+      "-m",
+      "py_compile",
+      "assistant/server.py",
+      "tool/agent.py",
+      "tool/registry.py"
+    ],
+    "output": "\n"
+  }
+}
