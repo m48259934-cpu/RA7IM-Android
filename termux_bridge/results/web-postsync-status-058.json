@@ -1,0 +1,15 @@
+{
+  "job_id": "web-postsync-status-058",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "returncode": 0,
+    "command": [
+      "git",
+      "status",
+      "--short",
+      "--branch"
+    ],
+    "output": "## HEAD (no branch)\n\n"
+  }
+}
