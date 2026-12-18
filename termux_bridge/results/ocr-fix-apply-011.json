@@ -1,0 +1,5 @@
+{
+  "job_id": "ocr-fix-apply-011",
+  "status": "failed",
+  "error": "ValueError: Operation not allowlisted"
+}
