@@ -1,0 +1,5 @@
+{
+  "job_id": "ocr-fix-apply-012",
+  "status": "failed",
+  "error": "FileNotFoundError: [Errno 2] No such file or directory: '/data/data/com.termux/files/home/RA7IM-Termux-Bridge/tests/test_document_extraction.py'"
+}
