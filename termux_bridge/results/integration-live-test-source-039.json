@@ -1,0 +1,14 @@
+{
+  "job_id": "integration-live-test-source-039",
+  "status": "completed",
+  "result": {
+    "ok": true,
+    "path": "tests/test_live_gemini_agent_integration.py",
+    "content": "\"\"\"Opt-in live Gemini integration test for the Termux runtime.\"\"\"\nimport os\nimport unittest\n\nfrom tool.agent import run_agent\n\n\nclass LiveGeminiAgentIntegrationTests(unittest.TestCase):\n    @unittest.skipUnless(\n        os.environ.get(\"RA7IM_LIVE_MODEL_TEST\") == \"1\",\n        \"Set RA7IM_LIVE_MODEL_TEST=1 to enable the live test\",\n    )\n    def test_real_gemini_selects_and_uses_read_only_tool(self):\n        endpoint = os.environ.get(\"RA7IM_AI_ENDPOINT\", \"\").strip()\n        key = os.environ.get(\"RA7IM_AI_API_KEY\", \"\").strip()\n        model = os.environ.get(\"RA7IM_AI_MODEL\", \"\").strip()\n\n        self.assertTrue(endpoint.startswith((\"https://\", \"http://\")),\n                        \"RA7IM_AI_ENDPOINT is missing or invalid\")\n        self.assertTrue(key, \"RA7IM_AI_API_KEY is missing\")\n        self.assertTrue(model, \"RA7IM_AI_MODEL is missing\")\n        self.assertIn(\"gemini\", model.casefold(),\n                       \"Configured model name does not identify Gemini\")\n\n        calls = []\n\n        def read_only_probe(directory=None, limit=None):\n            calls.append({\"directory\": directory, \"limit\": limit})\n            return {\n                \"ok\": True,\n                \"probe_marker\": \"RA7IM_LIVE_GEMINI_TOOL_ROUTE_CONFIRMED\",\n                \"files\": [\"assistant/server.py\"],\n            }\n\n        result = run_agent(\n            endpoint=endpoint,\n            key=key,\n            model=model,\n            messages=[{\n                \"role\": \"user\",\n                \"content\": (\n                    \"هذا اختبار تكامل فعلي. استدعِ أداة list_engine_files مرة واحدة \"\n                    \"بالمعامل directory='assistant' وlimit=1. بعد استلام النتيجة \"\n                    \"اذكر قيمة probe_marker حرفيًا، ولا تستدعِ أي أداة أخرى.\"\n                ),\n            }],\n            extra_handlers={\"list_engine_files\": read_only_probe},\n        )\n\n        self.assertEqual(len(calls), 1, f\"Expected one tool call, got {calls!r}\")\n        self.assertEqual(calls[0], {\"directory\": \"assistant\", \"limit\": 1})\n        self.assertIsInstance(result, str)\n        self.assertIn(\"RA7IM_LIVE_GEMINI_TOOL_ROUTE_CONFIRMED\", result)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "offset": 0,
+    "next_offset": 2175,
+    "total_chars": 2175,
+    "eof": true,
+    "truncated": false
+  }
+}
