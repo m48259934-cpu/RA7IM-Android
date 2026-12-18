@@ -73,7 +73,7 @@ class PreviewCommandClassificationTests(unittest.TestCase):
     def test_documented_render_preview_is_executable_production_step(self):
         analysis = {
             "commands": [{
-                "command": "python scripts/render.py work/scenes.json --audio ../inputs/narration.mp3 --preview",
+                "command": "python tools/create_preview.py --input inputs/source.media --output outputs/preview.mp4 --preview",
                 "source": "SKILL.md",
                 "line": 42,
             }],
