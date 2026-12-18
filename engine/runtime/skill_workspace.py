@@ -166,6 +166,9 @@ def prepare_workspace(
         inputs = workspace / "inputs"
         inputs.mkdir()
 
+        outputs = workspace / "outputs"
+        outputs.mkdir()
+
         copied_attachments = []
         for attachment in attachments or []:
             if not isinstance(attachment, dict):
