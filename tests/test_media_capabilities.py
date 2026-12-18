@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from engine.runtime import media_tools
+from tool.registry import TOOL_SCHEMAS, dispatch_tool
 from engine.runtime.capability_registry import (
     list_capabilities, get_capability, register_capability,
 )
@@ -20,6 +21,21 @@ class MediaCapabilityTests(unittest.TestCase):
         self.assertFalse(result["skill_registration_allowed"])
         self.assertTrue(get_capability("media.render")["requires_approval"])
         self.assertEqual(get_capability("media.render")["tool"], "execute_skill_stage")
+
+    def test_media_tools_are_registered_and_capability_tool_dispatches(self):
+        names = {
+            item["function"]["name"] for item in TOOL_SCHEMAS
+        }
+        self.assertTrue({
+            "list_capabilities",
+            "discover_media_capabilities",
+            "inspect_media",
+        }.issubset(names))
+        result = dispatch_tool(
+            "list_capabilities", {},
+            extra_handlers={"list_capabilities": list_capabilities},
+        )
+        self.assertTrue(result["count"] >= 10)
 
     def test_skills_cannot_register_capabilities(self):
         with self.assertRaises(PermissionError):
