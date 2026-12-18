@@ -46,10 +46,12 @@ class WebResearchSecurityTests(unittest.TestCase):
         self.assertEqual(parsed[4], "/path?q=1")
 
     def test_redirect_to_private_address_is_revalidated(self):
-        responses = [
-            (302, {"location": "http://127.0.0.1/admin"}, b""),
-        ]
-        with patch("tool.web_research._request_once", side_effect=responses):
+        records = [(2, 1, 6, "", ("93.184.216.34", 443))]
+        def fake_request(url, timeout=web_research.DEFAULT_TIMEOUT, max_bytes=web_research.MAX_RESPONSE_BYTES):
+            web_research._validate_and_resolve(url)
+            return 302, {"location": "http://127.0.0.1/admin"}, b""
+        with patch("tool.web_research.socket.getaddrinfo", return_value=records), \
+             patch("tool.web_research._request_once", side_effect=fake_request):
             with self.assertRaises(ValueError):
                 web_research._safe_fetch("https://example.com/")
 
