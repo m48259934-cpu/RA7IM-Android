@@ -56,6 +56,9 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - propose_engine_file_change: اقتراح تعديل ملف مصدر وإنشاء مسودة تنتظر موافقة المستخدم.
 - list_task_workspace_files: استعراض ملفات مساحة مهمة المهارة.
 - read_task_workspace_file: قراءة ملف نصي من مساحة المهمة، بما في ذلك ملفات المراجع والنتائج.
+- discover_media_capabilities: اكتشاف FFmpeg وFFprobe والمشفّرات والفلاتر المثبتة فعليًا؛ فحص للقراءة فقط.
+- inspect_media: فحص خصائص ملف وسائط داخل مساحة المهمة دون تعديله.
+- media.render: قدرة تنفيذ مراحل رندر عامة عبر execute_skill_stage بعد موافقة المستخدم ومراجعة أوامر المرحلة؛ لا توجد أداة رندر تتجاوز بوابة الموافقة.
 - write_task_workspace_file: إنشاء أو تحديث ملفات العمل بعد موافقة المستخدم فقط؛ الكتابة محصورة في skill/work وoutputs.
 - execute_skill_stage: تنفيذ مرحلة واحدة محددة من مهمة مهارة بعد موافقة المستخدم الصريحة. يجب تمرير task_id وstage_id.
 - verify_skill_task: إجراء التحقق النهائي للمهمة بعد أن تصبح جميع مراحلها verified.
@@ -1597,6 +1600,10 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                     raise
 
+            from engine.runtime.media_tools import (
+                discover_media_capabilities, inspect_media,
+            )
+
             from engine.runtime.task_workspace import (
                 list_task_workspace_files,
                 read_task_workspace_file,
@@ -1607,6 +1614,8 @@ class Handler(BaseHTTPRequestHandler):
                 "list_task_workspace_files": list_task_workspace_files,
                 "read_task_workspace_file": read_task_workspace_file,
                 "write_task_workspace_file": write_task_workspace_file,
+                "discover_media_capabilities": discover_media_capabilities,
+                "inspect_media": inspect_media,
                 "list_installed_skills": self.agent_list_installed_skills,
                 "assess_skill_for_task": assess_skill_handler,
                 "read_skill_source_file": read_skill_source_handler,
