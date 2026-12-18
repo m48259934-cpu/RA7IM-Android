@@ -73,7 +73,8 @@ def classify_and_map_commands(analysis):
                 stage_match = {
                     "stage_id": f"stage_{index + 1:03d}",
                     "stage_title": str(doc.get("title", ""))[:300],
-                    "evidence": "Command source line falls inside this documented stage."
+                    "evidence": "Command source line falls inside this documented stage.",
+                    "stage_text": text[:1000],
                 }
                 break
 
@@ -84,8 +85,13 @@ def classify_and_map_commands(analysis):
         elif (
             VALIDATION.search(command)
             and not (
-                re.search(r"(?i)\bpython(?:3)?\s+scripts/render\.py\b", command)
-                and re.search(r"(?i)(?:^|\s)--preview(?:$|\s)", command)
+                re.search(r"(?i)(?:^|\\s)(?:--preview|preview)(?:$|\\s)", command)
+                and stage_match
+                and re.search(
+                    r"(?i)\\bpreview\\b|معاينة",
+                    str(stage_match.get("stage_title", "")) + " " +
+                    str(stage_match.get("stage_text", "")),
+                )
             )
         ):
             category = "validation"
