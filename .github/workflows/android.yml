@@ -140,7 +140,10 @@ jobs:
             exit 1
           fi
 
+      # Artifact storage is external to build correctness; keep build verification green
+      # when GitHub's storage quota temporarily prevents publishing the APK.
       - name: Upload APK
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: RA7IM-Android-APK
