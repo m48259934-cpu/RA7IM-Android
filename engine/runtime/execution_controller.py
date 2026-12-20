@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
@@ -69,8 +70,18 @@ class ExecutionController:
         connection.execute("PRAGMA busy_timeout = 15000")
         return connection
 
+    @contextmanager
+    def _database(self):
+        """Own a connection for one operation and always close it."""
+        db = self._connect()
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
     def _initialize_database(self):
-        with self._connect() as db:
+        with self._database() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS execution_tasks (
                     task_id TEXT PRIMARY KEY,
@@ -90,7 +101,7 @@ class ExecutionController:
             separators=(",", ":"),
         )
 
-        with self._connect() as db:
+        with self._database() as db:
             db.execute(
                 """
                 INSERT INTO execution_tasks(task_id, payload, updated_at)
@@ -108,7 +119,7 @@ class ExecutionController:
 
     def _restore_tasks(self):
         with self._lock:
-            with self._connect() as db:
+            with self._database() as db:
                 rows = db.execute(
                     "SELECT task_id, payload FROM execution_tasks ORDER BY updated_at"
                 ).fetchall()
