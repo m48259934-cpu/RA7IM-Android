@@ -56,6 +56,52 @@ class ChatSessionHttpIntegrationTests(unittest.TestCase):
         connection.close()
         return response.status, body
 
+    def test_concurrent_http_session_reads_never_mix_events(self):
+        other_request = uuid.uuid4().hex
+        other_conversation = uuid.uuid4().hex
+        chat_session_store.create_session(
+            other_request, other_conversation,
+            {"messages": [{"role": "user", "content": "other"}]}, self.db
+        )
+        chat_session_store.append_event(other_request, {"type": "delta", "text": "OTHER"}, self.db)
+        chat_session_store.finish_session(other_request, "completed", db_path=self.db)
+
+        results = {}
+        errors = []
+
+        def read(request_id):
+            connection = http.client.HTTPConnection(
+                "127.0.0.1", self.httpd.server_port, timeout=5
+            )
+            try:
+                connection.request(
+                    "GET", "/api/chat/sessions/" + request_id + "?after=0",
+                    headers={"Host": self.host},
+                )
+                response = connection.getresponse()
+                results[request_id] = (response.status, json.loads(response.read().decode("utf-8")))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connection.close()
+
+        threads = [
+            threading.Thread(target=read, args=(request_id,))
+            for request_id in (self.request_id, other_request)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=5)
+
+        self.assertFalse(errors)
+        self.assertEqual(results[self.request_id][0], 200)
+        self.assertEqual(results[other_request][0], 200)
+        own_events = results[self.request_id][1]["events"]
+        other_events = results[other_request][1]["events"]
+        self.assertEqual(len(own_events), 500)
+        self.assertEqual([item["event"]["text"] for item in other_events], ["OTHER"])
+
     def test_http_session_replay_exposes_cursor_for_all_pages(self):
         status, first = self.get_page(0)
         self.assertEqual(status, 200)
