@@ -152,10 +152,12 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
             "error": f"البرنامج غير موجود: {executable}",
         }
 
-    home = workspace / ".runtime_home"
-    temp = workspace / ".runtime_tmp"
-    home.mkdir(exist_ok=True)
-    temp.mkdir(exist_ok=True)
+    # Runtime-owned directories must be created and resolved with the same
+    # workspace containment and symlink checks as command working directories.
+    # A prior task stage must not be able to redirect HOME or TMPDIR outside
+    # this task by planting a symlink at either path.
+    home = _safe_directory(workspace, ".runtime_home")
+    temp = _safe_directory(workspace, ".runtime_tmp")
 
     env = {
         "PATH": os.environ.get("PATH", ""),
