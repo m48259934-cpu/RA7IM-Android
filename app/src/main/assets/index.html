@@ -362,9 +362,44 @@ function makeRequestId(){if(crypto&&crypto.randomUUID)return crypto.randomUUID()
 function save(){try{localStorage.setItem('ra7im_chats',JSON.stringify(chats));localStorage.setItem('ra7im_current',JSON.stringify({id:currentChatId,messages:current}))}catch(e){}}
 function chatTitle(m){const x=m.find(v=>v.role==='user'&&v.text);return x?(x.text.slice(0,42)+(x.text.length>42?'…':'')):'محادثة جديدة'}
 function archiveCurrent(){if(!current.length)return;const i=chats.findIndex(c=>c.id===currentChatId);const item={id:currentChatId||makeId(),title:chatTitle(current),messages:current};if(i>=0)chats[i]=item;else chats.unshift(item)}
-function loadSavedChats(){try{chats=JSON.parse(localStorage.getItem('ra7im_chats')||'[]');if(!Array.isArray(chats))chats=[]}catch(e){chats=[]}try{const s=JSON.parse(localStorage.getItem('ra7im_current')||'null');if(s&&Array.isArray(s.messages)){currentChatId=s.id||makeId();current=s.messages}}catch(e){current=[]}if(!currentChatId)currentChatId=makeId();render();renderHistory()}
+function loadSavedChats(){try{chats=JSON.parse(localStorage.getItem('ra7im_chats')||'[]');if(!Array.isArray(chats))chats=[]}catch(e){chats=[]}try{const s=JSON.parse(localStorage.getItem('ra7im_current')||'null');if(s&&Array.isArray(s.messages)){currentChatId=s.id||makeId();current=s.messages}}catch(e){current=[]}if(!currentChatId)currentChatId=makeId();render();renderHistory();setTimeout(recoverSavedChatSession,0)}
+async function recoverSavedChatSession(){
+ const pending=[...current].reverse().find(x=>x.role==='user'&&typeof x.request_id==='string'&&x.request_id);
+ if(!pending)return;
+ const requestId=pending.request_id;
+ let sequence=0,answerText='',question=null,activities=[],taskCards=[],terminal=false;
+ try{
+  for(let attempt=0;attempt<600;attempt++){
+   const response=await fetch(API+'/api/chat/sessions/'+encodeURIComponent(requestId)+'?after='+sequence);
+   if(!response.ok)throw Error('تعذر العثور على سجل الجلسة');
+   const data=await response.json();
+   for(const item of (Array.isArray(data.events)?data.events:[])){
+    if(item.sequence<=sequence)continue;
+    sequence=item.sequence;
+    const event=item.event||{};
+    if(event.type==='delta')answerText+=String(event.text||'');
+    else if(event.type==='question')question={type:'requirement_question',question:String(event.question||''),options:Array.isArray(event.options)?event.options:[],task_id:event.task_id||null,skill_id:event.skill_id||null,answered:false};
+    else if(event.type==='tool_start')activities.push({kind:'tool_start',label:'بدأ استخدام الأداة: '+String(event.name||'أداة'),time:Date.now()});
+    else if(event.type==='tool_end')activities.push({kind:'done',label:'اكتمل تنفيذ الأداة: '+String(event.name||'أداة'),time:Date.now()});
+    else if(event.type==='done'&&Array.isArray(event.task_cards))taskCards=event.task_cards;
+    else if(event.type==='error')answerText+=(answerText?'\\n\\n':'')+'تعذر إكمال الطلب: '+String(event.error||'انقطع الاتصال');
+   }
+   if(data.session&&data.session.state!=='running'){terminal=true;break}
+   await new Promise(resolve=>setTimeout(resolve,700));
+  }
+  if(!terminal)return;
+  delete pending.request_id;pending.request_state=data.session?.state||'completed';
+  if(answerText||activities.length)current.push({role:'assistant',text:answerText||'انتهى الطلب بعد استعادة الجلسة.',activities});
+  if(question)current.push(question);
+  taskCards.forEach(t=>{if(t?.task_id)current.push({type:'execution_review',task_id:String(t.task_id),skill_id:String(t.skill_id||''),skill_name:String(t.skill_name||t.skill_id||'مهارة'),state:String(t.state||'unknown'),plan_status:String(t.plan_status||'unknown'),summary:String(t.summary||''),reasons:Array.isArray(t.reasons)?t.reasons:[],stages:Array.isArray(t.stages)?t.stages:[]})});
+  if(!answerText&&!question&&!taskCards.length)current.push({role:'assistant',text:'تمت استعادة حالة الطلب: '+String(data.session?.state||'غير معروف')});
+  archiveCurrent();save();render();renderHistory();
+ }catch(error){
+  console.warn('[RA7IM] Chat session recovery deferred:',error);
+ }
+}
 function renderHistory(){const h=document.getElementById('history');h.replaceChildren();if(!chats.length){const e=document.createElement('div');e.className='history-empty';e.textContent='ستظهر محادثاتك هنا.';h.append(e);return}chats.forEach(c=>{const row=document.createElement('div');row.className='history-item';const b=document.createElement('button');b.className='history-title';b.textContent=c.title||chatTitle(c.messages||[]);b.onclick=()=>openChat(c.id);const d=document.createElement('button');d.className='history-delete';d.textContent='×';d.onclick=()=>deleteChat(c.id);row.append(b,d);h.append(row)})}
-function openChat(id){archiveCurrent();const i=chats.findIndex(c=>c.id===id);if(i<0)return;const c=chats[i];current=Array.isArray(c.messages)?c.messages:[];currentChatId=c.id;chats.splice(i,1);toggleSidebar(false);document.querySelector('.top-title').textContent=c.title||'محادثة';render();renderHistory();save();refreshExecutionReviews()}
+function openChat(id){archiveCurrent();const i=chats.findIndex(c=>c.id===id);if(i<0)return;const c=chats[i];current=Array.isArray(c.messages)?c.messages:[];currentChatId=c.id;chats.splice(i,1);toggleSidebar(false);document.querySelector('.top-title').textContent=c.title||'محادثة';render();renderHistory();save();refreshExecutionReviews();recoverSavedChatSession()}
 function deleteChat(id){chats=chats.filter(c=>c.id!==id);if(currentChatId===id){current=[];currentChatId=makeId()}render();renderHistory();save()}
 function newChat(){
  if(activeChatController){activeChatController.abort();activeChatController=null}
