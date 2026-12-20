@@ -83,7 +83,9 @@ class ChatSessionPostHttpTests(unittest.TestCase):
                 if not line:
                     break
                 decoded = line.decode("utf-8").strip()
-                if decoded.startswith("data: "):
+                if decoded.startswith("id: "):
+                    chunks.append(decoded)
+                elif decoded.startswith("data: "):
                     chunks.append(decoded[6:])
                     try:
                         event = json.loads(decoded[6:])
@@ -101,6 +103,8 @@ class ChatSessionPostHttpTests(unittest.TestCase):
         status, stream = self.post_chat(self.payload)
         self.assertEqual(status, 200)
         self.assertIn('"type":"done"', stream)
+        self.assertIn("id: 1", stream)
+        self.assertIn("id: 2", stream)
         self.assertEqual(self.agent.call_count, 1)
 
         status, body = self.post_chat(self.payload)
