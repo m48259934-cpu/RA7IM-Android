@@ -2,9 +2,9 @@ name: RA7IM Android Build
 
 on:
   push:
-    branches: [main, claude-grade-rebuild, ra7im-v2-core, 'work/**']
+    branches: [main, claude-grade-rebuild, ra7im-v2-core, 'work/**', 'fix/**']
   pull_request:
-    branches: [main, claude-grade-rebuild, ra7im-v2-core]
+    branches: [main, claude-grade-rebuild, ra7im-v2-core, 'work/**']
   workflow_dispatch:
 
 concurrency:
@@ -140,7 +140,8 @@ jobs:
             exit 1
           fi
 
-      - name: Upload APK
+      - name: Upload APK (best-effort; storage quota may be exhausted)
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: RA7IM-Android-APK

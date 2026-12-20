@@ -51,7 +51,7 @@ def _now():
 class ExecutionController:
     """Persistent task tracking and approvals without code execution."""
 
-    def __init__(self, db_path=None):
+    def __init__(self, db_path=None, recover_interrupted=False):
         self._tasks = {}
         self._persisted_payloads = {}
         self._lock = RLock()
@@ -59,7 +59,7 @@ class ExecutionController:
 
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize_database()
-        self._restore_tasks()
+        self._restore_tasks(recover_interrupted=recover_interrupted)
 
     def _connect(self):
         connection = sqlite3.connect(
@@ -141,7 +141,7 @@ class ExecutionController:
 
         self._persisted_payloads[task_id] = payload
 
-    def _restore_tasks(self):
+    def _restore_tasks(self, recover_interrupted=False):
         with self._lock:
             with self._connect() as db:
                 rows = db.execute(
@@ -182,6 +182,10 @@ class ExecutionController:
                     previous = state
                     changed = False
                     events_to_add = []
+
+                    if not recover_interrupted:
+                        self._tasks[task_id] = task
+                        continue
 
                     if state in INTERRUPTED_STATES:
                         progress = task.get("execution_progress", [])
@@ -856,13 +860,12 @@ class ExecutionController:
                 task = json.loads(row["payload"])
                 if not isinstance(task, dict) or task.get("task_id") != str(task_id):
                     raise ValueError("Persisted execution task is invalid")
-                if task.get("state") != "running":
-                    raise ValueError("Task is not running")
-
                 stage = self._get_stage_progress_entry(task, stage_id)
-                self._validate_stage_dependencies(task, stage_id)
                 if stage.get("status") != "queued":
                     raise ValueError("Only a queued stage can start")
+                if task.get("state") != "running":
+                    raise ValueError("Task is not running")
+                self._validate_stage_dependencies(task, stage_id)
 
                 stage["status"] = "running"
                 stage["started_at"] = _now()
@@ -1431,4 +1434,4 @@ class ExecutionController:
             return deepcopy(list(self._tasks.values()))
 
 
-controller = ExecutionController()
+controller = ExecutionController(recover_interrupted=True)
