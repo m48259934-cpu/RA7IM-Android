@@ -362,5 +362,34 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             restored.prepare_task_recovery(self.task_id)
         self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
 
+
+    def test_stale_worker_cannot_overwrite_command_result(self):
+        self.controller.record_stage_started(self.task_id, "stage-1")
+        self.controller.record_command_started(self.task_id, self.manifest[0])
+        stale_controller = ExecutionController(self.controller._db_path)
+
+        first = self.controller.record_command_result(
+            self.task_id, 1,
+            {"ok": True, "returncode": 0, "stdout": "first worker"},
+        )
+        self.assertEqual(first["status"], "completed")
+
+        with self.assertRaisesRegex(RuntimeError, "changed in another worker"):
+            stale_controller.record_command_result(
+                self.task_id, 1,
+                {"ok": False, "returncode": 1, "stderr": "stale overwrite"},
+            )
+
+        persisted = ExecutionController(self.controller._db_path)
+        command = persisted.get_task(self.task_id)["execution_progress"][0]
+        self.assertTrue(command["ok"])
+        self.assertEqual(command["stdout"], "first worker")
+        self.assertNotIn("stale overwrite", command.get("stderr", ""))
+        self.assertEqual(
+            stale_controller.get_task(self.task_id)["execution_progress"][0]["stdout"],
+            "first worker",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
