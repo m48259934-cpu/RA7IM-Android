@@ -587,27 +587,62 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 })
             continue
 
+        # Validate every call's JSON and declared schema before executing any
+        # member of the batch. This prevents a valid mutating call from running
+        # before a malformed sibling is discovered later in the same batch.
+        prepared_arguments = []
+        batch_validation_error = None
+        for call in calls:
+            function = call["function"]
+            name = function["name"]
+            raw_arguments = function.get("arguments", "{}")
+            try:
+                if not isinstance(raw_arguments, str):
+                    raise ValueError("Invalid tool arguments")
+                arguments = json.loads(raw_arguments)
+                validate_tool_arguments(name, arguments)
+                prepared_arguments.append(arguments)
+            except Exception as exc:
+                prepared_arguments.append(None)
+                if batch_validation_error is None:
+                    batch_validation_error = str(exc)[:1000]
+
+        if batch_validation_error is not None:
+            history.append(message)
+            for call in calls:
+                name = call["function"]["name"]
+                call_id = call["id"]
+                emit({"type": "tool_start", "name": name or "tool"})
+                output = {
+                    "ok": False,
+                    "error": (
+                        "رُفضت دفعة الأدوات كاملة قبل التنفيذ بسبب معامل غير صالح: "
+                        + batch_validation_error
+                    ),
+                }
+                emit({"type": "tool_end", "name": name or "tool", "ok": False})
+                history.append({
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "content": json.dumps(output, ensure_ascii=False),
+                })
+            tool_calls_used += len(calls)
+            continue
+
         # Preserve the complete provider message and its metadata.
         history.append(message)
 
         pending_skill_documents = []
 
-        for call in calls:
+        for call_index, call in enumerate(calls):
             tool_calls_used += 1
             call_id = call.get("id")
             function = call.get("function") or {}
             name = function.get("name")
-            raw_arguments = function.get("arguments", "{}")
             emit({"type": "tool_start", "name": name or "tool"})
 
             try:
-                if not isinstance(call_id, str) or not call_id:
-                    raise ValueError("Missing tool call ID")
-                if not isinstance(raw_arguments, str):
-                    raise ValueError("Invalid tool arguments")
-
-                arguments = json.loads(raw_arguments)
-                validate_tool_arguments(name, arguments)
+                arguments = prepared_arguments[call_index]
                 if name == "ask_user_question":
                     question_event = _normalize_user_question(arguments)
                     event = {"type": "question", **question_event}
