@@ -368,6 +368,9 @@ async function recoverSavedChatSession(){
  if(!pending)return;
  const requestId=pending.request_id;
  let sequence=0,answerText='',question=null,activities=[],taskCards=[],terminal=false,lastSession=null;
+ const userIndex=current.indexOf(pending);
+ const existingAssistant=current.slice(userIndex+1).find(x=>x.role==='assistant');
+ const savedPartial=existingAssistant?.text||'';
  try{
   for(let attempt=0;attempt<600;attempt++){
    const response=await fetch(API+'/api/chat/sessions/'+encodeURIComponent(requestId)+'?after='+sequence);
@@ -390,7 +393,11 @@ async function recoverSavedChatSession(){
   }
   if(!terminal)return;
   delete pending.request_id;pending.request_state=lastSession?.state||'completed';
-  if(answerText||activities.length)current.push({role:'assistant',text:answerText||'انتهى الطلب بعد استعادة الجلسة.',activities});
+  if(existingAssistant){
+   if(answerText.startsWith(savedPartial))existingAssistant.text=answerText;
+   else if(answerText&&!existingAssistant.text)existingAssistant.text=answerText;
+   if(activities.length)existingAssistant.activities=[...(existingAssistant.activities||[]),...activities];
+  }else if(answerText||activities.length)current.push({role:'assistant',text:answerText||'انتهى الطلب بعد استعادة الجلسة.',activities});
   if(question)current.push(question);
   taskCards.forEach(t=>{if(t?.task_id)current.push({type:'execution_review',task_id:String(t.task_id),skill_id:String(t.skill_id||''),skill_name:String(t.skill_name||t.skill_id||'مهارة'),state:String(t.state||'unknown'),plan_status:String(t.plan_status||'unknown'),summary:String(t.summary||''),reasons:Array.isArray(t.reasons)?t.reasons:[],stages:Array.isArray(t.stages)?t.stages:[]})});
   if(!answerText&&!question&&!taskCards.length)current.push({role:'assistant',text:'تمت استعادة حالة الطلب: '+String(lastSession?.state||'غير معروف')});
@@ -749,6 +756,7 @@ async function sendMessage(){
   if(buffer.trim()){
    for(const line of buffer.split('\n'))if(line.startsWith('data:'))try{handleEvent(JSON.parse(line.slice(5).trim()))}catch(_){}
   }
+  if(requestMessage?.request_id){const recoveredState=await recoverSession();delete requestMessage.request_id;requestMessage.request_state=recoveredState;save()}
   if(!received&&!assistantItem){assistantItem={role:'assistant',text:'لم يصل نص في الرد.',activities:pendingActivities};pendingActivities=[];current.push(assistantItem)}
  }catch(e){
   if(e.name!=='AbortError'){
