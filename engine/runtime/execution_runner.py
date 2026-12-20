@@ -126,7 +126,7 @@ def _add_termux_runtime_environment(env):
 
 
 def _drain_bounded(stream, limit, destination=None):
-    """Drain a child pipe fully while retaining/writing no more than limit bytes."""
+    """Drain the full child pipe; cap memory capture, not redirected file output."""
     captured = bytearray()
     total = 0
     try:
@@ -136,10 +136,9 @@ def _drain_bounded(stream, limit, destination=None):
                 break
             remaining = max(0, limit - len(captured))
             if remaining:
-                kept = chunk[:remaining]
-                captured.extend(kept)
-                if destination is not None:
-                    destination.write(kept)
+                captured.extend(chunk[:remaining])
+            if destination is not None:
+                destination.write(chunk)
             total += len(chunk)
     finally:
         stream.close()
