@@ -373,22 +373,26 @@ async function recoverSavedChatSession(){
  const savedPartial=existingAssistant?.text||'';
  try{
   for(let attempt=0;attempt<600;attempt++){
-   const response=await fetch(API+'/api/chat/sessions/'+encodeURIComponent(requestId)+'?after='+sequence);
-   if(!response.ok)throw Error('تعذر العثور على سجل الجلسة');
-   const data=await response.json();
-   lastSession=data.session||null;
-   for(const item of (Array.isArray(data.events)?data.events:[])){
-    if(item.sequence<=sequence)continue;
-    sequence=item.sequence;
-    const event=item.event||{};
-    if(event.type==='delta')answerText+=String(event.text||'');
-    else if(event.type==='question')question={type:'requirement_question',question:String(event.question||''),options:Array.isArray(event.options)?event.options:[],task_id:event.task_id||null,skill_id:event.skill_id||null,answered:false};
-    else if(event.type==='tool_start')activities.push({kind:'tool_start',label:'بدأ استخدام الأداة: '+String(event.name||'أداة'),time:Date.now()});
-    else if(event.type==='tool_end')activities.push({kind:'done',label:'اكتمل تنفيذ الأداة: '+String(event.name||'أداة'),time:Date.now()});
-    else if(event.type==='done'&&Array.isArray(event.task_cards))taskCards=event.task_cards;
-    else if(event.type==='error')answerText+=(answerText?'\\n\\n':'')+'تعذر إكمال الطلب: '+String(event.error||'انقطع الاتصال');
+   let data=null,hasMore=true;
+   while(hasMore){
+    const response=await fetch(API+'/api/chat/sessions/'+encodeURIComponent(requestId)+'?after='+sequence);
+    if(!response.ok)throw Error('تعذر العثور على سجل الجلسة');
+    data=await response.json();
+    lastSession=data.session||null;
+    for(const item of (Array.isArray(data.events)?data.events:[])){
+     if(item.sequence<=sequence)continue;
+     sequence=item.sequence;
+     const event=item.event||{};
+     if(event.type==='delta')answerText+=String(event.text||'');
+     else if(event.type==='question')question={type:'requirement_question',question:String(event.question||''),options:Array.isArray(event.options)?event.options:[],task_id:event.task_id||null,skill_id:event.skill_id||null,answered:false};
+     else if(event.type==='tool_start')activities.push({kind:'tool_start',label:'بدأ استخدام الأداة: '+String(event.name||'أداة'),time:Date.now()});
+     else if(event.type==='tool_end')activities.push({kind:'done',label:'اكتمل تنفيذ الأداة: '+String(event.name||'أداة'),time:Date.now()});
+     else if(event.type==='done'&&Array.isArray(event.task_cards))taskCards=event.task_cards;
+     else if(event.type==='error')answerText+=(answerText?'\\n\\n':'')+'تعذر إكمال الطلب: '+String(event.error||'انقطع الاتصال');
+    }
+    hasMore=data.has_more===true;
    }
-   if(data.session&&data.session.state!=='running'){terminal=true;break}
+   if(data?.session&&data.session.state!=='running'){terminal=true;break}
    await new Promise(resolve=>setTimeout(resolve,700));
   }
   if(!terminal)return;
@@ -723,11 +727,15 @@ async function sendMessage(){
  };
  const recoverSession=async()=>{
   for(let attempt=0;attempt<600;attempt++){
-   const response=await fetch(API+'/api/chat/sessions/'+encodeURIComponent(requestId)+'?after='+lastEventSequence);
-   if(!response.ok)throw Error('تعذر العثور على جلسة الطلب المحفوظة');
-   const data=await response.json();
-   for(const item of (Array.isArray(data.events)?data.events:[]))if(item.sequence>lastEventSequence)handleEvent(item.event);
-   if(data.session&&data.session.state!=='running')return data.session.state;
+   let data=null,hasMore=true;
+   while(hasMore){
+    const response=await fetch(API+'/api/chat/sessions/'+encodeURIComponent(requestId)+'?after='+lastEventSequence);
+    if(!response.ok)throw Error('تعذر العثور على جلسة الطلب المحفوظة');
+    data=await response.json();
+    for(const item of (Array.isArray(data.events)?data.events:[]))if(item.sequence>lastEventSequence)handleEvent(item.event);
+    hasMore=data.has_more===true;
+   }
+   if(data?.session&&data.session.state!=='running')return data.session.state;
    await new Promise(resolve=>setTimeout(resolve,700));
   }
   throw Error('ما زال الطلب قيد التنفيذ؛ يمكنك العودة لاحقًا لاستعادة الجلسة.');
