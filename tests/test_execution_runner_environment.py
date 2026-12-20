@@ -38,6 +38,28 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         return run.call_args.kwargs["env"]
 
+    def test_runtime_home_symlink_is_rejected(self):
+        with TemporaryDirectory() as directory, TemporaryDirectory() as outside:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            (workspace / ".runtime_home").symlink_to(outside, target_is_directory=True)
+            user_home = root / "user-home"
+            user_home.mkdir()
+            with self.assertRaises(ValueError):
+                self._run(workspace, user_home)
+
+    def test_runtime_tmp_symlink_is_rejected(self):
+        with TemporaryDirectory() as directory, TemporaryDirectory() as outside:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            (workspace / ".runtime_tmp").symlink_to(outside, target_is_directory=True)
+            user_home = root / "user-home"
+            user_home.mkdir()
+            with self.assertRaises(ValueError):
+                self._run(workspace, user_home)
+
     def test_task_local_playwright_cache_survives_isolated_home(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
