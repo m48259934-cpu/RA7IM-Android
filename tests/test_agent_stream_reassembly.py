@@ -115,6 +115,26 @@ class AgentStreamReassemblyTests(unittest.TestCase):
                     "https://example.invalid", "key", "model", []
                 )
 
+    def test_event_persistence_failure_aborts_agent_before_model_call(self):
+        callback = unittest.mock.Mock(side_effect=RuntimeError("sqlite write failed"))
+        with patch.object(agent, "_call_model_stream") as model_call:
+            with self.assertRaisesRegex(RuntimeError, "sqlite write failed"):
+                agent.run_agent(
+                    "https://example.invalid", "key", "model",
+                    [{"role": "user", "content": "hello"}],
+                    on_event=callback,
+                )
+        model_call.assert_not_called()
+
+    def test_client_disconnect_does_not_abort_agent(self):
+        with patch.object(agent, "_call_model_stream", return_value={"content": "answer"}):
+            result = agent.run_agent(
+                "https://example.invalid", "key", "model",
+                [{"role": "user", "content": "hello"}],
+                on_event=lambda event: (_ for _ in ()).throw(BrokenPipeError()),
+            )
+        self.assertEqual(result, "answer")
+
     def test_ambiguous_idless_fragment_is_rejected(self):
         response = FakeResponse([
             chunk([
