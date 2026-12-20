@@ -184,7 +184,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
 
         persisted = ExecutionController(self.controller._db_path)
         task = persisted.get_task(self.task_id)
-        self.assertEqual(task["stage_progress"][0]["status"], "failed")
+        self.assertEqual(task["stage_progress"][0]["status"], "running")
         self.assertFalse(task["execution_authorized"])
 
     def test_stage_start_refreshes_payload_cache_for_same_worker(self):
@@ -239,7 +239,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
 
     def test_restart_preserves_skill_analysis_workspace_and_attachment_context(self):
         before = self.controller.get_task(self.task_id)
-        restored = ExecutionController(self.controller._db_path)
+        restored = ExecutionController(self.controller._db_path, recover_interrupted=True)
         after = restored.get_task(self.task_id)
 
         self.assertEqual(after["plan"]["assessment"], before["plan"]["assessment"])
@@ -265,7 +265,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.assertTrue(first["ok"])
 
         # A fresh controller simulates a server restart using the same SQLite DB.
-        restored = ExecutionController(self.controller._db_path)
+        restored = ExecutionController(self.controller._db_path, recover_interrupted=True)
         interrupted = restored.get_task(self.task_id)
         self.assertEqual(interrupted["state"], "failed")
         self.assertEqual(interrupted["stage_progress"][0]["status"], "verified")
@@ -307,7 +307,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             task["execution_progress"][0]["command"] = "tampered-command"
             self.controller._persist_task(task)
 
-        restored = ExecutionController(self.controller._db_path)
+        restored = ExecutionController(self.controller._db_path, recover_interrupted=True)
         with self.assertRaisesRegex(PermissionError, "manifest mismatches"):
             restored.prepare_task_recovery(self.task_id)
         self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
@@ -324,7 +324,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             task["execution_progress"].clear()
             self.controller._persist_task(task)
 
-        restored = ExecutionController(self.controller._db_path)
+        restored = ExecutionController(self.controller._db_path, recover_interrupted=True)
         with self.assertRaisesRegex(PermissionError, "missing a completed"):
             restored.prepare_task_recovery(self.task_id)
         self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
@@ -332,7 +332,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
     def test_restart_recovery_refuses_unknown_inflight_command(self):
         self.controller.record_stage_started(self.task_id, "stage-1")
         self.controller.record_command_started(self.task_id, self.manifest[0])
-        restored = ExecutionController(self.controller._db_path)
+        restored = ExecutionController(self.controller._db_path, recover_interrupted=True)
         task = restored.get_task(self.task_id)
         self.assertEqual(task["state"], "failed")
         self.assertEqual(task["execution_progress"][0]["status"], "unknown")
@@ -355,7 +355,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             }]
             self.controller._persist_task(task)
 
-        restored = ExecutionController(self.controller._db_path)
+        restored = ExecutionController(self.controller._db_path, recover_interrupted=True)
         self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
         with self.assertRaisesRegex(PermissionError, "unverified dependency"):
             restored.prepare_task_recovery(self.task_id)
@@ -372,7 +372,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             task = self.controller._get_task(self.task_id)
             task["execution_progress"][0]["stdout_path"] = "outputs/forged.log"
             self.controller._persist_task(task)
-        restored = ExecutionController(self.controller._db_path)
+        restored = ExecutionController(self.controller._db_path, recover_interrupted=True)
         with self.assertRaisesRegex(PermissionError, "manifest mismatches"):
             restored.prepare_task_recovery(self.task_id)
         self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
