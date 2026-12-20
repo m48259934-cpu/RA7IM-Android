@@ -10,6 +10,7 @@ from email.policy import default
 from pathlib import Path
 from assistant.skill_installer import install_skill
 from tool.agent import run_agent
+from tool.chat_session_store import create_session, get_session, append_event, get_events, finish_session
 from tool.conversation_store import save_conversation, list_conversations, get_conversation, delete_conversation
 from tool.conversation_memory import search_conversation_memory, format_memory_context
 from tool.conversation_facts import sync_conversation_facts, search_facts, format_fact_context
@@ -19,7 +20,7 @@ from tool.model_config import load_model_config, save_model_config, public_model
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
 from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, propose_project_file_change, apply_engine_change
-from urllib.parse import urlsplit, unquote
+from urllib.parse import urlsplit, unquote, parse_qs
 
 from engine.runtime.skill_reader import read_skill
 from engine.runtime.skill_analyzer import analyze_skill_data
@@ -565,6 +566,21 @@ class Handler(BaseHTTPRequestHandler):
                 })
             except (OSError, ValueError):
                 return self.send_json(500, {"ok": False, "error": "تعذر استعادة المحادثات"})
+
+        if route.startswith("/api/chat/sessions/"):
+            request_id = route[len("/api/chat/sessions/"):]
+            try:
+                query = parse_qs(urlsplit(self.path).query)
+                raw_after = query.get("after", ["0"])[0]
+                if not raw_after.isdigit():
+                    raise ValueError("Invalid event cursor")
+                session = get_session(request_id)
+                if session is None:
+                    return self.send_json(404, {"ok": False, "error": "جلسة الدردشة غير موجودة"})
+                events = get_events(request_id, int(raw_after), limit=500)
+                return self.send_json(200, {"ok": True, "session": session, "events": events})
+            except ValueError as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
 
         if route.startswith("/api/conversations/"):
             conversation_id = route[len("/api/conversations/"):]
@@ -2565,6 +2581,25 @@ class Handler(BaseHTTPRequestHandler):
                 "open_web_page": open_web_page,
             }
 
+            chat_session = None
+            request_id = payload.get("request_id")
+            if stream_mode and request_id is not None:
+                session_conversation_id = payload.get("conversation_id") or request_id
+                try:
+                    chat_session, created = create_session(
+                        request_id, session_conversation_id,
+                        {"messages": messages},
+                    )
+                except ValueError as session_error:
+                    return self.send_json(400, {"ok": False, "error": str(session_error)})
+                if not created:
+                    return self.send_json(409, {
+                        "ok": False,
+                        "error": "هذا الطلب موجود مسبقًا؛ استعد أحداث جلسته بدل إعادة تنفيذه.",
+                        "request_id": request_id,
+                        "session_state": chat_session.get("state"),
+                    })
+
             if stream_mode:
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -2580,6 +2615,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
 
                 def emit(event):
+                    if chat_session is not None:
+                        try:
+                            append_event(request_id, event)
+                        except Exception as store_error:
+                            print("[RA7IM] Chat event persistence failed:", repr(store_error), flush=True)
                     packet = ("data: " + json.dumps(
                         event, ensure_ascii=False, separators=(",", ":")
                     ) + "\n\n").encode("utf-8")
@@ -2602,10 +2642,19 @@ class Handler(BaseHTTPRequestHandler):
                               "awaiting_user": bool(answer.get("awaiting_user"))})
                     else:
                         emit({"type": "done", "task_cards": [], "awaiting_user": False})
+                    if chat_session is not None:
+                        finish_session(request_id, "completed")
                 except Exception as exc:
                     import traceback
                     traceback.print_exc()
-                    emit({"type": "error", "error": str(exc)[:500]})
+                    try:
+                        emit({"type": "error", "error": str(exc)[:500]})
+                    finally:
+                        if chat_session is not None:
+                            try:
+                                finish_session(request_id, "failed", str(exc)[:1000])
+                            except Exception as finish_error:
+                                print("[RA7IM] Chat session finalization failed:", repr(finish_error), flush=True)
                 return
 
             answer = run_agent(
