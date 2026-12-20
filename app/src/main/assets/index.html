@@ -358,6 +358,7 @@ body{background:#212121!important}
 let chats=[],current=[],currentChatId=null,attached=null,selectedAudioAttachment=null,chatBusy=false,activeChatController=null;
 const API='http://127.0.0.1:8765';
 function makeId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function makeRequestId(){if(crypto&&crypto.randomUUID)return crypto.randomUUID().replace(/-/g,'');return 'xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
 function save(){try{localStorage.setItem('ra7im_chats',JSON.stringify(chats));localStorage.setItem('ra7im_current',JSON.stringify({id:currentChatId,messages:current}))}catch(e){}}
 function chatTitle(m){const x=m.find(v=>v.role==='user'&&v.text);return x?(x.text.slice(0,42)+(x.text.length>42?'…':'')):'محادثة جديدة'}
 function archiveCurrent(){if(!current.length)return;const i=chats.findIndex(c=>c.id===currentChatId);const item={id:currentChatId||makeId(),title:chatTitle(current),messages:current};if(i>=0)chats[i]=item;else chats.unshift(item)}
@@ -630,7 +631,10 @@ async function sendMessage(){
  think.innerHTML='<span id="ra7im-thinking-label">RA7IM يفكر</span><span class="dots"><i></i><i></i><i></i></span>';
  root.append(think);
  document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;
- let assistantItem=null,assistantBubble=null,received=false,pendingActivities=[];
+ let assistantItem=null,assistantBubble=null,received=false,pendingActivities=[],lastEventSequence=0;
+ const requestMessage=[...current].reverse().find(x=>x.role==='user');
+ const requestId=makeRequestId();
+ if(requestMessage)requestMessage.request_id=requestId;
  const showActivity=(kind,label)=>{if(!assistantItem){pendingActivities.push({kind,label:String(label||'نشاط'),time:Date.now()});return}addActivity(assistantItem,kind,label);const content=assistantBubble?.parentElement;if(content){const old=content.querySelector('.activity-feed');if(old)old.remove();renderActivityFeed(content,assistantItem)}};
   const showDelta=(piece)=>{
   if(!piece)return;
@@ -645,6 +649,7 @@ async function sendMessage(){
   document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;
  };
  const handleEvent=(event)=>{
+  lastEventSequence++;
   if(event.type==='delta')showDelta(event.text||'');
   else if(event.type==='status'){
    const label=document.getElementById('ra7im-thinking-label');
@@ -663,6 +668,7 @@ async function sendMessage(){
     render();save();
    }
   }else if(event.type==='done'){
+   if(requestMessage){delete requestMessage.request_id;requestMessage.request_state='completed'}
    if(Array.isArray(event.task_cards))event.task_cards.forEach(t=>{
     if(!t?.task_id)return;
     current.push({type:'execution_review',task_id:String(t.task_id),skill_id:String(t.skill_id||''),skill_name:String(t.skill_name||t.skill_id||'مهارة'),state:String(t.state||'unknown'),plan_status:String(t.plan_status||'unknown'),summary:String(t.summary||''),reasons:Array.isArray(t.reasons)?t.reasons:[],stages:Array.isArray(t.stages)?t.stages:[]});
@@ -672,8 +678,19 @@ async function sendMessage(){
    showDelta((assistantItem?.text?'\n\n':'')+'تعذر إكمال الرد: '+(event.error||'خطأ غير معروف'));
   }
  };
+ const recoverSession=async()=>{
+  for(let attempt=0;attempt<600;attempt++){
+   const response=await fetch(API+'/api/chat/sessions/'+encodeURIComponent(requestId)+'?after='+lastEventSequence);
+   if(!response.ok)throw Error('تعذر العثور على جلسة الطلب المحفوظة');
+   const data=await response.json();
+   for(const item of (Array.isArray(data.events)?data.events:[]))if(item.sequence>lastEventSequence)handleEvent(item.event);
+   if(data.session&&data.session.state!=='running')return data.session.state;
+   await new Promise(resolve=>setTimeout(resolve,700));
+  }
+  throw Error('ما زال الطلب قيد التنفيذ؛ يمكنك العودة لاحقًا لاستعادة الجلسة.');
+ };
  try{
-  const payload={messages:current.filter(x=>!['skill_review','execution_review'].includes(x.type)).filter(x=>x.type==='requirement_question'||x.role!=='assistant'||x===assistantItem).map(toChatHistoryMessage)};
+  const payload={messages:current.filter(x=>!['skill_review','execution_review'].includes(x.type)).filter(x=>x.type==='requirement_question'||x.role!=='assistant'||x===assistantItem).map(toChatHistoryMessage),request_id:requestId,conversation_id:currentChatId};
   // The current assistant placeholder is not part of the request history.
   payload.messages=payload.messages.filter((m,i)=>!(m.role==='assistant'&&m.content===''));
   const r=await fetch(API+'/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
@@ -699,9 +716,15 @@ async function sendMessage(){
   if(!received&&!assistantItem){assistantItem={role:'assistant',text:'لم يصل نص في الرد.',activities:pendingActivities};pendingActivities=[];current.push(assistantItem)}
  }catch(e){
   if(e.name!=='AbortError'){
-   const message='تعذر الاتصال بالمساعد: '+e.message+'\nتأكد من تشغيل خادم RA7IM في Termux.';
-   if(assistantItem)assistantItem.text+=(assistantItem.text?'\n\n':'')+message;
-   else current.push({role:'assistant',text:message});
+   let recovered=false;
+   if(requestMessage?.request_id){
+    try{await recoverSession();recovered=true}catch(recoveryError){e=recoveryError}
+   }
+   if(!recovered){
+    const message='تعذر الاتصال بالمساعد: '+e.message+'\nيمكن استعادة هذا الطلب إذا كان الخادم قد حفظ جلسته.';
+    if(assistantItem)assistantItem.text+=(assistantItem.text?'\n\n':'')+message;
+    else current.push({role:'assistant',text:message});
+   }
   }
  }finally{
   if(activeChatController===controller){
