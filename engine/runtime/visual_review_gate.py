@@ -45,14 +45,15 @@ def _is_video_render_entry(entry):
     argv = entry.get("argv") if isinstance(entry, dict) else None
     if not isinstance(argv, list) or not all(isinstance(arg, str) for arg in argv):
         return False
-    audio_values = _option_values(argv, AUDIO_INPUT_FLAGS)
     output_values = _option_values(argv, VIDEO_OUTPUT_FLAGS)
     has_video_output = any(
         isinstance(value, str)
         and PurePosixPath(value.replace("\\", "/")).suffix.lower() in VIDEO_OUTPUT_SUFFIXES
         for value in output_values
     )
-    return bool(audio_values and has_video_output and _is_render_script(argv))
+    # Visual review is required for every rendered video, including silent
+    # videos. Audio is optional and must not decide whether the gate applies.
+    return bool(has_video_output and _is_render_script(argv))
 
 
 def _workspace_image_path(value):
