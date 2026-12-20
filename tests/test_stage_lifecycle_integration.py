@@ -391,5 +391,29 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         )
 
 
+    def test_stale_worker_cannot_overwrite_stage_verification(self):
+        self.controller.record_stage_started(self.task_id, "stage-1")
+        self.controller.record_stage_result(
+            self.task_id, "stage-1", {"ok": True, "summary": "first result"}
+        )
+        stale_controller = ExecutionController(self.controller._db_path)
+
+        first = self.controller.record_stage_verification(
+            self.task_id, "stage-1", {"passed": True, "summary": "verified"}
+        )
+        self.assertEqual(first["status"], "verified")
+
+        with self.assertRaisesRegex(RuntimeError, "changed in another worker"):
+            stale_controller.record_stage_verification(
+                self.task_id, "stage-1", {"passed": False, "summary": "stale failure"}
+            )
+
+        persisted = ExecutionController(self.controller._db_path)
+        stage = persisted.get_task(self.task_id)["stage_progress"][0]
+        self.assertEqual(stage["status"], "verified")
+        self.assertTrue(stage["verification"]["passed"])
+        self.assertEqual(stage["verification"]["summary"], "verified")
+
+
 if __name__ == "__main__":
     unittest.main()
