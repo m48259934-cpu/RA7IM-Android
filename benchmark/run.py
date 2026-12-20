@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -293,6 +294,30 @@ def _run_case(endpoint, model, api_key, case, cases_path, timeout):
     }
 
 
+def write_report(report, output_path):
+    """Atomically write a private benchmark report without exposing partial JSON."""
+    target = Path(output_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".ra7im-benchmark-", dir=str(target.parent))
+    try:
+        if os.name == "posix":
+            os.chmod(temporary, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, ensure_ascii=False, indent=2)
+            handle.write("\\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+        if os.name == "posix":
+            os.chmod(target, 0o600)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+    return target
+
+
 def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_path=None, timeout=90):
     suite = load_cases(cases_path)
     results = [
@@ -309,7 +334,7 @@ def run_benchmark(endpoint, model, api_key="", cases_path=DEFAULT_CASES, output_
         "results": results,
     }
     if output_path:
-        Path(output_path).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        write_report(report, output_path)
     return report
 
 
@@ -440,7 +465,7 @@ def main(argv=None):
             args.endpoint, args.model, args.compare_endpoint, args.compare_model,
             args.api_key, args.compare_api_key, args.cases, args.timeout
         )
-        Path(args.output).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        write_report(report, args.output)
         left = report["models"]["a"]["deterministic_passed"]
         right = report["models"]["b"]["deterministic_passed"]
         print("Paired deterministic checks: %s=%s/%s; %s=%s/%s" % (
