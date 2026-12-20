@@ -189,15 +189,14 @@ def _run_ffprobe(command, timeout=20):
     # EOF briefly, then terminate the process group and bound the final join.
     for thread in threads:
         thread.join(timeout=FFPROBE_DRAIN_GRACE_SECONDS)
-    drain_incomplete = any(thread.is_alive() for thread in threads)
-    if drain_incomplete:
+    if any(thread.is_alive() for thread in threads):
         _kill_ffprobe_process_group(process)
         for thread in threads:
             thread.join(timeout=FFPROBE_DRAIN_GRACE_SECONDS)
 
     stdout, stdout_total = stdout_result[0] if stdout_result else (b"", 0)
     stderr, stderr_total = stderr_result[0] if stderr_result else (b"", 0)
-    drain_incomplete = drain_incomplete or any(thread.is_alive() for thread in threads)
+    drain_incomplete = any(thread.is_alive() for thread in threads)
     return {
         "returncode": process.returncode,
         "stdout": stdout.decode("utf-8", errors="replace"),
