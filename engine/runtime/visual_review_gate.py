@@ -51,9 +51,21 @@ def _is_video_render_entry(entry):
         and PurePosixPath(value.replace("\\", "/")).suffix.lower() in VIDEO_OUTPUT_SUFFIXES
         for value in output_values
     )
-    # Visual review is required for every rendered video, including silent
-    # videos. Audio is optional and must not decide whether the gate applies.
-    return bool(has_video_output and _is_render_script(argv))
+    executable = PurePosixPath(argv[0].replace("\\", "/")).name.lower()
+    is_ffmpeg = executable in {"ffmpeg", "ffmpeg.exe"}
+    # ffmpeg commonly receives its output as the final positional argument
+    # rather than through --out/--output/--video.
+    positional_video_output = (
+        is_ffmpeg and
+        PurePosixPath(argv[-1].replace("\\", "/")).suffix.lower()
+        in VIDEO_OUTPUT_SUFFIXES
+    )
+    # Audio is optional; both render.py and direct ffmpeg video creation
+    # must pass the same preview-review gate.
+    return bool(
+        (_is_render_script(argv) and has_video_output)
+        or positional_video_output
+    )
 
 
 def _workspace_image_path(value):
