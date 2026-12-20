@@ -194,7 +194,7 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
             if isinstance(item, dict) and isinstance(item.get("function"), dict)
         }
         if checkpoint["name"] not in declared_tools:
-            raise ValueError("Undeclared resume tool: " + checkpoint["name"])
+            raise ValueError("Unconfigured resume tool (not declared): " + checkpoint["name"])
         if "arguments" not in checkpoint or "mock_result" not in checkpoint:
             raise ValueError("Incomplete resume checkpoint")
         if not isinstance(checkpoint["arguments"], dict):
