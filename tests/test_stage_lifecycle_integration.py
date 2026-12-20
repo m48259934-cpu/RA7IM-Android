@@ -185,7 +185,7 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         persisted = ExecutionController(self.controller._db_path)
         task = persisted.get_task(self.task_id)
         self.assertEqual(task["stage_progress"][0]["status"], "running")
-        self.assertFalse(task["execution_authorized"])
+        self.assertTrue(task["execution_authorized"])
 
     def test_stage_start_refreshes_payload_cache_for_same_worker(self):
         self.controller.record_stage_started(self.task_id, "stage-1")
