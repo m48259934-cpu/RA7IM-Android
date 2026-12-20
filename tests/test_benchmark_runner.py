@@ -358,6 +358,61 @@ class BenchmarkRunnerTests(unittest.TestCase):
             thread.join(timeout=2)
             server.server_close()
 
+    def test_tool_cycle_rejects_invalid_execution_limits_before_network(self):
+        from unittest.mock import patch
+        case = {"prompt": "run", "tool_cycle": {"mock_tool_results": {"stage": {"ok": True}}}}
+        with patch("benchmark.run.call_endpoint") as call:
+            for kwargs in ({"max_turns": 0}, {"max_turns": 33},
+                           {"max_tool_calls": 0}, {"max_tool_calls": 129},
+                           {"max_turns": True}, {"max_tool_calls": 1.5}):
+                with self.subTest(kwargs=kwargs):
+                    with self.assertRaises(ValueError):
+                        run_tool_cycle("https://example.test", "", "fake", case, **kwargs)
+            call.assert_not_called()
+
+    def test_resume_rejects_unknown_tool_and_non_object_arguments(self):
+        base = {"prompt": "resume", "tool_cycle": {
+            "mock_tool_results": {"stage": {"ok": True}},
+            "resume_completed": [{"name": "missing", "arguments": {}, "mock_result": {"ok": True}}]
+        }}
+        with self.assertRaisesRegex(ValueError, "Unconfigured resume tool"):
+            run_tool_cycle("https://example.test", "", "fake", base)
+        base["tool_cycle"]["resume_completed"] = [
+            {"name": "stage", "arguments": [], "mock_result": {"ok": True}}
+        ]
+        with self.assertRaisesRegex(ValueError, "arguments must be an object"):
+            run_tool_cycle("https://example.test", "", "fake", base)
+
+    def test_tool_cycle_rejects_call_id_reused_across_model_turns(self):
+        from unittest.mock import patch
+        case = {"prompt": "run", "tool_cycle": {
+            "mock_tool_results": {"stage": {"ok": True}}
+        }}
+        response = {
+            "text": "", "tool_names": [], "tool_arguments": {},
+            "tool_calls": [{"id": "reused", "type": "function",
+                            "function": {"name": "stage", "arguments": "{}"}}],
+            "usage": None, "latency_seconds": 0.01,
+        }
+        with patch("benchmark.run.call_endpoint", side_effect=[response, response]):
+            with self.assertRaisesRegex(ValueError, "duplicate tool call ids"):
+                run_tool_cycle("https://example.test", "", "fake", case)
+
+    def test_tool_cycle_rejects_non_object_arguments(self):
+        from unittest.mock import patch
+        case = {"prompt": "run", "tool_cycle": {
+            "mock_tool_results": {"stage": {"ok": True}}
+        }}
+        response = {
+            "text": "", "tool_names": [], "tool_arguments": {},
+            "tool_calls": [{"id": "call-1", "type": "function",
+                            "function": {"name": "stage", "arguments": "[]"}}],
+            "usage": None, "latency_seconds": 0.01,
+        }
+        with patch("benchmark.run.call_endpoint", return_value=response):
+            with self.assertRaisesRegex(ValueError, "JSON object"):
+                run_tool_cycle("https://example.test", "", "fake", case)
+
     def test_paired_model_comparison_interleaves_and_alternates_order(self):
         from unittest.mock import patch
 
