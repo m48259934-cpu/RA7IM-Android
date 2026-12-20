@@ -343,7 +343,7 @@ export default function App() {
   useEffect(() => {
     const activeTasks = tasks.some(task => ['running', 'verifying', 'approved', 'analyzing', 'checking', 'planning'].includes(String(task.state)));
     if (!busy && !activeTasks) return;
-    const timer = window.setInterval(() => { loadTasks(); }, 2500);
+    const timer = window.setInterval(() => { loadTasks(); }, 1000);
     return () => window.clearInterval(timer);
   }, [busy, tasks, loadTasks]);
 
