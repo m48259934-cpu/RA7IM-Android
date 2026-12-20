@@ -1,6 +1,8 @@
 import io
 import json
 import threading
+import subprocess
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -27,6 +29,47 @@ def _fake_probe_process(completed):
 
 
 class MediaOutputVerificationTests(unittest.TestCase):
+    def test_ffprobe_drain_read_error_fails_closed_and_terminates_process(self):
+        killed = threading.Event()
+
+        class FailingPipe:
+            def read(self, size):
+                raise OSError("pipe read failed")
+
+            def close(self):
+                pass
+
+        class RunningProcess:
+            stdout = FailingPipe()
+            stderr = io.BytesIO(b"")
+            pid = 54322
+            returncode = -9
+
+            def wait(self, timeout=None):
+                if timeout is None:
+                    return self.returncode
+                if killed.wait(timeout=timeout):
+                    return self.returncode
+                raise subprocess.TimeoutExpired("ffprobe", timeout)
+
+            def kill(self):
+                killed.set()
+
+        process = RunningProcess()
+        with (
+            patch("engine.runtime.verification_engine.subprocess.Popen", return_value=process),
+            patch("engine.runtime.verification_engine._kill_ffprobe_process_group",
+                  side_effect=lambda proc: killed.set()) as terminate,
+        ):
+            started = time.monotonic()
+            result = _run_ffprobe(["ffprobe", "input.mp4"], timeout=30)
+            elapsed = time.monotonic() - started
+
+        self.assertTrue(result["drain_error"])
+        self.assertIn("pipe read failed", result["drain_errors"][0])
+        self.assertTrue(terminate.called)
+        self.assertLess(elapsed, 1)
+
     def test_ffprobe_kills_descendants_holding_pipes_after_parent_exits(self):
         release_pipes = threading.Event()
 
