@@ -89,6 +89,14 @@ class VisualReviewGateTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             require_visual_review("silent-video-task", "stage_006", data, {})
 
+    def test_direct_ffmpeg_video_output_requires_visual_review(self):
+        data = plan(video_argv=[
+            "ffmpeg", "-y", "-i", "../inputs/voice.mp3",
+            "../outputs/direct.mp4",
+        ])
+        with self.assertRaises(PermissionError):
+            require_visual_review("ffmpeg-task", "stage_006", data, {})
+
     def test_alternate_python_executable_is_still_gated(self):
         data = plan(video_argv=[
             "python3.14", "scripts/render.py", "../work/scenes.json",
