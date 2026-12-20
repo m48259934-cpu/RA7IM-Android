@@ -93,6 +93,34 @@ class ExecutionToolBatchGuardTests(unittest.TestCase):
         self.assertEqual(result, "سأطرح السؤال بشكل مستقل.")
         list_skills.assert_not_called()
 
+
+    def test_invalid_sibling_rejects_entire_batch_before_any_handler_runs(self):
+        model = Mock(side_effect=[
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    tool_call("call-valid", "read_task_skill_file", {
+                        "task_id": "a" * 32,
+                        "path": "references/guide.md",
+                        "offset": 0,
+                        "limit": 8000,
+                    }),
+                    tool_call("call-invalid", "read_project_file", {"path": 42}),
+                ],
+            },
+            {"role": "assistant", "content": "رُفضت الدفعة قبل تنفيذ أي أداة."},
+        ])
+        reader = Mock(return_value={"ok": True, "content": "should not run"})
+        with patch("tool.agent._call_model_stream", model):
+            result = run_agent(
+                "https://example.invalid", "key", "model",
+                [{"role": "user", "content": "نفّذ الأدوات"}],
+                extra_handlers={"read_task_skill_file": reader},
+            )
+        self.assertEqual(result, "رُفضت الدفعة قبل تنفيذ أي أداة.")
+        reader.assert_not_called()
+
     def test_single_stage_call_executes_and_returns_result_to_model(self):
         model = Mock(side_effect=[
             {
