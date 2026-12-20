@@ -1,5 +1,7 @@
 import io
 import subprocess
+import sys
+import time
 from types import SimpleNamespace
 import unittest
 from pathlib import Path
@@ -226,6 +228,36 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
         self.assertEqual(len(captured), 1024)
         self.assertEqual(total, len(payload))
 
+    @unittest.skipUnless(__import__("os").name == "posix", "process-group cleanup requires POSIX")
+    def test_descendant_holding_output_pipes_is_terminated_after_parent_exits(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            user_home = root / "user-home"
+            user_home.mkdir()
+            script = (
+                "import subprocess, sys; "
+                "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])"
+            )
+            started = time.monotonic()
+            with patch(
+                "engine.runtime.execution_runner.get_workspace",
+                return_value=workspace,
+            ), patch(
+                "engine.runtime.execution_runner.shutil.which",
+                return_value=sys.executable,
+            ), patch(
+                "engine.runtime.execution_runner.Path.home",
+                return_value=user_home,
+            ):
+                result = run_skill_command(
+                    "task", ["python", "-c", script], cwd="skill", timeout=5
+                )
+            elapsed = time.monotonic() - started
+            self.assertTrue(result["ok"], result)
+            self.assertFalse(result.get("drain_incomplete", False))
+            self.assertLess(elapsed, 6)
 
 if __name__ == "__main__":
     unittest.main()
