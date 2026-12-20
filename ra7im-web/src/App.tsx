@@ -321,7 +321,7 @@ export default function App() {
         label: step.label.slice(0, 240),
         status: step.status,
         ...(typeof step.detail === 'string' ? { detail: step.detail.slice(0, 1200) } : {}),
-        ...(typeof step.started_at === 'number' ? { started_at: step.started_at } : {}),
+        started_at: typeof step.started_at === 'number' ? step.started_at : 0,
         ...(typeof step.ended_at === 'number' ? { ended_at: step.ended_at } : {})
       })) : [];
       setActivitySteps(valid.map(step => step.status === 'running'
