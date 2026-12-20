@@ -1,4 +1,8 @@
+import io
 import json
+import threading
+import subprocess
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -6,13 +10,99 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from engine.runtime.verification_engine import (
+    _run_ffprobe,
     _validate_media_file,
     snapshot_workspace,
     verify_workspace,
 )
 
 
+def _fake_probe_process(completed):
+    return SimpleNamespace(
+        stdout=io.BytesIO(completed.stdout.encode("utf-8")),
+        stderr=io.BytesIO(completed.stderr.encode("utf-8")),
+        pid=12345,
+        returncode=completed.returncode,
+        wait=lambda timeout=None: completed.returncode,
+        kill=lambda: None,
+    )
+
+
 class MediaOutputVerificationTests(unittest.TestCase):
+    def test_ffprobe_drain_read_error_fails_closed_and_terminates_process(self):
+        killed = threading.Event()
+
+        class FailingPipe:
+            def read(self, size):
+                raise OSError("pipe read failed")
+
+            def close(self):
+                pass
+
+        class RunningProcess:
+            stdout = FailingPipe()
+            stderr = io.BytesIO(b"")
+            pid = 54322
+            returncode = -9
+
+            def wait(self, timeout=None):
+                if timeout is None:
+                    return self.returncode
+                if killed.wait(timeout=timeout):
+                    return self.returncode
+                raise subprocess.TimeoutExpired("ffprobe", timeout)
+
+            def kill(self):
+                killed.set()
+
+        process = RunningProcess()
+        with (
+            patch("engine.runtime.verification_engine.subprocess.Popen", return_value=process),
+            patch("engine.runtime.verification_engine._kill_ffprobe_process_group",
+                  side_effect=lambda proc: killed.set()) as terminate,
+        ):
+            started = time.monotonic()
+            result = _run_ffprobe(["ffprobe", "input.mp4"], timeout=30)
+            elapsed = time.monotonic() - started
+
+        self.assertTrue(result["drain_error"])
+        self.assertIn("pipe read failed", result["drain_errors"][0])
+        self.assertTrue(terminate.called)
+        self.assertLess(elapsed, 1)
+
+    def test_ffprobe_kills_descendants_holding_pipes_after_parent_exits(self):
+        release_pipes = threading.Event()
+
+        class DescendantHeldPipe:
+            def read(self, size):
+                release_pipes.wait(timeout=5)
+                return b""
+
+            def close(self):
+                pass
+
+        process = SimpleNamespace(
+            stdout=DescendantHeldPipe(),
+            stderr=DescendantHeldPipe(),
+            pid=54321,
+            returncode=0,
+            wait=lambda timeout=None: 0,
+            kill=lambda: release_pipes.set(),
+        )
+
+        with (
+            patch("engine.runtime.verification_engine.subprocess.Popen", return_value=process),
+            patch(
+                "engine.runtime.verification_engine.os.killpg",
+                side_effect=lambda pid, sig: release_pipes.set(),
+            ) as killpg,
+        ):
+            result = _run_ffprobe(["ffprobe", "-version"])
+
+        self.assertTrue(killpg.called)
+        self.assertFalse(result["drain_incomplete"])
+        self.assertFalse(result["timed_out"])
+
     def test_valid_video_stream_and_duration_pass(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "result.mp4"
@@ -29,13 +119,13 @@ class MediaOutputVerificationTests(unittest.TestCase):
             )
             with (
                 patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
-                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed) as run,
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)) as run,
             ):
                 passed, evidence = _validate_media_file(path)
             self.assertTrue(passed, evidence)
             self.assertIn("1920x1080", evidence)
             self.assertEqual(run.call_args.kwargs["shell"], False)
-            self.assertEqual(run.call_args.kwargs["timeout"], 20)
+            self.assertIn("start_new_session", run.call_args.kwargs)
 
     def test_video_without_video_stream_fails(self):
         with TemporaryDirectory() as directory:
@@ -51,7 +141,7 @@ class MediaOutputVerificationTests(unittest.TestCase):
             )
             with (
                 patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
-                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)),
             ):
                 passed, evidence = _validate_media_file(path)
             self.assertFalse(passed)
@@ -75,7 +165,7 @@ class MediaOutputVerificationTests(unittest.TestCase):
             )
             with (
                 patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
-                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)),
             ):
                 passed, evidence = _validate_media_file(path)
             self.assertFalse(passed)
@@ -92,7 +182,7 @@ class MediaOutputVerificationTests(unittest.TestCase):
             )
             with (
                 patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
-                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)),
             ):
                 report = verify_workspace(root, baseline)
             format_check = next(
@@ -120,11 +210,29 @@ class MediaOutputVerificationTests(unittest.TestCase):
             )
             with (
                 patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
-                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)),
             ):
                 passed, evidence = _validate_media_file(path)
             self.assertTrue(passed, evidence)
             self.assertIn("48000 Hz", evidence)
+
+
+    def test_ffprobe_stdout_is_bounded_and_truncated_json_fails_closed(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "result.mp4"
+            path.write_bytes(b"synthetic media")
+            completed = SimpleNamespace(
+                returncode=0,
+                stdout='{"format":{"duration":"5"},"streams":[]}' + (" " * (1024 * 1024)),
+                stderr="",
+            )
+            with (
+                patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)),
+            ):
+                passed, evidence = _validate_media_file(path)
+            self.assertFalse(passed)
+            self.assertIn("exceeded the 1 MiB", evidence)
 
 
 if __name__ == "__main__":

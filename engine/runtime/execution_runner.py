@@ -4,12 +4,16 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
+import signal
+import time
 from pathlib import Path
 
 from engine.runtime.skill_workspace import get_workspace
 
 MAX_TIMEOUT = 300
 MAX_OUTPUT = 1024 * 1024
+OUTPUT_DRAIN_GRACE_SECONDS = 1
 MAX_ARGS = 80
 BLOCKED_EXECUTABLES = {
     "sh", "bash", "dash", "zsh", "fish",
@@ -122,6 +126,54 @@ def _add_termux_runtime_environment(env):
             pass
 
 
+
+def _drain_bounded(stream, limit, destination=None):
+    """Drain the full child pipe; cap memory capture, not redirected file output."""
+    captured = bytearray()
+    total = 0
+    try:
+        while True:
+            chunk = stream.read(64 * 1024)
+            if not chunk:
+                break
+            remaining = max(0, limit - len(captured))
+            if remaining:
+                captured.extend(chunk[:remaining])
+            if destination is not None:
+                destination.write(chunk)
+            total += len(chunk)
+    finally:
+        stream.close()
+    return bytes(captured), total
+
+
+def _drain_to_result(stream, limit, destination, result, errors):
+    """Run a drain in a thread while reporting failures to the caller."""
+    try:
+        result.append(_drain_bounded(stream, limit, destination))
+    except Exception as exc:
+        errors.append(f"{type(exc).__name__}: {str(exc)[:500]}")
+
+
+def _decode_output(data):
+    return data.decode("utf-8", errors="replace")
+
+
+def _terminate_process_group(process):
+    """Stop the complete command process group, not only its direct parent."""
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    except ProcessLookupError:
+        pass
+    except OSError:
+        try:
+            process.kill()
+        except OSError:
+            pass
+
 def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=None):
     workspace = get_workspace(task_id)
 
@@ -207,62 +259,134 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
 
     command = [resolved_executable, *argv[1:]]
     stdout_stream = None
+    stdout_capture = bytearray()
+    stderr_capture = bytearray()
+    stdout_total = 0
+    stderr_total = 0
+    timed_out = False
+    stdout_thread = None
+    stderr_thread = None
 
     try:
         if stdout_path is not None:
             target = _safe_stdout_target(workspace, stdout_path)
-            stdout_stream = target.open("x", encoding="utf-8", newline="")
-        result = subprocess.run(
+            stdout_stream = target.open("xb")
+
+        process = subprocess.Popen(
             command,
             cwd=str(workdir),
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
             shell=False,
-            check=False,
+            start_new_session=(os.name == "posix"),
         )
 
-        stdout = result.stdout or ""
-        stderr = result.stderr or ""
+        stdout_result = []
+        stderr_result = []
+        drain_errors = []
+        stdout_thread = threading.Thread(
+            target=_drain_to_result,
+            args=(process.stdout, MAX_OUTPUT, stdout_stream, stdout_result, drain_errors),
+            daemon=True,
+        )
+        stderr_thread = threading.Thread(
+            target=_drain_to_result,
+            args=(process.stderr, MAX_OUTPUT, None, stderr_result, drain_errors),
+            daemon=True,
+        )
+        stdout_thread.start()
+        stderr_thread.start()
+
+        deadline = time.monotonic() + timeout
+        while True:
+            if drain_errors:
+                _terminate_process_group(process)
+                process.wait()
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                timed_out = True
+                _terminate_process_group(process)
+                process.wait()
+                break
+            try:
+                process.wait(timeout=min(0.05, remaining))
+                break
+            except subprocess.TimeoutExpired:
+                continue
+
+        # A completed command may leave descendants holding inherited pipe
+        # descriptors open. Bound the drain wait, then terminate the command
+        # process group and give the readers one final bounded chance to reach EOF.
+        stdout_thread.join(timeout=OUTPUT_DRAIN_GRACE_SECONDS)
+        stderr_thread.join(timeout=OUTPUT_DRAIN_GRACE_SECONDS)
+        if stdout_thread.is_alive() or stderr_thread.is_alive():
+            _terminate_process_group(process)
+            stdout_thread.join(timeout=OUTPUT_DRAIN_GRACE_SECONDS)
+            stderr_thread.join(timeout=OUTPUT_DRAIN_GRACE_SECONDS)
+
+        drain_incomplete = stdout_thread.is_alive() or stderr_thread.is_alive()
+        if stdout_result:
+            stdout_bytes, stdout_total = stdout_result[0]
+            stdout_capture.extend(stdout_bytes)
+        if stderr_result:
+            stderr_bytes, stderr_total = stderr_result[0]
+            stderr_capture.extend(stderr_bytes)
+
         if stdout_stream is not None:
-            stdout_stream.write(stdout)
             stdout_stream.flush()
             stdout_stream.close()
             stdout_stream = None
 
+        stdout = _decode_output(stdout_capture)
+        stderr = _decode_output(stderr_capture)
+        if drain_errors:
+            return {
+                "ok": False,
+                "returncode": process.returncode,
+                "error": "فشل تصريف مخرجات الأمر: " + "; ".join(drain_errors)[:1000],
+                "stdout": stdout,
+                "stderr": stderr,
+                "stdout_truncated": stdout_total > MAX_OUTPUT,
+                "stderr_truncated": stderr_total > MAX_OUTPUT,
+                "drain_error": True,
+            }
+        if drain_incomplete:
+            return {
+                "ok": False,
+                "returncode": process.returncode,
+                "error": "تعذر إغلاق منافذ إخراج الأمر بعد تنظيف العمليات الفرعية",
+                "stdout": stdout,
+                "stderr": stderr,
+                "stdout_truncated": stdout_total > MAX_OUTPUT,
+                "stderr_truncated": stderr_total > MAX_OUTPUT,
+                "drain_incomplete": True,
+            }
+        if timed_out:
+            return {
+                "ok": False,
+                "returncode": None,
+                "error": "انتهت مهلة تنفيذ الأمر",
+                "stdout": stdout,
+                "stderr": stderr,
+                "stdout_truncated": stdout_total > MAX_OUTPUT,
+                "stderr_truncated": stderr_total > MAX_OUTPUT,
+            }
+
         return {
-            "ok": result.returncode == 0,
-            "returncode": result.returncode,
-            "stdout": stdout[:MAX_OUTPUT],
-            "stderr": stderr[:MAX_OUTPUT],
-            "stdout_truncated": len(stdout) > MAX_OUTPUT,
-            "stderr_truncated": len(stderr) > MAX_OUTPUT,
+            "ok": process.returncode == 0,
+            "returncode": process.returncode,
+            "stdout": stdout,
+            "stderr": stderr,
+            "stdout_truncated": stdout_total > MAX_OUTPUT,
+            "stderr_truncated": stderr_total > MAX_OUTPUT,
             "cwd": str(workdir.relative_to(workspace)),
             "command": argv,
             "stdout_path": stdout_path,
         }
 
-    except subprocess.TimeoutExpired as exc:
-        partial = exc.stdout or ""
-        if isinstance(partial, bytes):
-            partial = partial.decode("utf-8", errors="replace")
-        if stdout_stream is not None:
-            stdout_stream.write(partial)
-            stdout_stream.flush()
-            stdout_stream.close()
-            stdout_stream = None
-        return {
-            "ok": False,
-            "returncode": None,
-            "error": "انتهت مهلة تنفيذ الأمر",
-            "stdout": str(exc.stdout or "")[:MAX_OUTPUT],
-            "stderr": str(exc.stderr or "")[:MAX_OUTPUT],
-        }
     except OSError as exc:
         if stdout_stream is not None:
             stdout_stream.close()
