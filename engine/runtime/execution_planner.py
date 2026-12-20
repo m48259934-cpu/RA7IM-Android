@@ -1,6 +1,7 @@
 from .stage_mapper import map_stage_io
 from .stage_dependency_mapper import map_stage_dependencies
 from .command_mapper import classify_and_map_commands
+import re
 def build_execution_plan(
     analysis,
     environment,
@@ -103,10 +104,15 @@ def build_execution_plan(
         normalized = " ".join(value.lower().split())
         base_label = normalized.split("(", 1)[0].strip(" :-")
 
+        # A short generic word such as "audio" must not satisfy a
+        # more specific requirement such as "audio narration file".
+        # Match the complete normalized label as a phrase in supplied data.
         matches = bool(base_label) and any(
-            token == base_label
-            or token.startswith(base_label + " ")
-            or base_label.startswith(token + " ")
+            re.search(
+                r"(?<!\w)" + re.escape(base_label) + r"(?!\w)",
+                token,
+            )
+            is not None
             for token in supplied
         )
 

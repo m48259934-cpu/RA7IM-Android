@@ -3,6 +3,9 @@
 import hashlib
 import json
 import os
+import math
+import shutil
+import subprocess
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
@@ -112,10 +115,266 @@ class _HTMLCheck(HTMLParser):
     pass
 
 
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v", ".mpeg", ".mpg", ".ts"}
+AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
+
+
+def _validate_media_file(path):
+    """Probe media containers and streams without executing file contents."""
+    suffix = path.suffix.lower()
+    if suffix not in VIDEO_EXTENSIONS and suffix not in AUDIO_EXTENSIONS:
+        return None
+
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        return False, "ffprobe is required to verify media outputs"
+
+    try:
+        result = subprocess.run(
+            [
+                ffprobe, "-v", "error",
+                "-show_entries",
+                "format=duration:stream=codec_type,codec_name,width,height,sample_rate",
+                "-of", "json", str(path),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+            timeout=20,
+            shell=False,
+            check=False,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or "ffprobe rejected the media file").strip()
+            return False, detail[:500]
+
+        payload = json.loads(result.stdout or "{}")
+        streams = payload.get("streams")
+        media_format = payload.get("format")
+        if not isinstance(streams, list) or not isinstance(media_format, dict):
+            return False, "ffprobe returned incomplete media metadata"
+
+        try:
+            duration = float(media_format.get("duration", 0))
+        except (TypeError, ValueError):
+            duration = 0
+        if not math.isfinite(duration) or duration <= 0:
+            return False, "Media duration is missing or not positive"
+
+        if suffix in VIDEO_EXTENSIONS:
+            video_streams = [
+                item for item in streams
+                if isinstance(item, dict)
+                and item.get("codec_type") == "video"
+                and isinstance(item.get("codec_name"), str)
+                and item.get("codec_name")
+                and isinstance(item.get("width"), int)
+                and item.get("width", 0) > 0
+                and isinstance(item.get("height"), int)
+                and item.get("height", 0) > 0
+            ]
+            if not video_streams:
+                return False, "No valid video stream with dimensions was detected"
+            stream = video_streams[0]
+            return True, (
+                f"Valid {stream['codec_name']} video, "
+                f"{stream['width']}x{stream['height']}, duration {duration:.3f}s"
+            )
+
+        audio_streams = [
+            item for item in streams
+            if isinstance(item, dict)
+            and item.get("codec_type") == "audio"
+            and isinstance(item.get("codec_name"), str)
+            and item.get("codec_name")
+            and str(item.get("sample_rate", "")).isdigit()
+            and int(item.get("sample_rate", 0)) > 0
+        ]
+        if not audio_streams:
+            return False, "No valid audio stream with a sample rate was detected"
+        return True, (
+            f"Valid {audio_streams[0]['codec_name']} audio, "
+            f"{audio_streams[0]['sample_rate']} Hz, duration {duration:.3f}s"
+        )
+    except subprocess.TimeoutExpired:
+        return False, "ffprobe timed out while verifying the media output"
+    except (OSError, ValueError, TypeError) as exc:
+        return False, f"Media verification failed: {type(exc).__name__}: {str(exc)[:300]}"
+
+
+def _probe_media_metadata(path):
+    """Return validated ffprobe metadata for duration and stream checks."""
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        return False, "ffprobe is required to verify media synchronization"
+    try:
+        result = subprocess.run(
+            [
+                ffprobe, "-v", "error",
+                "-show_entries",
+                "format=duration:stream=codec_type,codec_name,width,height,sample_rate,avg_frame_rate,duration",
+                "-of", "json", str(path),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+            timeout=20,
+            shell=False,
+            check=False,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or "ffprobe rejected the media file").strip()
+            return False, detail[:500]
+        payload = json.loads(result.stdout or "{}")
+        media_format = payload.get("format")
+        streams = payload.get("streams")
+        if not isinstance(media_format, dict) or not isinstance(streams, list):
+            return False, "ffprobe returned incomplete media metadata"
+        duration = float(media_format.get("duration", 0))
+        if not math.isfinite(duration) or duration <= 0:
+            return False, "Media duration is missing or not positive"
+        return True, {"duration": duration, "streams": streams}
+    except subprocess.TimeoutExpired:
+        return False, "ffprobe timed out while verifying media synchronization"
+    except (OSError, ValueError, TypeError) as exc:
+        return False, f"Media metadata probe failed: {type(exc).__name__}: {str(exc)[:300]}"
+
+
+def _media_stream_duration(stream):
+    """Return a positive finite stream duration, or None when ffprobe omits it."""
+    if not isinstance(stream, dict):
+        return None
+    try:
+        value = float(stream.get("duration", 0))
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def _verify_video_audio_sync(workspace, video_names):
+    """Compare each rendered video with the task's single source narration audio."""
+    root = _workspace_root(workspace)
+    inputs_root = root / "inputs"
+    if not inputs_root.is_dir() or inputs_root.is_symlink():
+        return None
+
+    audio_inputs = []
+    for current, directories, names in os.walk(inputs_root, followlinks=False):
+        current_path = Path(current)
+        directories[:] = [
+            name for name in directories
+            if not (current_path / name).is_symlink()
+        ]
+        for name in names:
+            candidate = current_path / name
+            if (
+                candidate.suffix.lower() in AUDIO_EXTENSIONS
+                and candidate.is_file()
+                and not candidate.is_symlink()
+            ):
+                try:
+                    candidate.resolve(strict=True).relative_to(inputs_root.resolve(strict=True))
+                except (OSError, ValueError):
+                    continue
+                audio_inputs.append(candidate)
+
+    if not audio_inputs:
+        return None
+    if len(audio_inputs) != 1:
+        return False, (
+            f"Cannot identify one narration master: found {len(audio_inputs)} audio inputs"
+        )
+
+    audio_ok, audio_data = _probe_media_metadata(audio_inputs[0])
+    if not audio_ok:
+        return False, f"Source narration audio could not be verified: {audio_data}"
+    source_audio_streams = [
+        item for item in audio_data["streams"]
+        if isinstance(item, dict) and item.get("codec_type") == "audio"
+    ]
+    if not source_audio_streams:
+        return False, "Source narration file contains no audio stream"
+    source_stream_duration = _media_stream_duration(source_audio_streams[0])
+    if source_stream_duration is None:
+        return False, "Source narration audio stream duration is unavailable"
+
+    evidence = []
+    for name in video_names:
+        video_path = (root / name).resolve(strict=True)
+        try:
+            video_path.relative_to(root)
+        except ValueError:
+            return False, f"Video output escapes the task workspace: {name}"
+        if not video_path.is_file() or (root / name).is_symlink():
+            return False, f"Video output is missing or unsafe: {name}"
+
+        video_ok, video_data = _probe_media_metadata(video_path)
+        if not video_ok:
+            return False, f"{name}: video metadata could not be verified: {video_data}"
+
+        video_streams = [
+            item for item in video_data["streams"]
+            if isinstance(item, dict) and item.get("codec_type") == "video"
+        ]
+        rendered_audio_streams = [
+            item for item in video_data["streams"]
+            if isinstance(item, dict) and item.get("codec_type") == "audio"
+        ]
+        if not video_streams:
+            return False, f"{name}: no video stream was detected"
+        if not rendered_audio_streams:
+            return False, f"{name}: rendered video has no narration/audio stream"
+
+        video_duration = video_data["duration"]
+        audio_duration = audio_data["duration"]
+        rendered_audio_duration = _media_stream_duration(rendered_audio_streams[0])
+        rendered_video_duration = _media_stream_duration(video_streams[0])
+        if rendered_audio_duration is None or rendered_video_duration is None:
+            return False, f"{name}: rendered audio/video stream duration is unavailable"
+        frame_rate = video_streams[0].get("avg_frame_rate", "")
+        frame_tolerance = 0.0
+        if isinstance(frame_rate, str) and "/" in frame_rate:
+            try:
+                numerator, denominator = frame_rate.split("/", 1)
+                fps = float(numerator) / float(denominator)
+                if math.isfinite(fps) and fps > 0:
+                    frame_tolerance = 1.0 / fps
+            except (ValueError, ZeroDivisionError):
+                pass
+        tolerance = max(0.12, frame_tolerance)
+        checks = (
+            ("container", video_duration, audio_duration),
+            ("video stream", rendered_video_duration, source_stream_duration),
+            ("audio stream", rendered_audio_duration, source_stream_duration),
+        )
+        deltas = []
+        for label, actual, expected in checks:
+            difference = abs(actual - expected)
+            if difference > tolerance:
+                return False, (
+                    f"{name}: {label} duration {actual:.3f}s differs from "
+                    f"source narration {expected:.3f}s by {difference:.3f}s "
+                    f"(allowed {tolerance:.3f}s)"
+                )
+            deltas.append(f"{label} delta {difference:.3f}s")
+        evidence.append(
+            f"{name}: " + ", ".join(deltas) + f" (allowed {tolerance:.3f}s)"
+        )
+
+    return True, "; ".join(evidence)
+
+
 def _validate_changed_file(path):
     suffix = path.suffix.lower()
 
     try:
+        media_result = _validate_media_file(path)
+        if media_result is not None:
+            return media_result
         if suffix == ".json":
             with path.open("r", encoding="utf-8") as stream:
                 json.load(stream)
@@ -288,6 +547,7 @@ def verify_declared_outputs(workspace, outputs, changed_files):
         }
 
     results = []
+    matched_files = []
     for output in outputs[:100]:
         value = output.get("value") if isinstance(output, dict) else output
         if not isinstance(value, str) or not value.strip():
@@ -326,13 +586,26 @@ def verify_declared_outputs(workspace, outputs, changed_files):
                 ]
 
         if matched:
+            for name in matched:
+                if name not in matched_files:
+                    matched_files.append(name)
             results.append((True, f"{value}: matched {', '.join(matched[:5])}"))
         else:
             results.append((False, f"{value}: no matching changed file; semantic-only requirements are not assumed"))
+
+    video_outputs = [
+        name for name in matched_files
+        if PurePosixPath(name.lower()).suffix in VIDEO_EXTENSIONS
+    ]
+    if video_outputs:
+        sync_result = _verify_video_audio_sync(workspace, video_outputs)
+        if sync_result is not None:
+            results.append(sync_result)
 
     passed = bool(results) and all(item[0] for item in results)
     return {
         "id": "skill_requirements_match",
         "passed": passed,
         "evidence": "; ".join(item[1] for item in results)[:4000],
+        "matched_files": matched_files[:200],
     }

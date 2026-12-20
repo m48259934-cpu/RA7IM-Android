@@ -1,0 +1,92 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from tool.agent import run_agent
+
+
+class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
+
+    def test_all_referenced_docs_are_sent_to_model_after_assessment(self):
+        skill_files = {
+            "SKILL.md": "# Skill\n[Guide](references/guide.md)\n",
+            "references/guide.md": "# Guide\n[Details](details.md)\n",
+            "references/details.md": "# Details\nFull instructions.\n",
+        }
+        tool_call = {
+            "id": "assess_1",
+            "type": "function",
+            "function": {
+                "name": "assess_skill_for_task",
+                "arguments": '{"skill_id":"demo-skill"}',
+            },
+        }
+        model_turns = []
+
+        def fake_model(endpoint, key, model, messages, tools=None, on_delta=None):
+            model_turns.append(list(messages))
+            if len(model_turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [tool_call]}
+            return {"role": "assistant", "content": "قرأت جميع وثائق المهارة."}
+
+        def fake_dispatch(name, arguments, handlers):
+            self.assertEqual(name, "assess_skill_for_task")
+            return {
+                "ok": True,
+                "task_card": {
+                    "task_id": "task-1",
+                    "skill_id": "demo-skill",
+                    "status": "needs_input",
+                },
+            }
+
+        def fake_reader(skill_id, path, offset, limit):
+            self.assertEqual(skill_id, "demo-skill")
+            value = skill_files.get(path)
+            if value is None:
+                return {"ok": False, "error": "missing"}
+            chunk = value[offset:offset + limit]
+            next_offset = offset + len(chunk)
+            return {
+                "ok": True,
+                "path": path,
+                "content": chunk,
+                "offset": offset,
+                "next_offset": next_offset,
+                "total_chars": len(value),
+                "eof": next_offset == len(value),
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=fake_model), patch(
+            "tool.agent.dispatch_tool", side_effect=fake_dispatch
+        ):
+            result = run_agent(
+                "unused", "unused", "unused",
+                [{"role": "user", "content": "استخدم المهارة"}],
+                extra_handlers={"read_task_skill_file": fake_reader},
+            )
+
+        self.assertEqual(result["reply"], "قرأت جميع وثائق المهارة.")
+        history = model_turns[1]
+        self.assertEqual(history[2]["role"], "tool")
+        self.assertEqual(history[3]["role"], "user")
+        self.assertEqual(history[4]["role"], "user")
+        self.assertEqual(history[5]["role"], "user")
+
+        loaded = []
+        for message in history[3:6]:
+            payload = message["content"][message["content"].find("{"): ]
+            loaded.append(json.loads(payload))
+
+        self.assertEqual(
+            [document["path"] for document in loaded],
+            ["SKILL.md", "references/guide.md", "references/details.md"],
+        )
+        self.assertEqual(
+            [document["content"] for document in loaded],
+            list(skill_files.values()),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

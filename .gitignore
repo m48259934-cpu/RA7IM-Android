@@ -66,3 +66,9 @@ venv/
 *.pre-*
 *.termux-backup
 *.before*
+
+# Generated React assets and bundled local model
+ra7im-web/node_modules/
+ra7im-web/dist/
+/app/src/main/assets/web/
+/app/src/main/assets/models/ggml-tiny.bin

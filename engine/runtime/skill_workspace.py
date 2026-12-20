@@ -1,4 +1,4 @@
-"""Per-task workspaces for installed RA7IM skills."""
+"""Per-task workspaces for skills attached to the current conversation."""
 
 import re
 import shutil
@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SKILLS = (ROOT / "storage" / "skills").resolve()
 PENDING_SKILLS = ROOT / "storage" / "pending_skills"
 AUDIO = (ROOT / "storage" / "audio").resolve()
+IMAGES = (ROOT / "storage" / "images").resolve()
+FILES = (ROOT / "storage" / "files").resolve()
 WORKSPACES = (ROOT / "storage" / "workspaces").resolve()
 
 MAX_FILES = 500
@@ -87,13 +89,7 @@ def _resolve_skill_source(skill_id, skill_attachment_id=None):
         raise ValueError("معرّف المهارة غير صالح")
 
     if skill_attachment_id is None:
-        raw_source = SKILLS / skill_id
-        if raw_source.is_symlink():
-            raise ValueError("مجلد المهارة لا يجوز أن يكون رابطًا رمزيًا")
-        source = raw_source.resolve()
-        if source.parent != SKILLS or not source.is_dir():
-            raise ValueError("المهارة المثبتة غير موجودة")
-        return source, "installed"
+        raise ValueError("يجب إرفاق ملف المهارة في المحادثة الحالية")
 
     try:
         attachment_uuid = uuid.UUID(str(skill_attachment_id))
@@ -135,6 +131,73 @@ def _resolve_skill_source(skill_id, skill_attachment_id=None):
     return source, "attached"
 
 
+
+INPUT_EXTENSIONS = {
+    "audio": ({".mp3", ".wav", ".m4a"}, 100 * 1024 * 1024),
+    "image": ({".jpg", ".jpeg", ".png", ".webp"}, 8 * 1024 * 1024),
+    "file": ({
+        ".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm",
+        ".py", ".js", ".ts", ".tsx", ".jsx", ".css", ".yaml",
+        ".yml", ".log", ".sql", ".toml", ".ini", ".pdf", ".docx",
+        ".xlsx", ".pptx", ".odt", ".ods", ".odp",
+    }, 10 * 1024 * 1024),
+}
+
+
+def _resolve_input_attachment(attachment):
+    if not isinstance(attachment, dict):
+        raise ValueError("مرفق إدخال غير صالح")
+    attachment_type = attachment.get("type")
+    source_info = INPUT_EXTENSIONS.get(attachment_type)
+    if source_info is None:
+        raise ValueError("نوع مرفق الإدخال غير مدعوم")
+    source_dir = {"audio": AUDIO, "image": IMAGES, "file": FILES}[attachment_type]
+    allowed_extensions, max_bytes = source_info
+    attachment_id = attachment.get("attachment_id")
+    try:
+        normalized_id = uuid.UUID(str(attachment_id)).hex
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("معرّف مرفق الإدخال غير صالح") from exc
+    if source_dir.is_symlink() or not source_dir.is_dir():
+        raise ValueError("مجلد مرفق الإدخال غير آمن أو غير موجود")
+    resolved_dir = source_dir.resolve(strict=True)
+    matches = [
+        item for item in resolved_dir.glob(normalized_id + ".*")
+        if item.suffix.lower() in allowed_extensions
+        and item.is_file() and not item.is_symlink()
+    ]
+    if len(matches) != 1:
+        raise ValueError("تعذر تحديد مرفق الإدخال")
+    resolved = matches[0].resolve(strict=True)
+    try:
+        resolved.relative_to(resolved_dir)
+    except ValueError as exc:
+        raise ValueError("مسار مرفق الإدخال غير آمن") from exc
+    size = resolved.stat().st_size
+    if size <= 0 or size > max_bytes:
+        raise ValueError("حجم مرفق الإدخال غير صالح")
+    return resolved
+
+
+def _copy_input_attachments(attachments, inputs, workspace):
+    copied = []
+    for attachment in attachments or []:
+        source_file = _resolve_input_attachment(attachment)
+        target = inputs / source_file.name
+        if target.is_symlink():
+            raise ValueError("ملف الإدخال الموجود غير آمن")
+        if target.exists() and not target.is_file():
+            raise ValueError("مسار ملف الإدخال الموجود غير صالح")
+        if not target.exists():
+            shutil.copy2(source_file, target)
+        copied.append({
+            "type": attachment["type"],
+            "name": target.name,
+            "path": str(target.relative_to(workspace)),
+            "size": target.stat().st_size,
+        })
+    return copied
+
 def prepare_workspace(
     skill_id, task_id, attachments=None, skill_attachment_id=None
 ):
@@ -151,11 +214,36 @@ def prepare_workspace(
     workspace = WORKSPACES / task_id
 
     if workspace.exists():
+        if workspace.is_symlink():
+            raise ValueError("مساحة العمل لا يجوز أن تكون رابطًا رمزيًا")
+        resolved_workspace = workspace.resolve(strict=True)
+        if resolved_workspace.parent != WORKSPACES.resolve() or not resolved_workspace.is_dir():
+            raise ValueError("مساحة العمل الموجودة غير صالحة")
+        skill_copy = resolved_workspace / "skill"
+        inputs = resolved_workspace / "inputs"
+        if (
+            skill_copy.is_symlink() or not skill_copy.is_dir()
+            or inputs.is_symlink() or not inputs.is_dir()
+            or (skill_copy / "SKILL.md").is_symlink()
+            or not (skill_copy / "SKILL.md").is_file()
+        ):
+            raise ValueError("بنية مساحة العمل الموجودة غير صالحة")
+
+        copied_attachments = _copy_input_attachments(
+            attachments, inputs, resolved_workspace
+        )
+
         return {
             "ok": True,
             "created": False,
-            "workspace": str(workspace.relative_to(ROOT)),
-            "message": "مساحة العمل موجودة مسبقًا",
+            "task_id": task_id,
+            "skill_id": skill_id,
+            "workspace": str(resolved_workspace.relative_to(ROOT)),
+            "skill_directory": "skill",
+            "input_directory": "inputs",
+            "output_directory": "outputs",
+            "attachments": copied_attachments,
+            "message": "مساحة العمل موجودة مسبقًا وتم تحديث مدخلاتها",
         }
 
     workspace.mkdir()
@@ -166,34 +254,9 @@ def prepare_workspace(
         inputs = workspace / "inputs"
         inputs.mkdir()
 
-        copied_attachments = []
-        for attachment in attachments or []:
-            if not isinstance(attachment, dict):
-                raise ValueError("مرفق غير صالح")
-
-            if attachment.get("type") != "audio":
-                raise ValueError("نوع المرفق غير مدعوم")
-
-            attachment_id = attachment.get("attachment_id")
-            try:
-                audio_id = uuid.UUID(str(attachment_id)).hex
-            except (ValueError, TypeError, AttributeError):
-                raise ValueError("معرّف المرفق الصوتي غير صالح")
-
-            matches = [
-                p for p in AUDIO.glob(audio_id + ".*")
-                if p.is_file() and not p.is_symlink()
-            ]
-            if len(matches) != 1:
-                raise ValueError("تعذر تحديد المرفق الصوتي")
-
-            target = inputs / matches[0].name
-            shutil.copy2(matches[0], target)
-            copied_attachments.append({
-                "name": target.name,
-                "path": str(target.relative_to(workspace)),
-                "size": target.stat().st_size,
-            })
+        copied_attachments = _copy_input_attachments(
+            attachments, inputs, workspace
+        )
 
         return {
             "ok": True,

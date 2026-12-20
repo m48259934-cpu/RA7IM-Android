@@ -22,6 +22,7 @@ class DeclaredOutputVerificationTests(unittest.TestCase):
                 report["evidence"]["changed_files"],
             )
             self.assertTrue(result["passed"], result)
+            self.assertEqual(result["matched_files"], ["final.mp4"])
 
     def test_missing_declared_extension_fails(self):
         with TemporaryDirectory() as directory:

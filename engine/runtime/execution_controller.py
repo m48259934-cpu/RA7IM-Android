@@ -760,32 +760,67 @@ class ExecutionController:
             task = self._get_task(task_id)
             if task.get("state") != "running":
                 raise ValueError("Task is not running")
+
+            plan = task.get("plan")
+            preparation = plan.get("execution_preparation") if isinstance(plan, dict) else None
+            manifest = preparation.get("execution_manifest") if isinstance(preparation, dict) else None
+            if not isinstance(manifest, list) or not manifest:
+                raise ValueError("Approved execution manifest is missing")
+
+            order = item.get("order")
+            if not isinstance(order, int) or isinstance(order, bool) or not 1 <= order <= len(manifest):
+                raise ValueError("Command order is outside the approved manifest")
+            approved_item = manifest[order - 1]
+            if not isinstance(approved_item, dict) or approved_item.get("order") != order:
+                raise ValueError("Approved manifest order is invalid")
+
+            for key in ("command", "stage_id", "argv", "cwd", "timeout"):
+                if key in approved_item and item.get(key) != approved_item.get(key):
+                    raise PermissionError("Command differs from the approved manifest")
+            if item.get("command") != approved_item.get("command"):
+                raise PermissionError("Command differs from the approved manifest")
+
+            stage = self._get_stage_progress_entry(task, approved_item.get("stage_id"))
+            if stage.get("status") != "running":
+                raise ValueError("The command's stage has not been started")
+
             progress = task.setdefault("execution_progress", [])
             if not isinstance(progress, list):
                 raise ValueError("Invalid execution progress")
-            order = item.get("order")
             if any(isinstance(x, dict) and x.get("order") == order for x in progress):
                 raise ValueError("Command order already recorded")
             entry = {
                 "order": order,
-                "command": str(item.get("command", ""))[:2000],
-                "source": item.get("source"),
-                "line": item.get("line"),
+                "stage_id": approved_item.get("stage_id"),
+                "command": str(approved_item.get("command", ""))[:2000],
+                "source": approved_item.get("source"),
+                "line": approved_item.get("line"),
                 "status": "running",
                 "started_at": _now(),
             }
             progress.append(entry)
             self._event(task, "command_execution_started", {
                 "order": order, "command": entry["command"],
+                "stage_id": entry["stage_id"],
             })
             self._persist_task(task)
             return deepcopy(entry)
 
     def record_command_result(self, task_id, order, result):
-        if not isinstance(result, dict):
-            raise ValueError("Invalid command result")
+        if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
+            raise ValueError("Command result requires a boolean ok field")
+        returncode = result.get("returncode")
+        if returncode is not None and (
+            not isinstance(returncode, int) or isinstance(returncode, bool)
+        ):
+            raise ValueError("Command return code must be an integer or null")
+        for field in ("stdout", "stderr", "error"):
+            if field in result and not isinstance(result[field], str):
+                raise ValueError(f"Command {field} must be text")
         with self._lock:
             task = self._get_task(task_id)
+            if task.get("state") != "running":
+                raise ValueError("Task is not running")
             progress = task.get("execution_progress")
             if not isinstance(progress, list):
                 raise ValueError("Execution progress is missing")
@@ -797,16 +832,16 @@ class ExecutionController:
             if entry is None or entry.get("status") != "running":
                 raise ValueError("No matching running command")
             entry.update({
-                "status": "completed" if result.get("ok") else "failed",
-                "ok": bool(result.get("ok")),
-                "returncode": result.get("returncode"),
-                "stdout": str(result.get("stdout", ""))[:12000],
-                "stderr": str(result.get("stderr", ""))[:12000],
-                "error": str(result.get("error", ""))[:2000],
+                "status": "completed" if result["ok"] else "failed",
+                "ok": result["ok"],
+                "returncode": returncode,
+                "stdout": result.get("stdout", "")[:12000],
+                "stderr": result.get("stderr", "")[:12000],
+                "error": result.get("error", "")[:2000],
                 "completed_at": _now(),
             })
             self._event(task, "command_execution_recorded", {
-                "order": order, "success": bool(result.get("ok")),
+                "order": order, "success": result["ok"],
             })
             self._persist_task(task)
             return deepcopy(entry)
@@ -842,13 +877,50 @@ class ExecutionController:
     def record_execution_result(self, task_id, result):
         if not isinstance(result, dict):
             raise ValueError("Invalid execution result")
+        for field in ("ok", "commands_executed"):
+            if not isinstance(result.get(field), bool):
+                raise ValueError(f"Execution result requires boolean {field}")
+        total = result.get("commands_total")
+        ran = result.get("commands_run")
+        if (
+            not isinstance(total, int) or isinstance(total, bool) or total < 1
+            or not isinstance(ran, int) or isinstance(ran, bool) or ran < 0
+            or ran > total
+        ):
+            raise ValueError("Execution command totals are invalid")
+        if result.get("ok") is not True or ran != total or result.get("commands_executed") is not True:
+            raise PermissionError("Only a fully successful execution can be finalized")
+        results = result.get("results")
+        if not isinstance(results, list) or len(results) != total:
+            raise ValueError("Execution result details do not match command totals")
         with self._lock:
             task = self._get_task(task_id)
+            if task.get("state") != "verifying" or task.get("execution_authorized") is not True:
+                raise PermissionError("An authorized task in verification is required")
+            plan = task.get("plan")
+            preparation = plan.get("execution_preparation") if isinstance(plan, dict) else None
+            manifest = preparation.get("execution_manifest") if isinstance(preparation, dict) else None
+            progress = task.get("execution_progress")
+            if not isinstance(manifest, list) or len(manifest) != total:
+                raise ValueError("Execution totals differ from the approved manifest")
+            if not isinstance(progress, list) or len(progress) != total:
+                raise ValueError("Recorded command progress is incomplete")
+            recorded = {item.get("order"): item for item in progress if isinstance(item, dict)}
+            if len(recorded) != total:
+                raise ValueError("Recorded command orders are invalid")
+            for index, approved in enumerate(manifest, 1):
+                item = recorded.get(index)
+                if (
+                    not isinstance(approved, dict) or not isinstance(item, dict)
+                    or item.get("status") != "completed" or item.get("ok") is not True
+                    or item.get("command") != approved.get("command")
+                    or item.get("stage_id") != approved.get("stage_id")
+                ):
+                    raise PermissionError("Recorded commands do not match successful approved execution")
             task["execution_result"] = deepcopy(result)
-            task["executed_skill_code"] = bool(result.get("commands_executed"))
+            task["executed_skill_code"] = True
             self._event(task, "execution_result_recorded", {
-                "commands_executed": task["executed_skill_code"],
-                "success": bool(result.get("ok")),
+                "commands_executed": True, "success": True,
             })
             self._persist_task(task)
             return deepcopy(task)
@@ -887,6 +959,36 @@ class ExecutionController:
             "checks": normalized,
         }
 
+        artifacts = report.get("artifacts", [])
+        if not isinstance(artifacts, list) or len(artifacts) > 200:
+            raise ValueError("Verification artifacts must be a bounded list")
+        normalized_artifacts = []
+        for artifact in artifacts:
+            if (
+                not isinstance(artifact, str)
+                or not artifact.strip()
+                or len(artifact) > 1000
+                or "\\" in artifact
+                or "\x00" in artifact
+            ):
+                raise ValueError("Invalid verified artifact path")
+            from pathlib import PurePosixPath
+            artifact_path = PurePosixPath(artifact)
+            if (
+                artifact_path.is_absolute()
+                or not artifact_path.parts
+                or any(part in ("", ".", "..") or part.startswith(".")
+                       for part in artifact_path.parts)
+                or artifact_path.parts[0] == "inputs"
+            ):
+                raise ValueError("Verified artifact path is outside the output workspace")
+            if artifact not in normalized_artifacts:
+                normalized_artifacts.append(artifact)
+        if normalized_artifacts and not result["ok"]:
+            raise ValueError("Failed verification cannot publish artifacts")
+        if normalized_artifacts:
+            result["artifacts"] = normalized_artifacts
+
         with self._lock:
             task = self._get_task(task_id)
             if task.get("state") != "verifying":
@@ -899,6 +1001,155 @@ class ExecutionController:
                 "checks_passed": sum(
                     1 for item in normalized if item["passed"]
                 ),
+            })
+            self._persist_task(task)
+            return deepcopy(task)
+
+    def prepare_task_recovery(self, task_id):
+        """Prepare a safely interrupted task for fresh user approval.
+
+        Recovery is deliberately conservative: only queued and already verified
+        stages are resumable. Unknown/running/partially completed stages or
+        commands require manual inspection and are never replayed automatically.
+        """
+        with self._lock:
+            task = self._get_task(task_id)
+            if task.get("state") != "failed":
+                raise ValueError("Only an interrupted failed task can be recovered")
+
+            events = task.get("events", [])
+            interrupted = any(
+                isinstance(event, dict)
+                and event.get("event") == "interrupted_after_restart"
+                for event in events
+            )
+            if not interrupted:
+                raise PermissionError("Task did not fail because of a server restart")
+
+            plan = task.get("plan")
+            preparation = (
+                plan.get("execution_preparation")
+                if isinstance(plan, dict) else None
+            )
+            if not (
+                isinstance(plan, dict)
+                and plan.get("status") == "ready_for_review"
+                and isinstance(preparation, dict)
+                and preparation.get("execution_ready") is True
+                and preparation.get("commands_executable") is True
+            ):
+                raise PermissionError("The original approved plan is not recoverable")
+
+            # Re-check the dependency graph and exact stage identities before
+            # changing the persisted task state.
+            self._validate_dependency_plan_for_approval(task)
+            prepared_stages = preparation.get("stages")
+            manifest = preparation.get("execution_manifest")
+            stages = task.get("stage_progress")
+            commands = task.get("execution_progress", [])
+            if (
+                not isinstance(prepared_stages, list)
+                or not isinstance(manifest, list)
+                or not manifest
+                or len(manifest) > 500
+                or not isinstance(stages, list)
+                or not stages
+                or not isinstance(commands, list)
+                or len(commands) > len(manifest)
+            ):
+                raise PermissionError("Recovery progress or execution manifest is invalid")
+
+            stage_status = {}
+            for index, item in enumerate(stages, 1):
+                if (
+                    not isinstance(item, dict)
+                    or item.get("status") not in {"queued", "verified"}
+                    or item.get("order") != index
+                ):
+                    raise PermissionError("Recovery requires manual review of uncertain stage results")
+                stage_id = item.get("stage_id")
+                if not isinstance(stage_id, str) or stage_id in stage_status:
+                    raise PermissionError("Recovery stage identities are invalid")
+                stage_status[stage_id] = item.get("status")
+
+            dependency_map = plan.get("stage_dependency_mapping", {}).get("stages", [])
+            for dependency_entry in dependency_map:
+                stage_id = dependency_entry.get("stage_id")
+                if stage_status.get(stage_id) == "verified":
+                    dependencies = dependency_entry.get("depends_on", [])
+                    if any(stage_status.get(dep) != "verified" for dep in dependencies):
+                        raise PermissionError(
+                            "A verified stage has an unverified dependency; recovery requires manual review"
+                        )
+
+            expected_commands = {}
+            for index, item in enumerate(manifest, 1):
+                if (
+                    not isinstance(item, dict)
+                    or item.get("order") != index
+                    or not isinstance(item.get("stage_id"), str)
+                    or item.get("stage_id") not in stage_status
+                    or not isinstance(item.get("command"), str)
+                    or not item.get("command").strip()
+                ):
+                    raise PermissionError("Recovery execution manifest is invalid")
+                expected_commands[index] = item
+
+            seen_orders = set()
+            for item in commands:
+                if not isinstance(item, dict):
+                    raise PermissionError("Recovery command history is invalid")
+                order = item.get("order")
+                if (
+                    not isinstance(order, int)
+                    or isinstance(order, bool)
+                    or order not in expected_commands
+                    or order in seen_orders
+                ):
+                    raise PermissionError("Recovery command history has invalid or duplicate orders")
+                expected = expected_commands[order]
+                if (
+                    item.get("status") != "completed"
+                    or item.get("ok") is not True
+                    or item.get("stage_id") != expected.get("stage_id")
+                    or item.get("command") != expected.get("command")
+                    or item.get("returncode") not in (None, 0)
+                    or stage_status.get(expected.get("stage_id")) != "verified"
+                ):
+                    raise PermissionError(
+                        "Recovery requires manual review of uncertain command results or manifest mismatches"
+                    )
+                seen_orders.add(order)
+
+            # A verified stage must have a successful record for every command
+            # in its approved manifest. A queued stage must have none.
+            for order, expected in expected_commands.items():
+                stage_state = stage_status[expected["stage_id"]]
+                if stage_state == "verified" and order not in seen_orders:
+                    raise PermissionError("Verified stage is missing a completed manifest command")
+                if stage_state == "queued" and order in seen_orders:
+                    raise PermissionError("Queued stage contains a previously executed command")
+
+            verified_stage_ids = {
+                stage_id for stage_id, status in stage_status.items()
+                if status == "verified"
+            }
+            previous = task["state"]
+            task["state"] = "awaiting_approval"
+            task["approval"] = None
+            task["execution_authorized"] = False
+            task.pop("execution_result", None)
+            task.pop("verification_result", None)
+            self._event(task, "task_recovery_prepared", {
+                "from": previous,
+                "to": "awaiting_approval",
+                "verified_stages_preserved": sorted(verified_stage_ids),
+                "queued_stages": [
+                    stage_id for stage_id, status in stage_status.items()
+                    if status == "queued"
+                ],
+                "fresh_user_approval_required": True,
+                "unknown_work_replayed": False,
             })
             self._persist_task(task)
             return deepcopy(task)

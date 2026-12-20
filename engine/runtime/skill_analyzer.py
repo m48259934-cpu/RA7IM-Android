@@ -1,5 +1,19 @@
 """Evidence-based skill analyzer. Never executes skill instructions."""
 import re
+import json
+
+try:
+    import tomllib
+except ImportError:
+    try:
+        import tomli as tomllib
+    except ImportError:
+        tomllib = None
+
+try:
+    import yaml
+except ImportError:
+    yaml = None
 
 try:
     from .skill_reader import read_skill
@@ -26,9 +40,11 @@ DEPENDENCY_PATTERNS = [
 
 LABEL_PATTERN = re.compile(
     r"(?i)(?<![\w-])"
-    r"(input|inputs|required input|user input|"
-    r"output|outputs|result|deliverable|"
-    r"المدخلات|المدخل|المخرجات|المخرج|النتيجة)"
+    r"(input|inputs|required input|user input|optional input|optional inputs|"
+    r"output|outputs|result|deliverable|livrable|livrables|"
+    r"المدخلات|المدخل|المخرجات|المخرج|النتيجة|"
+    r"entradas|entrada|entrées|entrée|entrees|entree|eingaben|eingabe|"
+    r"salidas|salida|entrées|entrée|entrees|entree|sorties|sortie|ausgaben|ausgabe)"
     r"\s*:\s*"
 )
 
@@ -65,11 +81,18 @@ COMMAND_PATTERN = re.compile(
 
 
 def _frontmatter(text):
-    if not text.startswith("---"):
+    if not isinstance(text, str) or not text.startswith("---"):
         return {}
     parts = text.split("---", 2)
     if len(parts) < 3:
         return {}
+    if yaml is not None:
+        try:
+            parsed = yaml.safe_load(parts[1])
+            if isinstance(parsed, dict):
+                return {str(key).lower(): value for key, value in parsed.items()}
+        except (ValueError, TypeError):
+            pass
     result = {}
     for line in parts[1].splitlines():
         match = re.match(r"^\s*([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*$", line)
@@ -97,6 +120,168 @@ def _source_lines(files, markdown_only=False):
     return result
 
 
+
+# Structured skill metadata uses a deliberately small, safe data-only parser.
+# YAML is loaded with safe_load; no constructors, imports, or skill code run.
+INPUT_KEYS = {
+    "input", "inputs", "required_input", "required_inputs", "optional_input", "optional_inputs",
+    "optional_input", "optional_inputs", "user_input", "user_inputs",
+    "parameters", "parametres", "parametros", "entradas", "entrada", "entrées", "entrée",
+    "entrees", "entree", "eingaben", "eingabe",
+    "المدخل", "المدخلات", "مدخلات", "مدخل",
+}
+OUTPUT_KEYS = {
+    "output", "outputs", "deliverable", "deliverables",
+    "artifact", "artifacts", "result", "results", "livrable", "livrables",
+    "salida", "salidas", "sortie", "sorties", "livrable", "livrables",
+    "ausgabe", "ausgaben", "مخرج", "المخرج", "المخرجات",
+    "الناتج", "النواتج", "النتيجة",
+}
+STAGE_KEYS = {
+    "workflow", "pipeline", "stages", "stage", "steps", "step",
+    "phases", "phase", "process", "procedure", "etapas",
+    "pasos", "etape", "etapes", "schritte", "ablauf",
+    "سير العمل", "المراحل", "مرحلة", "الخطوات", "خطوات العمل",
+}
+STRUCTURED_SUFFIXES = {".json", ".yaml", ".yml", ".toml"}
+
+
+def _normalized_key(value):
+    value = str(value or "").strip().lower()
+    value = re.sub(r"[\s-]+", "_", value)
+    return value
+
+
+def _structured_document(file):
+    path = str(file.get("path", ""))
+    suffix = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
+    content = file.get("content", "")
+    if not isinstance(content, str):
+        return None
+    try:
+        if suffix == ".json":
+            return json.loads(content)
+        if suffix == ".toml" and tomllib is not None:
+            return tomllib.loads(content)
+        if suffix in {".yaml", ".yml"} and yaml is not None:
+            return yaml.safe_load(content)
+    except Exception:
+        return None
+    return None
+
+
+def _walk_named_values(value, aliases, path=()):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            normalized = _normalized_key(key)
+            if normalized in aliases:
+                yield normalized, child, path + (str(key),)
+            yield from _walk_named_values(child, aliases, path + (str(key),))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from _walk_named_values(child, aliases, path + (str(index),))
+
+
+def _structured_item_text(item):
+    if isinstance(item, str):
+        return item.strip()
+    if isinstance(item, (int, float, bool)):
+        return str(item)
+    if not isinstance(item, dict):
+        return ""
+    name = next((
+        item.get(key) for key in
+        ("name", "title", "label", "id", "key", "path", "filename")
+        if isinstance(item.get(key), (str, int, float))
+        and str(item.get(key)).strip()
+    ), None)
+    description = next((
+        item.get(key) for key in
+        ("description", "details", "purpose", "format", "type")
+        if isinstance(item.get(key), str) and item.get(key).strip()
+    ), None)
+    if name is not None and description and str(name) != description:
+        return f"{name} — {description}"
+    if name is not None:
+        return str(name).strip()
+    if description:
+        return description.strip()
+    return json.dumps(item, ensure_ascii=False, sort_keys=True)[:1000]
+
+
+def _structured_items(value):
+    if isinstance(value, dict):
+        # A mapping such as {brand_logo: optional, narration: required}.
+        if any(key in value for key in (
+            "name", "title", "label", "id", "description", "details",
+            "path", "filename", "type", "format",
+        )):
+            return [value]
+        return [
+            {"name": key, "description": child}
+            if isinstance(child, str) else {"name": key, **(child if isinstance(child, dict) else {})}
+            for key, child in value.items()
+        ]
+    if isinstance(value, list):
+        return value
+    return [value]
+
+
+def _extract_structured_io_and_stages(files):
+    labeled = []
+    stages = []
+    for file in files:
+        if file.get("kind") != "text":
+            continue
+        path = str(file.get("path", ""))
+        suffix = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
+        document = _structured_document(file) if suffix in STRUCTURED_SUFFIXES else None
+        if document is None:
+            continue
+
+        for direction, aliases in (("input", INPUT_KEYS), ("output", OUTPUT_KEYS)):
+            for key, raw_value, key_path in _walk_named_values(document, aliases):
+                for raw_item in _structured_items(raw_value):
+                    value = _structured_item_text(raw_item)
+                    if not value:
+                        continue
+                    requirement = "unspecified"
+                    if isinstance(raw_item, dict):
+                        if raw_item.get("required") is True or raw_item.get("mandatory") is True:
+                            requirement = "required"
+                        elif raw_item.get("required") is False or raw_item.get("optional") is True:
+                            requirement = "optional"
+                    labeled.append({
+                        "value": value[:1000],
+                        "source": path,
+                        "line": 1,
+                        "confidence": "structured_metadata",
+                        "type": direction,
+                        "requirement": requirement,
+                        "metadata_path": ".".join(key_path)[:500],
+                    })
+
+        for key, raw_value, key_path in _walk_named_values(document, STAGE_KEYS):
+            candidates = raw_value if isinstance(raw_value, list) else (
+                list(raw_value.values()) if isinstance(raw_value, dict)
+                and not any(field in raw_value for field in ("name", "title", "label", "id", "description", "action"))
+                else [raw_value]
+            )
+            for candidate in candidates:
+                title = _structured_item_text(candidate)
+                if not title:
+                    continue
+                stages.append({
+                    "title": title[:300],
+                    "source": path,
+                    "line": 1,
+                    "confidence": "structured_metadata",
+                    "metadata_path": ".".join(key_path)[:500],
+                })
+
+    return labeled, stages
+
+
 def _extract_labeled(text, source, line):
     found = []
     matches = list(LABEL_PATTERN.finditer(text))
@@ -110,18 +295,21 @@ def _extract_labeled(text, source, line):
         if not value:
             continue
 
-        is_input = label in {
-            "input", "inputs", "required input", "user input",
-            "المدخل", "المدخلات",
-        }
-
-        found.append({
+        normalized_label = _normalized_key(label)
+        is_input = normalized_label in INPUT_KEYS
+        record = {
             "value": value,
             "source": source,
             "line": line,
             "confidence": "explicit",
             "type": "input" if is_input else "output",
-        })
+        }
+        if is_input:
+            if normalized_label.startswith("required_"):
+                record["requirement"] = "required"
+            elif normalized_label.startswith("optional_"):
+                record["requirement"] = "optional"
+        found.append(record)
 
     return found
 
@@ -129,15 +317,17 @@ def _extract_labeled(text, source, line):
 def _extract_section_labeled(skill_lines):
     found = []
     section_pattern = re.compile(
-        r"^(#{1,6})\s+"
-        r"(input|inputs|required input|user input|"
+        r"^(?:#{1,6}\s+)?"
+        r"(input|inputs|required input|user input|optional input|optional inputs|"
         r"output|outputs|result|deliverable|"
+        r"entradas|entrada|entrées|entrée|entrees|entree|eingaben|eingabe|"
+        r"salidas|salida|sorties|sortie|ausgaben|ausgabe|livrable|livrables|"
         r"المدخلات|المدخل|المخرجات|المخرج|النتيجة)"
         r"\s*[:：]?\s*$",
         re.I,
     )
     list_pattern = re.compile(
-        r"^\s*(?:[-*+]\s+|\d+[.)]\s+)(.+?)\s*$"
+        r"^\s*(?:[-*+•]\s+|\d+[.)]\s+)(.+?)\s*$"
     )
 
     for index, item in enumerate(skill_lines):
@@ -145,18 +335,26 @@ def _extract_section_labeled(skill_lines):
         if not heading:
             continue
 
-        label = heading.group(2).lower()
-        is_input = label in {
-            "input", "inputs", "required input", "user input",
-            "المدخل", "المدخلات",
-        }
-        heading_level = len(heading.group(1))
+        label = heading.group(1).lower()
+        is_input = _normalized_key(label) in INPUT_KEYS
 
         for following in skill_lines[index + 1:]:
+            # A section belongs to its source document only; never absorb
+            # list items from the next referenced file.
+            if following["source"] != item["source"]:
+                break
+
             text = following["text"].strip()
 
-            next_heading = re.match(r"^(#{1,6})\s+", text)
-            if next_heading and len(next_heading.group(1)) <= heading_level:
+            next_heading = (
+                re.match(r"^#{1,6}\s+", text)
+                or section_pattern.match(text)
+                or re.match(
+                    r"^[A-Za-zÀ-ÿ\u0600-\u06FF][^:：]{1,80}[:：]\s*$",
+                    text,
+                )
+            )
+            if next_heading:
                 break
 
             if not text or text.startswith("```"):
@@ -171,14 +369,17 @@ def _extract_section_labeled(skill_lines):
                 continue
 
             requirement = "unspecified"
+            normalized_label = _normalized_key(label)
             if is_input:
-                if re.search(r"\boptional\b", value, re.I):
-                    requirement = "optional"
-                elif re.search(r"\bpreferred\b", value, re.I):
-                    requirement = "recommended"
-                elif re.search(r"\b(?:required|must)\b", value, re.I):
+                if normalized_label.startswith("required_"):
                     requirement = "required"
-                elif re.match(r"narration audio\b", value, re.I):
+                elif normalized_label.startswith("optional_"):
+                    requirement = "optional"
+                elif re.search(r"\b(?:optional|opcional|facultatif|facultative|freiwillig)\b", value, re.I):
+                    requirement = "optional"
+                elif re.search(r"\b(?:preferred|recommended|recommande|recommandé)\b", value, re.I):
+                    requirement = "recommended"
+                elif re.search(r"\b(?:required|must|obligatoire|obligatorio|erforderlich)\b", value, re.I):
                     requirement = "required"
 
             found.append({
@@ -194,24 +395,107 @@ def _extract_section_labeled(skill_lines):
 
 def _extract_dependencies(lines):
     grouped = {}
+
+    def record(name, item, evidence_text=None):
+        normalized = str(name or "").strip().lower()
+        if not normalized or len(normalized) > 160:
+            return
+        entry = grouped.setdefault(normalized, {
+            "name": normalized,
+            "evidence": [],
+            "sources": [],
+            "status": "mentioned_not_verified",
+        })
+        evidence = {
+            "text": (evidence_text or item["text"])[:1000],
+            "source": item["source"],
+            "line": item["line"],
+        }
+        if evidence not in entry["evidence"]:
+            entry["evidence"].append(evidence)
+        if item["source"] not in entry["sources"]:
+            entry["sources"].append(item["source"])
+
+    by_source = {}
     for item in lines:
-        for name, pattern in DEPENDENCY_PATTERNS:
-            if re.search(pattern, item["text"], re.I):
-                entry = grouped.setdefault(name, {
-                    "name": name,
-                    "evidence": [],
-                    "sources": [],
-                    "status": "mentioned_not_verified",
-                })
-                evidence = {
-                    "text": item["text"],
-                    "source": item["source"],
-                    "line": item["line"],
-                }
-                if evidence not in entry["evidence"]:
-                    entry["evidence"].append(evidence)
-                if item["source"] not in entry["sources"]:
-                    entry["sources"].append(item["source"])
+        by_source.setdefault(item["source"], []).append(item)
+
+    for source, source_lines in by_source.items():
+        filename = source.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        for item in source_lines:
+            for name, pattern in DEPENDENCY_PATTERNS:
+                if re.search(pattern, item["text"], re.I):
+                    record(name, item)
+
+        if filename in {"requirements.txt", "requirements-dev.txt"}:
+            for item in source_lines:
+                value = item["text"].strip()
+                if not value or value.startswith(("#", "-", "--")):
+                    continue
+                match = re.match(
+                    r"^([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[^]]+\])?\s*(?:[<>=!~;\[]|$)",
+                    value,
+                )
+                if match:
+                    record(match.group(1), item, "Dependency declaration: " + value)
+
+        elif filename == "package.json":
+            raw = "\n".join(item["text"] for item in source_lines)
+            try:
+                manifest = json.loads(raw)
+            except (ValueError, TypeError):
+                manifest = {}
+            if isinstance(manifest, dict):
+                for section in (
+                    "dependencies", "devDependencies",
+                    "optionalDependencies", "peerDependencies",
+                ):
+                    values = manifest.get(section, {})
+                    if isinstance(values, dict):
+                        for name in values:
+                            first = source_lines[0] if source_lines else None
+                            if first:
+                                record(name, first, f"{section} dependency: {name}")
+
+        elif filename in {"pyproject.toml", "cargo.toml"}:
+            in_dependency_section = False
+            for item in source_lines:
+                value = item["text"].strip()
+                section = re.match(r"^\[([^]]+)\]$", value)
+                if section:
+                    in_dependency_section = (
+                        section.group(1).lower().endswith("dependencies")
+                        or section.group(1).lower() == "project.optional-dependencies"
+                    )
+                    continue
+                if not in_dependency_section:
+                    continue
+                if filename == "pyproject.toml":
+                    package = re.match(r"""^["']?([A-Za-z0-9][A-Za-z0-9_.-]*)["']?\s*(?:[<>=!~;\[]|$)""", value)
+                else:
+                    package = re.match(r"""^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*=""", value)
+                if package:
+                    record(package.group(1), item, "Manifest dependency: " + value)
+
+        elif filename == "go.mod":
+            in_require = False
+            for item in source_lines:
+                value = item["text"].strip()
+                if value.startswith("require ("):
+                    in_require = True
+                    continue
+                if in_require and value == ")":
+                    in_require = False
+                    continue
+                if value.startswith("require "):
+                    parts = value.split()
+                    if len(parts) >= 2:
+                        record(parts[1], item, "Go module dependency: " + value)
+                elif in_require:
+                    parts = value.split()
+                    if len(parts) >= 2 and not value.startswith("//"):
+                        record(parts[0], item, "Go module dependency: " + value)
+
     return list(grouped.values())
 
 
@@ -221,25 +505,60 @@ def _extract_stages(skill_lines):
     section_kind = None
 
     section_patterns = [
-        ("workflow", r"^(?:workflow|سير العمل)(?:\s|$|[:：])"),
-        ("pipeline", r"^(?:pipeline|خط الإنتاج|مسار العمل)(?:\s|$|[:：])"),
-        ("stages", r"^(?:stages?|المراحل)(?:\s|$|[:：])"),
-        ("steps", r"^(?:steps?|الخطوات|خطوات العمل)(?:\s|$|[:：])"),
+        ("workflow", r"^(?:workflow|work flow|flujo de trabajo|flux de travail|arbeitsablauf|سير العمل)(?:\s|$|[:：])"),
+        ("pipeline", r"^(?:pipeline|process|procedure|proceso|procédure|ablauf|خط الإنتاج|مسار العمل)(?:\s|$|[:：])"),
+        ("stages", r"^(?:stages?|phases?|etapas|étapes|phasen|المراحل|مرحلة)(?:\s|$|[:：])"),
+        ("steps", r"^(?:steps?|pasos|etapes|schritte|الخطوات|خطوات العمل)(?:\s|$|[:：])"),
     ]
 
-    heading_pattern = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+    markdown_heading_pattern = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+    plain_section_heading_pattern = re.compile(r"^()(.{2,80}?)\s*[:：]\s*$")
     numbered_heading = re.compile(
-        r"^(?:\d+[\).:]?\s+|step\s+\d+\b|phase\s+\d+\b)",
+        r"^(?:\d+[\).:]?\s+|step\s+\d+\b|phase\s+\d+\b|"
+        r"étape\s+\d+\b|etape\s+\d+\b|paso\s+\d+\b|etapa\s+\d+\b|schritt\s+\d+\b|stage\s+\d+\b|"
+        r"مرحلة\s*\d+\b|خطوة\s*\d+\b)",
         re.I,
     )
-    numbered_list = re.compile(r"^\s*\d+[.)]\s+(.+?)\s*$")
+    numbered_list = re.compile(r"^\s*(?:\d+[.)]\s+|[-*+]\s+)(.+?)\s*$")
 
-    for item in skill_lines:
+    current_source = None
+    for index, item in enumerate(skill_lines):
+        if item["source"] != current_source:
+            current_source = item["source"]
+            section_level = None
+            section_kind = None
+
         text = item["text"].strip()
-        heading = heading_pattern.match(text)
+        if re.match(
+            r"^(?:step|stage|phase|étape|etape|paso|etapa|schritt|مرحلة|خطوة)\s+\d+\b",
+            text, re.I
+        ):
+            stages.append({
+                "title": text,
+                "source": item["source"],
+                "line": item["line"],
+                "confidence": "numbered_stage_detected",
+            })
+            continue
+
+        heading = markdown_heading_pattern.match(text)
+        if heading is None and not re.match(r"^\d+[.)]\s+", text):
+            heading = plain_section_heading_pattern.match(text)
+        if heading is None:
+            for kind, pattern in section_patterns:
+                if re.match(pattern, text, re.I):
+                    heading = re.match(r"^()(.+)$", text)
+                    break
+        if heading is None and index + 1 < len(skill_lines):
+            following = skill_lines[index + 1]
+            if (
+                following["source"] == item["source"]
+                and re.fullmatch(r"[-=~^]{3,}", following["text"].strip())
+            ):
+                heading = re.match(r"^()(.+)$", text)
 
         if heading:
-            level = len(heading.group(1))
+            level = len(heading.group(1) or "")
             title = heading.group(2).strip()
 
             matched_section = None
@@ -258,7 +577,12 @@ def _extract_stages(skill_lines):
                 section_kind = None
                 continue
 
-            if section_kind and numbered_heading.match(title):
+            if numbered_heading.match(title) and (
+                section_kind or re.match(
+                    r"^(?:step|stage|phase|étape|etape|paso|etapa|schritt|مرحلة|خطوة)\b",
+                    title, re.I
+                )
+            ):
                 stages.append({
                     "title": title,
                     "source": item["source"],
@@ -282,19 +606,27 @@ def _extract_stages(skill_lines):
 
 def _extract_commands(skill_lines):
     commands = []
+    prompt_pattern = re.compile(r"^(?:\$|>|PS>)\s+(.+)$", re.I)
     for item in skill_lines:
         text = item["text"]
-        if COMMAND_PATTERN.match(text):
+        prompted = prompt_pattern.match(text)
+        if prompted:
+            candidate = prompted.group(1).strip().strip("`")
+        elif COMMAND_PATTERN.match(text):
             candidate = text.strip().strip("`")
-            record = {
-                "command": candidate,
-                "source": item["source"],
-                "line": item["line"],
-                "executed": False,
-                "requires_review": True,
-            }
-            if record not in commands:
-                commands.append(record)
+        else:
+            continue
+        if not candidate:
+            continue
+        record = {
+            "command": candidate,
+            "source": item["source"],
+            "line": item["line"],
+            "executed": False,
+            "requires_review": True,
+        }
+        if record not in commands:
+            commands.append(record)
     return commands
 
 
@@ -311,19 +643,30 @@ def analyze_skill_data(data):
     skill_md = data.get("skill_md", "")
     metadata = _frontmatter(skill_md)
 
-    skill_file_lines = [
+    # Analyze the complete set of successfully read text documents, not
+    # SKILL.md alone. Invalid structured files are excluded from prose parsing
+    # so malformed YAML/JSON cannot leak partial key/value fragments.
+    invalid_structured_sources = set()
+    for file in files:
+        path = str(file.get("path", ""))
+        suffix = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
+        if file.get("kind") == "text" and suffix in STRUCTURED_SUFFIXES:
+            if _structured_document(file) is None:
+                invalid_structured_sources.add(path)
+    documentation_lines = [
         item for item in all_lines
-        if item["source"].lower().endswith("/skill.md")
-        or item["source"].lower() == "skill.md"
+        if item["source"] not in invalid_structured_sources
     ]
 
     labeled = []
-    for item in skill_file_lines:
+    for item in documentation_lines:
         labeled.extend(_extract_labeled(
             item["text"], item["source"], item["line"]
         ))
 
-    labeled.extend(_extract_section_labeled(skill_file_lines))
+    labeled.extend(_extract_section_labeled(documentation_lines))
+    structured_labeled, structured_stages = _extract_structured_io_and_stages(files)
+    labeled.extend(structured_labeled)
 
     deduplicated = []
     seen_labels = set()
@@ -407,7 +750,7 @@ def analyze_skill_data(data):
     gates = []
     quality_checks = []
 
-    for item in skill_file_lines:
+    for item in documentation_lines:
         text = item["text"]
         if text.startswith("#") or text.startswith("```"):
             continue
@@ -432,6 +775,8 @@ def analyze_skill_data(data):
         warnings.append("Skill reading was truncated; analysis may be incomplete.")
     if data.get("errors"):
         warnings.append("Some skill files could not be read.")
+    if invalid_structured_sources:
+        warnings.append("Some structured skill documents could not be parsed safely.")
     if not inputs:
         warnings.append("No explicit input declaration was detected.")
     if not outputs:
@@ -441,7 +786,19 @@ def analyze_skill_data(data):
             "No known software dependency was detected; this does not prove none are required."
         )
 
-    stages = _extract_stages(skill_file_lines)
+    stages = _extract_stages(documentation_lines)
+    stages.extend(structured_stages)
+    unique_stages = []
+    seen_stages = set()
+    for stage in stages:
+        key = (
+            str(stage.get("source", "")),
+            str(stage.get("title", "")).strip().casefold(),
+        )
+        if key not in seen_stages:
+            seen_stages.add(key)
+            unique_stages.append(stage)
+    stages = unique_stages
     stage_documentation = []
 
     for index, stage in enumerate(stages[:100]):
@@ -461,7 +818,7 @@ def analyze_skill_data(data):
         next_line = min(later_lines) if later_lines else None
 
         block = [
-            item for item in skill_file_lines
+            item for item in documentation_lines
             if item["source"] == stage_source
             and int(item["line"]) >= stage_line
             and (next_line is None or int(item["line"]) < next_line)
@@ -489,7 +846,7 @@ def analyze_skill_data(data):
         "dependency_assessment": dependency_assessment,
         "stages": stages,
         "stage_documentation": stage_documentation,
-        "commands": _extract_commands(skill_file_lines),
+        "commands": _extract_commands(documentation_lines),
         "user_gates": gates,
         "quality_checks": quality_checks,
         "file_count": data.get("file_count", len(files)),

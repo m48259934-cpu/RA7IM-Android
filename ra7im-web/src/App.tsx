@@ -3,12 +3,22 @@ import { AnimatePresence, motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
-  Plus, Send, Square, Menu, MessageSquare, Sparkles, X,
+  Plus, Send, Square, Menu, MessageSquare, X,
   LoaderCircle, AudioLines, FileArchive, Image as ImageIcon, FileText,
-  Copy, Check, Trash2, RefreshCw, CircleStop, ChevronDown, ChevronUp,
-  ListTodo, CheckCircle2, CircleAlert, Clock3, Search, Settings, Save, ExternalLink, Share2
+  Copy, Check, Trash2, RefreshCw, ChevronDown, Pencil,
+  Search, Settings, Save, ExternalLink, Share2
 } from 'lucide-react';
 import './styles.css';
+import { embedLocalText, testLocalEmbeddingModel } from './localEmbeddings';
+
+declare global {
+  interface Window {
+    RA7IMNative?: {
+      transcribeAudio(dataUrl: string, fileName: string, language: string, requestId: string): void;
+    };
+    __ra7imSpeechResult?: (requestId: string, transcript: string | null, error: string | null) => void;
+  }
+}
 
 const DEFAULT_API = 'http://127.0.0.1:8765';
 
@@ -21,8 +31,13 @@ type Message = {
   skill_attachment_id?: string;
   skill_id?: string;
   attachments?: Attachment[];
+  question_task_id?: string;
+  question_skill_id?: string;
+  is_question?: boolean;
+  question_text?: string;
+  question_options?: string[];
 };
-type Chat = { id: string; title: string; messages: Message[]; project_id?: string };
+type Chat = { id: string; title: string; messages: Message[]; project_id?: string; updated_at?: number };
 type Project = { id: string; name: string; created_at: number };
 type Attachment = {
   name: string;
@@ -41,8 +56,12 @@ type TaskCard = {
   reasons?: string[];
   stages?: any[];
   stage_progress?: any[];
+  events?: any[];
+  approving?: boolean;
 };
-type Question = { text: string; options: string[] };
+type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
+type DocumentPreview = { attachment_id: string; name: string; content: string; total_chars: number; next_offset: number; eof: boolean; loading: boolean; error: string };
+type ProjectChange = { draft_id: string; chat_id?: string; path: string; reason: string; status: 'awaiting_explicit_approval' | 'applying' | 'applied' | 'error'; error?: string; preview?: string; preview_loading?: boolean };
 
 function makeId() {
   try {
@@ -59,6 +78,28 @@ function safeTitle(text: string) {
 }
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : String(e);
+}
+function semanticFingerprint(value: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return value.length.toString(36) + ':' + (hash >>> 0).toString(36);
+}
+function escapeRegExp(value: string) {
+  const special = new Set(['.', '*', '+', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\']);
+  return Array.from(value, char => special.has(char) ? '\\' + char : char).join('');
+}
+
+function Ra7imMark() {
+  return (
+    <svg className="ra7im-mark-svg" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+      <path d="M10 29V11h10.2c5.2 0 8.3 2.5 8.3 6.8 0 3.1-1.8 5.3-4.8 6.2L30 29h-7.1l-5.4-4.5h-1.4V29H10Zm6.1-9.1h3.8c1.8 0 2.8-.7 2.8-2s-1-2-2.8-2h-3.8v4Z" fill="currentColor"/>
+      <path d="M29.5 8.5v5M27 11h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
+      <circle cx="9" cy="8.5" r="1.5" fill="currentColor" opacity=".7"/>
+    </svg>
+  );
 }
 
 export default function App() {
@@ -82,6 +123,15 @@ export default function App() {
   const [apiDraft, setApiDraft] = useState(apiBase);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState('');
+  const [modelTest, setModelTest] = useState<{ state: 'idle' | 'testing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
+  const [localEmbeddingTest, setLocalEmbeddingTest] = useState<{ state: 'idle' | 'testing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
+  const [semanticIndexStatus, setSemanticIndexStatus] = useState<{ state: 'idle' | 'indexing' | 'success' | 'error'; message: string }>({ state: 'idle', message: '' });
+  const [modelProvider, setModelProvider] = useState('openai_compatible');
+  const [modelEndpoint, setModelEndpoint] = useState('');
+  const [modelName, setModelName] = useState('');
+  const [modelApiKey, setModelApiKey] = useState('');
+  const [modelKeyConfigured, setModelKeyConfigured] = useState(false);
+  const [modelSaving, setModelSaving] = useState(false);
   const [chatSearch, setChatSearch] = useState('');
   const [projects, setProjects] = useState<Project[]>(() => {
     try { const value = JSON.parse(localStorage.getItem('ra7im_projects') || '[]'); return Array.isArray(value) ? value : []; }
@@ -91,15 +141,33 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('جارٍ الاتصال...');
   const [sidebar, setSidebar] = useState(true);
+  const [mobileTab, setMobileTab] = useState<'chat' | 'projects' | 'settings'>('chat');
+
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [notice, setNotice] = useState('');
   const [question, setQuestion] = useState<Question | null>(null);
   const [answer, setAnswer] = useState('');
   const [tasks, setTasks] = useState<TaskCard[]>([]);
-  const [activityOpen, setActivityOpen] = useState(true);
+  const [projectChanges, setProjectChanges] = useState<ProjectChange[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('ra7im_project_changes') || '[]');
+      return Array.isArray(saved) ? saved.filter(item => item && typeof item.draft_id === 'string').map(item => ({ ...item, chat_id: item.chat_id || chatId, status: item.status === 'applying' ? 'awaiting_explicit_approval' : item.status })) : [];
+    } catch { return []; }
+  });
   const [attachMenu, setAttachMenu] = useState(false);
   const [copied, setCopied] = useState(-1);
   const [health, setHealth] = useState<'online' | 'offline' | 'checking'>('checking');
+  const [transcribingId, setTranscribingId] = useState('');
+  const [documentPreview, setDocumentPreview] = useState<DocumentPreview | null>(null);
+  const [documentSearch, setDocumentSearch] = useState('');
+  const localAudioFiles = useRef<Map<string, File>>(new Map());
+  const semanticIndexRunning = useRef(false);
+  const semanticIndexedRef = useRef<Map<string, string>>(new Map((() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('ra7im_semantic_indexed_v1') || '{}');
+      return saved && typeof saved === 'object' ? Object.entries(saved) as [string, string][] : [];
+    } catch { return []; }
+  })()));
 
   const controller = useRef<AbortController | null>(null);
   const audioRef = useRef<HTMLInputElement>(null);
@@ -108,13 +176,104 @@ export default function App() {
   const skillRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
+  const attachWrapRef = useRef<HTMLDivElement>(null);
+  const conversationSyncReady = useRef(false);
+  const syncedChatsRef = useRef<Map<string, string>>(new Map());
 
   const active = chats.find(c => c.id === chatId);
   const messages = active?.messages || [];
+  const latestUserMessageIndex = messages.reduce((last, message, index) => message.role === 'user' ? index : last, -1);
 
   useEffect(() => {
-    try { localStorage.setItem('ra7im_chats', JSON.stringify(chats)); } catch {}
+    try { localStorage.setItem('ra7im_project_changes', JSON.stringify(projectChanges)); } catch {}
+  }, [projectChanges]);
+
+  useEffect(() => {
+    const persist = () => {
+      try { localStorage.setItem('ra7im_chats', JSON.stringify(chats)); } catch {}
+    };
+    const timer = window.setTimeout(persist, 260);
+    window.addEventListener('pagehide', persist);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', persist);
+    };
   }, [chats]);
+
+  useEffect(() => {
+    let cancelled = false;
+    conversationSyncReady.current = false;
+    (async () => {
+      try {
+        const response = await fetch(apiBase + '/api/conversations');
+        if (!response.ok) throw new Error('conversation restore failed');
+        const data = await response.json();
+        const remote = Array.isArray(data.conversations) ? data.conversations : [];
+        if (cancelled) return;
+        const localById = new Map(chats.map(chat => [chat.id, chat]));
+        for (const item of remote) {
+          if (!item || typeof item.id !== 'string' || !Array.isArray(item.messages)) continue;
+          const local = localById.get(item.id);
+          if (!local || Number(item.updated_at || 0) >= Number(local.updated_at || 0)) {
+            localById.set(item.id, {
+              id: item.id,
+              title: typeof item.title === 'string' ? item.title : 'محادثة',
+              messages: item.messages,
+              ...(item.project_id ? { project_id: item.project_id } : {}),
+              updated_at: Number(item.updated_at || 0)
+            });
+          }
+        }
+        const merged = [...localById.values()].sort(
+          (left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0)
+        );
+        syncedChatsRef.current = new Map(remote.filter((item: any) => item && typeof item.id === 'string').map((item: any) => [item.id, JSON.stringify({ id: item.id, title: item.title, messages: item.messages, ...(item.project_id ? { project_id: item.project_id } : {}), updated_at: Number(item.updated_at || 0) })]));
+        setChats(merged);
+        if (!chatId && merged.length) setChatId(merged[0].id);
+      } catch {
+        // Local storage remains available when the server is offline.
+        syncedChatsRef.current = new Map(chats.map(chat => [chat.id, JSON.stringify(chat)]));
+      } finally {
+        if (!cancelled) conversationSyncReady.current = true;
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [apiBase]);
+
+  useEffect(() => {
+    if (!conversationSyncReady.current) return;
+    const currentIds = new Set(chats.map(chat => chat.id));
+    for (const chat of chats) {
+      const snapshot = JSON.stringify(chat);
+      if (syncedChatsRef.current.get(chat.id) === snapshot) continue;
+      syncedChatsRef.current.set(chat.id, snapshot);
+      fetch(apiBase + '/api/conversations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: chat.id,
+          title: chat.title || 'محادثة جديدة',
+          project_id: chat.project_id || null,
+          updated_at: Number(chat.updated_at || Date.now()),
+          messages: chat.messages || []
+        })
+      }).catch(() => {});
+    }
+    for (const oldId of [...syncedChatsRef.current.keys()]) {
+      if (currentIds.has(oldId)) continue;
+      syncedChatsRef.current.delete(oldId);
+      fetch(apiBase + '/api/conversations/' + encodeURIComponent(oldId), {
+        method: 'DELETE'
+      }).catch(() => {});
+    }
+  }, [chats, apiBase]);
+
+  useEffect(() => {
+
+    setTasks([]);
+    setQuestion(null);
+    setAnswer('');
+  }, [chatId]);
 
   useEffect(() => {
     try { localStorage.setItem('ra7im_projects', JSON.stringify(projects)); } catch {}
@@ -161,7 +320,8 @@ export default function App() {
           summary: plan.summary || t.summary,
           reasons: plan.reasons || t.reasons || [],
           stages: plan.stages || t.stages || [],
-          stage_progress: t.stage_progress || plan.stage_progress || []
+          stage_progress: t.stage_progress || plan.stage_progress || [],
+          events: Array.isArray(t.events) ? t.events : []
         };
       }).filter((t: TaskCard) => !!t.task_id);
       setTasks(normalized);
@@ -183,18 +343,85 @@ export default function App() {
   }, [busy, tasks, loadTasks]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const currentMessages = active?.messages || [];
+    const lastMessage = currentMessages[currentMessages.length - 1];
+    if (lastMessage?.is_question && typeof lastMessage.question_text === 'string') {
+      setQuestion({
+        text: lastMessage.question_text,
+        options: Array.isArray(lastMessage.question_options) ? lastMessage.question_options : [],
+        ...(lastMessage.question_task_id ? { task_id: lastMessage.question_task_id } : {}),
+        ...(lastMessage.question_skill_id ? { skill_id: lastMessage.question_skill_id } : {})
+      });
+    } else {
+      setQuestion(null);
+      setAnswer('');
+    }
+  }, [chatId, active?.messages]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: busy ? 'auto' : 'smooth', block: 'end' });
   }, [messages, busy, tasks, question]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const syncViewport = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const height = viewport?.height || window.innerHeight;
+        document.documentElement.style.setProperty('--ra7im-viewport-height', Math.round(height) + 'px');
+      });
+    };
+    syncViewport();
+    viewport?.addEventListener('resize', syncViewport, { passive: true });
+    viewport?.addEventListener('scroll', syncViewport, { passive: true });
+    window.addEventListener('resize', syncViewport, { passive: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      viewport?.removeEventListener('resize', syncViewport);
+      viewport?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+      document.documentElement.style.removeProperty('--ra7im-viewport-height');
+    };
+  }, []);
+
+  useEffect(() => {
+    const field = promptRef.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    field.style.height = Math.min(field.scrollHeight, 180) + 'px';
+  }, [prompt]);
+
+  useEffect(() => {
+    if (!attachMenu && !sidebar) return;
+    const handlePointer = (event: PointerEvent) => {
+      if (attachMenu && attachWrapRef.current && !attachWrapRef.current.contains(event.target as Node)) {
+        setAttachMenu(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setAttachMenu(false);
+      if (window.innerWidth < 760) setSidebar(false);
+    };
+    document.addEventListener('pointerdown', handlePointer);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointer);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [attachMenu, sidebar]);
 
   function updateMessages(id: string, next: Message[]) {
     setChats(old => old.map(c => c.id === id
-      ? { ...c, messages: next, title: c.title === 'محادثة جديدة' && next[0] ? safeTitle(next[0].text) : c.title }
+      ? { ...c, messages: next, updated_at: Date.now(), title: c.title === 'محادثة جديدة' && next[0] ? safeTitle(next[0].text) : c.title }
       : c));
   }
   function newChat() {
     if (busy) return;
     const id = makeId();
-    setChats(old => [{ id, title: 'محادثة جديدة', messages: [], ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
+    setChats(old => [{ id, title: 'محادثة جديدة', messages: [], updated_at: Date.now(), ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
     setChatId(id);
     setQuestion(null);
     setAnswer('');
@@ -245,6 +472,10 @@ export default function App() {
   function deleteChat(id: string) {
     if (busy) return;
     setChats(old => old.filter(c => c.id !== id));
+    for (const key of semanticIndexedRef.current.keys()) {
+      if (key.startsWith(id + ':')) semanticIndexedRef.current.delete(key);
+    }
+    try { localStorage.setItem('ra7im_semantic_indexed_v1', JSON.stringify(Object.fromEntries(semanticIndexedRef.current))); } catch {}
     if (chatId === id) setChatId(chats.find(c => c.id !== id)?.id || '');
   }
 
@@ -262,13 +493,267 @@ export default function App() {
       const nextAttachment: Attachment = kind === 'skill'
         ? { name: file.name, type: 'skill', skill_attachment_id: d.scan_id, skill_id: d.skill?.id || '' }
         : { name: d.name || file.name, type: kind, attachment_id: d.attachment_id };
-      setAttachments(old => old.length >= 10 ? old : [...old, nextAttachment]);
+      if (attachments.length < 10) {
+        if (kind === 'audio' && nextAttachment.attachment_id) {
+          localAudioFiles.current.set(nextAttachment.attachment_id, file);
+        }
+        setAttachments(old => old.length >= 10 ? old : [...old, nextAttachment]);
+      }
       if (attachments.length >= 10) setNotice('وصلت إلى الحد الأقصى: 10 مرفقات.');
       setNotice(kind === 'skill'
         ? 'أُرفقت المهارة للمحادثة. لم يتم تثبيتها أو تشغيل كودها.'
         : kind === 'audio' ? 'تم رفع الصوت وإرفاقه بالمحادثة.' : kind === 'image' ? 'تم رفع الصورة وإرفاقها بالمحادثة.' : 'تم رفع الملف النصي وإرفاقه بالمحادثة.');
     } catch (e) {
       setNotice('تعذر رفع الملف: ' + errorText(e));
+    }
+  }
+
+  async function openDocumentPreview(file: Attachment) {
+    if (file.type !== 'file' || !file.attachment_id) return;
+    setDocumentSearch('');
+    setDocumentPreview({
+      attachment_id: file.attachment_id, name: file.name, content: '',
+      total_chars: 0, next_offset: 0, eof: false, loading: true, error: ''
+    });
+    try {
+      const response = await fetch(apiBase + '/api/files/' + encodeURIComponent(file.attachment_id) + '?offset=0&limit=8000');
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || 'تعذرت قراءة المستند');
+      setDocumentPreview({
+        attachment_id: file.attachment_id, name: file.name,
+        content: String(data.content || ''), total_chars: Number(data.total_chars || 0),
+        next_offset: Number(data.next_offset || 0), eof: data.eof === true,
+        loading: false, error: ''
+      });
+    } catch (error) {
+      setDocumentPreview(current => {
+        if (!current || current.attachment_id !== file.attachment_id) return current;
+        return { ...current, loading: false, error: errorText(error) };
+      });
+    }
+  }
+
+  async function loadMoreDocumentText() {
+    if (!documentPreview || documentPreview.loading || documentPreview.eof) return;
+    const current = documentPreview;
+    setDocumentPreview({ ...current, loading: true, error: '' });
+    try {
+      const response = await fetch(apiBase + '/api/files/' + encodeURIComponent(current.attachment_id)
+        + '?offset=' + current.next_offset + '&limit=8000');
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || 'تعذرت متابعة قراءة المستند');
+      setDocumentPreview(latest => {
+        if (!latest || latest.attachment_id !== current.attachment_id) return latest;
+        return {
+          ...latest,
+          content: latest.content + String(data.content || ''),
+          total_chars: Number(data.total_chars || latest.total_chars),
+          next_offset: Number(data.next_offset || latest.next_offset),
+          eof: data.eof === true, loading: false, error: ''
+        };
+      });
+    } catch (error) {
+      setDocumentPreview(latest => {
+        if (!latest || latest.attachment_id !== current.attachment_id) return latest;
+        return { ...latest, loading: false, error: errorText(error) };
+      });
+    }
+  }
+
+  async function loadEntireDocument() {
+    if (!documentPreview || documentPreview.loading || documentPreview.eof) return;
+    const initial = documentPreview;
+    let offset = initial.next_offset;
+    let content = initial.content;
+    let eof = false;
+    setDocumentPreview({ ...initial, loading: true, error: '' });
+    try {
+      while (!eof) {
+        const response = await fetch(apiBase + '/api/files/' + encodeURIComponent(initial.attachment_id)
+          + '?offset=' + offset + '&limit=8000');
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || 'تعذرت متابعة قراءة المستند');
+        content += String(data.content || '');
+        offset = Number(data.next_offset || offset);
+        eof = data.eof === true;
+        setDocumentPreview(current => {
+          if (!current || current.attachment_id !== initial.attachment_id) return current;
+          return { ...current, content, next_offset: offset, total_chars: Number(data.total_chars || current.total_chars), eof, loading: !eof, error: '' };
+        });
+        if (!eof && !data.content) throw new Error('توقفت القراءة دون تقدم في موضع المستند');
+      }
+    } catch (error) {
+      setDocumentPreview(current => {
+        if (!current || current.attachment_id !== initial.attachment_id) return current;
+        return { ...current, loading: false, error: errorText(error) };
+      });
+    }
+  }
+
+  async function transcribeAudioAttachment(attachment: Attachment) {
+    const attachmentId = attachment.attachment_id || '';
+    const file = localAudioFiles.current.get(attachmentId);
+    if (!file) {
+      setNotice('أعد إرفاق الملف الصوتي لاستخدام التفريغ المحلي.');
+      return;
+    }
+    if (!/\.(mp3|wav|flac)$/i.test(file.name)) {
+      setNotice('التفريغ المحلي يدعم MP3 وWAV وFLAC. يمكنك إرفاق M4A وإرساله إلى RA7IM دون تفريغ محلي.');
+      return;
+    }
+    if (!window.RA7IMNative?.transcribeAudio) {
+      setNotice('ميزة التفريغ المحلي غير متاحة في هذا الإصدار من التطبيق.');
+      return;
+    }
+
+    setTranscribingId(attachmentId);
+    setNotice('جارٍ تجهيز الصوت للتفريغ المحلي على الجهاز...');
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string'
+          ? resolve(reader.result) : reject(new Error('تعذر قراءة الملف الصوتي'));
+        reader.onerror = () => reject(new Error('تعذر قراءة الملف الصوتي'));
+        reader.readAsDataURL(file);
+      });
+      const requestId = makeId();
+      const transcript = await new Promise<string>((resolve, reject) => {
+        const timeout = window.setTimeout(() => {
+          window.__ra7imSpeechResult = undefined;
+          reject(new Error('انتهت مهلة التفريغ المحلي'));
+        }, 300000);
+        window.__ra7imSpeechResult = (returnedId, text, error) => {
+          if (returnedId !== requestId) return;
+          window.clearTimeout(timeout);
+          window.__ra7imSpeechResult = undefined;
+          if (error) reject(new Error(error));
+          else resolve(text || '');
+        };
+        try {
+          window.RA7IMNative!.transcribeAudio(dataUrl, file.name, 'auto', requestId);
+        } catch (error) {
+          window.clearTimeout(timeout);
+          window.__ra7imSpeechResult = undefined;
+          reject(error);
+        }
+      });
+      if (!transcript.trim()) throw new Error('لم يتم استخراج نص من التسجيل');
+      setPrompt(current => (current.trim() ? current.trim() + '\n\n' : '')
+        + 'تفريغ الصوت محليًا (' + file.name + '):\n' + transcript);
+      setNotice('اكتمل التفريغ محليًا. راجع النص في مربع الرسالة قبل إرساله.');
+    } catch (error) {
+      setNotice('تعذر التفريغ المحلي: ' + errorText(error));
+    } finally {
+      setTranscribingId('');
+    }
+  }
+
+  async function loadProjectChangePreview(change: ProjectChange) {
+    if (change.preview !== undefined || change.preview_loading) return;
+    setProjectChanges(old => old.map(item => item.draft_id === change.draft_id ? { ...item, preview_loading: true } : item));
+    try {
+      const response = await fetch(apiBase + '/api/development/' + encodeURIComponent(change.draft_id));
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true || result?.content_available !== true || typeof result.content !== 'string') {
+        throw new Error(result?.error || 'المعاينة غير متاحة');
+      }
+      setProjectChanges(old => old.map(item => item.draft_id === change.draft_id
+        ? { ...item, preview: result.content, preview_loading: false } : item));
+    } catch (error) {
+      setProjectChanges(old => old.map(item => item.draft_id === change.draft_id
+        ? { ...item, preview_loading: false, error: errorText(error) } : item));
+    }
+  }
+
+  async function prepareTaskRecovery(task: TaskCard) {
+    try {
+      const response = await fetch(apiBase + '/api/tasks/' + encodeURIComponent(task.task_id) + '/recover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prepare: true })
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'تعذر تجهيز الاستعادة');
+      await loadTasks();
+      setNotice('تم تجهيز استعادة المهمة. راجعها ثم وافق على استكمالها.');
+    } catch (error) {
+      setNotice('تعذر استعادة المهمة: ' + errorText(error));
+    }
+  }
+
+  async function continueTaskRecovery(task: TaskCard) {
+    try {
+      setNotice('يجري إبلاغ الوكيل بمتابعة المهمة المحفوظة...');
+      await send(
+        'استأنف المهمة المحفوظة ذات task_id=' + task.task_id +
+        '. ابدأ باستدعاء get_execution_task لقراءة الخطة وسجل التنفيذ كاملًا. ' +
+        'اقرأ تعليمات المهارة اللازمة من ملفات المهمة قبل المتابعة. ' +
+        'لا تعِد أي مرحلة حالتها verified ولا أي أمر مكتمل؛ نفّذ فقط المراحل queued بالترتيب وبعد التحقق من الاعتماديات. ' +
+        'إذا وجدت مرحلة أو أمرًا حالته unknown أو أي تعارض، فتوقف واشرح المشكلة بدل إعادة التنفيذ.'
+      );
+    } catch (error) {
+      setNotice('تم حفظ الموافقة، لكن تعذر إرسال طلب المتابعة. يمكنك المحاولة مجددًا: ' + errorText(error));
+    }
+  }
+
+  async function approveExecutionTask(task: TaskCard) {
+    if (task.state !== 'awaiting_approval' || task.plan_status !== 'ready_for_review') return;
+    setTasks(old => old.map(item => item.task_id === task.task_id ? { ...item, approving: true } : item));
+    try {
+      const response = await fetch(apiBase + '/api/tasks/' + encodeURIComponent(task.task_id) + '/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approved: true })
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'تعذرت الموافقة على الخطة');
+      await loadTasks();
+      setNotice('تم اعتماد الخطة. يجري الآن إبلاغ Gemini ببدء التنفيذ.');
+      await send(
+        'أوافق صراحةً على تنفيذ الخطة المعتمدة للمهمة ذات task_id=' + task.task_id +
+        '. ابدأ باستدعاء get_execution_task لقراءة الخطة وسجل التنفيذ. ' +
+        'اقرأ تعليمات المهارة اللازمة باستخدام read_task_skill_file مع task_id نفسه. ' +
+        'بعد ذلك نفّذ مرحلة واحدة مؤهلة فقط في كل مرة، وراجع نتيجة كل مرحلة قبل الانتقال إلى التالية. ' +
+        'لا تعِد أي مرحلة verified أو أي أمر مكتمل، وتوقف عند أي فشل أو حالة غير مؤكدة.'
+      );
+    } catch (error) {
+      setNotice('تعذرت الموافقة أو متابعة المهمة: ' + errorText(error));
+    } finally {
+      setTasks(old => old.map(item => item.task_id === task.task_id ? { ...item, approving: false } : item));
+    }
+  }
+
+  async function approveTaskRecovery(task: TaskCard) {
+    try {
+      const response = await fetch(apiBase + '/api/tasks/' + encodeURIComponent(task.task_id) + '/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approved: true })
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'تعذرت الموافقة');
+      await loadTasks();
+      await continueTaskRecovery(task);
+    } catch (error) {
+      setNotice('تعذرت الموافقة على الاستعادة: ' + errorText(error));
+    }
+  }
+
+  async function approveProjectChange(change: ProjectChange) {
+    if (change.status !== 'awaiting_explicit_approval') return;
+    setProjectChanges(old => old.map(item => item.draft_id === change.draft_id ? { ...item, status: 'applying' } : item));
+    try {
+      const response = await fetch(apiBase + '/api/development/' + encodeURIComponent(change.draft_id) + '/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approved: true })
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'تعذر تطبيق التعديل');
+      setProjectChanges(old => old.map(item => item.draft_id === change.draft_id ? { ...item, status: 'applied' } : item));
+      setNotice('تم تطبيق التعديل بعد موافقتك: ' + change.path);
+    } catch (error) {
+      setProjectChanges(old => old.map(item => item.draft_id === change.draft_id ? { ...item, status: 'error', error: errorText(error) } : item));
     }
   }
 
@@ -281,21 +766,26 @@ export default function App() {
     }
   }
 
-  async function send(text = prompt) {
+  async function send(text = prompt, retryHistory?: Message[], retryAttachments?: Attachment[]) {
     const content = text.trim();
-    if ((!content && attachments.length === 0) || busy) return;
+    const pendingAttachments = retryAttachments ?? attachments;
+    if ((!content && pendingAttachments.length === 0) || busy) return;
     let id = chatId;
     if (!id) {
       id = makeId();
-      setChats(old => [{ id, title: safeTitle(content), messages: [], ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
+      setChats(old => [{ id, title: safeTitle(content), messages: [], updated_at: Date.now(), ...(selectedProject ? { project_id: selectedProject } : {}) }, ...old]);
       setChatId(id);
     }
-    const userMessage: Message = { role: 'user', text: content, attachments: [...attachments] };
-    let history = [...(chats.find(c => c.id === id)?.messages || []), userMessage];
+    const userMessage: Message = { role: 'user', text: content, attachments: [...pendingAttachments] };
+    let history = [...(retryHistory ?? (chats.find(c => c.id === id)?.messages || [])), userMessage];
     updateMessages(id, history);
     setPrompt('');
+    pendingAttachments.forEach(item => {
+      if (item.attachment_id) localAudioFiles.current.delete(item.attachment_id);
+    });
     setAttachments([]);
     setNotice('');
+
     setBusy(true);
     setStatus('RA7IM يفكر...');
     const abort = new AbortController();
@@ -303,6 +793,32 @@ export default function App() {
     let assistantText = '';
     let gotDone = false;
     let streamError = '';
+    let revealTimer: number | null = null;
+    let visibleCharCount = 0;
+    const assistantChars: string[] = [];
+    const responseStartedAt = Date.now();
+    const minimumThinkingMs = 900;
+    const revealStep = () => {
+      if (visibleCharCount >= assistantChars.length) return;
+      visibleCharCount = Math.min(assistantChars.length, visibleCharCount + 12);
+      const visibleText = assistantChars.slice(0, visibleCharCount).join('');
+      updateMessages(id, [...history, { role: 'assistant', text: visibleText }]);
+    };
+    const runReveal = () => {
+      revealTimer = null;
+      revealStep();
+      if (visibleCharCount < assistantChars.length) revealTimer = window.setTimeout(runReveal, 40);
+    };
+    const flushAssistantText = () => {
+      if (revealTimer !== null) {
+        window.clearTimeout(revealTimer);
+        revealTimer = null;
+      }
+      if (assistantText) {
+        visibleCharCount = assistantChars.length;
+        updateMessages(id, [...history, { role: 'assistant', text: assistantText }]);
+      }
+    };
 
     const handle = (event: any) => {
       if (!event || typeof event !== 'object') return;
@@ -310,20 +826,51 @@ export default function App() {
         const piece = typeof event.text === 'string' ? event.text : '';
         if (!piece) return;
         assistantText += piece;
-        updateMessages(id, [...history, { role: 'assistant', text: assistantText }]);
+        for (const character of piece) assistantChars.push(character);
+        if (revealTimer === null && visibleCharCount < assistantChars.length) {
+          const elapsed = Date.now() - responseStartedAt;
+          revealTimer = window.setTimeout(runReveal, Math.max(24, minimumThinkingMs - elapsed));
+        }
       } else if (event.type === 'status') {
         setStatus(event.status === 'thinking' ? 'RA7IM يفكر...' : 'RA7IM ينفّذ خطوة...');
       } else if (event.type === 'tool_start') {
-        setStatus('يستخدم الأداة: ' + (event.name || 'أداة محلية'));
+        const toolLabels: Record<string, string> = {
+          search_web: 'البحث في الويب والمصادر',
+          open_web_page: 'قراءة صفحة مصدر',
+          read_project_file: 'قراءة ملف من المشروع',
+          search_project_files: 'البحث داخل ملفات المشروع',
+          list_project_files: 'استعراض ملفات المشروع',
+          read_uploaded_document: 'قراءة المستند المرفق',
+          assess_skill_for_task: 'تحليل المهارة ومتطلباتها',
+          execute_skill_stage: 'تنفيذ مرحلة من المهارة',
+          verify_skill_task: 'التحقق من جودة المخرجات',
+          propose_project_file_change: 'إعداد تعديل ملف المشروع للموافقة'
+        };
+        const toolName = String(event.name || 'local_tool');
+        const label = toolLabels[toolName] || ('استخدام أداة: ' + toolName);
+
+        setStatus(label + '...');
       } else if (event.type === 'tool_end') {
+
         setStatus('يراجع نتيجة الأداة...');
       } else if (event.type === 'question' || event.type === 'requirement_question') {
         if (event.question) {
+          flushAssistantText();
           const questionText = String(event.question).trim();
           const optionLines = Array.isArray(event.options) && event.options.length
             ? '\n\nالخيارات: ' + event.options.map(String).join('، ')
             : '';
-          const questionMessage: Message = { role: 'assistant', text: questionText + optionLines };
+          const questionMessage: Message = {
+            role: 'assistant',
+            text: questionText + optionLines,
+            is_question: true,
+            question_text: questionText,
+            question_options: Array.isArray(event.options) ? event.options.map(String) : [],
+            ...(typeof event.task_id === 'string' && /^[a-f0-9]{32}$/i.test(event.task_id)
+              ? { question_task_id: event.task_id } : {}),
+            ...(typeof event.skill_id === 'string' && event.skill_id.trim()
+              ? { question_skill_id: event.skill_id.trim() } : {})
+          };
           // Preserve the exact question in the transcript for the next model turn.
           const transcript = [...history];
           if (assistantText.trim()) transcript.push({ role: 'assistant', text: assistantText.trim() });
@@ -333,11 +880,19 @@ export default function App() {
           updateMessages(id, transcript);
           setQuestion({
             text: questionText,
-            options: Array.isArray(event.options) ? event.options.map(String) : []
+            options: Array.isArray(event.options) ? event.options.map(String) : [],
+            ...(questionMessage.question_task_id ? { task_id: questionMessage.question_task_id } : {}),
+            ...(questionMessage.question_skill_id ? { skill_id: questionMessage.question_skill_id } : {})
           });
           setAnswer('');
           setStatus('ينتظر إجابتك');
         }
+      } else if (event.type === 'project_change_review' && typeof event.draft_id === 'string') {
+        setProjectChanges(old => old.some(item => item.draft_id === event.draft_id) ? old : [
+          ...old,
+          { draft_id: event.draft_id, chat_id: id, path: String(event.path || ''), reason: String(event.reason || ''), status: 'awaiting_explicit_approval' }
+        ]);
+        setStatus('ينتظر موافقتك على تعديل ملف المشروع');
       } else if (event.type === 'task_card' && event.task_id) {
         setTasks(old => old.some(t => t.task_id === event.task_id)
           ? old.map(t => t.task_id === event.task_id ? { ...t, ...event } : t)
@@ -356,17 +911,33 @@ export default function App() {
         }
         loadTasks();
       } else if (event.type === 'error') {
+        flushAssistantText();
         streamError = String(event.error || 'خطأ غير معروف');
       }
     };
 
     try {
+      let semanticQueryEmbedding: number[] | undefined;
+      if (content) {
+        try {
+          setStatus('RA7IM يسترجع الذاكرة المحلية...');
+          semanticQueryEmbedding = await embedLocalText(content, 'query', apiBase);
+        } catch (memoryError) {
+          console.warn('[RA7IM] Local semantic query embedding unavailable:', memoryError);
+        }
+      }
       const r = await fetch(apiBase + '/api/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          conversation_id: id,
+          ...(semanticQueryEmbedding ? { semantic_query_embedding: semanticQueryEmbedding } : {}),
           messages: history.map(m => ({
-            role: m.role, content: m.text,
+            role: m.role,
+            content: m.role === 'assistant' && m.question_task_id
+              ? m.text + '\nمرجع المهمة الحالي: task_id=' + m.question_task_id
+                + '; skill_id=' + String(m.question_skill_id || '')
+              : m.text,
             ...(m.attachment_id ? {
               attachment_id: m.attachment_id,
               attachment_name: m.attachment_name,
@@ -423,6 +994,7 @@ export default function App() {
         }
       }
     } catch (e) {
+      flushAssistantText();
       if (errorText(e) !== 'AbortError' && (e as Error).name !== 'AbortError') {
         const msg = (assistantText ? assistantText + '\n\n' : '') + 'تعذر الاتصال: ' + errorText(e);
         updateMessages(id, [...history, { role: 'assistant', text: msg }]);
@@ -431,10 +1003,55 @@ export default function App() {
         setStatus('تم إيقاف التوليد');
       }
     } finally {
+      const remainingThinkingTime = minimumThinkingMs - (Date.now() - responseStartedAt);
+      if (remainingThinkingTime > 0) await new Promise(resolve => window.setTimeout(resolve, remainingThinkingTime));
+      if (revealTimer !== null) {
+        window.clearTimeout(revealTimer);
+        revealTimer = null;
+      }
+      while (visibleCharCount < assistantChars.length) {
+        revealStep();
+        if (visibleCharCount < assistantChars.length) await new Promise(resolve => window.setTimeout(resolve, 40));
+      }
+      flushAssistantText();
       setBusy(false);
       controller.current = null;
       loadTasks();
     }
+  }
+
+  function editUserMessage(messageIndex: number) {
+    if (busy || !chatId) return;
+    const source = messages[messageIndex];
+    if (!source || source.role !== 'user') return;
+    const sourceAttachments = source.attachments || (source.attachment_id ? [{
+      attachment_id: source.attachment_id,
+      name: source.attachment_name || 'مرفق',
+      type: (source.attachment_type || 'file') as Attachment['type']
+    }] : []);
+    setPrompt(source.text || '');
+    setAttachments(sourceAttachments);
+    updateMessages(chatId, messages.slice(0, messageIndex));
+    setQuestion(null);
+    setAnswer('');
+    setNotice('عدّل رسالتك ثم أرسلها لمتابعة المحادثة من هذه النقطة.');
+    window.setTimeout(() => promptRef.current?.focus(), 0);
+  }
+
+  function regenerateResponse(messageIndex: number) {
+    if (busy) return;
+    const sourceIndex = messages.slice(0, messageIndex).map((message, index) => message.role === 'user' ? index : -1).filter(index => index >= 0).pop();
+    if (sourceIndex === undefined) return;
+    const source = messages[sourceIndex];
+    const sourceAttachments = source.attachments || (source.attachment_id ? [{
+      attachment_id: source.attachment_id,
+      name: source.attachment_name || 'مرفق',
+      type: (source.attachment_type || 'file') as Attachment['type']
+    }] : []);
+    setQuestion(null);
+    setAnswer('');
+    setNotice('');
+    void send(source.text, messages.slice(0, sourceIndex), sourceAttachments);
   }
 
   async function copyMessage(text: string, index: number) {
@@ -469,15 +1086,87 @@ export default function App() {
     send(value);
   }
 
+  async function indexSavedConversations() {
+    if (semanticIndexRunning.current) return;
+    semanticIndexRunning.current = true;
+    setSemanticIndexStatus({ state: 'indexing', message: 'جارٍ تجهيز قائمة المحادثات للفهرسة...' });
+    try {
+      const pending: Array<{ conversation_id: string; message_index: number; role: 'user' | 'assistant'; text: string; fingerprint: string }> = [];
+      for (const chat of [...chats].sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0))) {
+        for (let index = 0; index < chat.messages.length; index++) {
+          const message = chat.messages[index];
+          if (!message || (message.role !== 'user' && message.role !== 'assistant')) continue;
+          const clean = String(message.text || '').trim().slice(0, 4000);
+          if (clean.length < 3) continue;
+          const fingerprint = semanticFingerprint(clean);
+          const key = chat.id + ':' + index;
+          if (semanticIndexedRef.current.get(key) === fingerprint) continue;
+          pending.push({ conversation_id: chat.id, message_index: index, role: message.role, text: clean, fingerprint });
+        }
+      }
+      if (!pending.length) {
+        setSemanticIndexStatus({ state: 'success', message: 'كل الرسائل النصية المتاحة مفهرسة بالفعل.' });
+        return;
+      }
+      const batchLimit = 5000;
+      const selected = pending.slice(0, batchLimit);
+      let indexed = 0;
+      for (let offset = 0; offset < selected.length; offset += 12) {
+        const chunk = selected.slice(offset, offset + 12);
+        const records = [];
+        for (const item of chunk) {
+          const embedding = await embedLocalText(item.text, 'passage', apiBase);
+          records.push({
+            conversation_id: item.conversation_id,
+            message_index: item.message_index,
+            role: item.role,
+            text: item.text,
+            embedding
+          });
+        }
+        const response = await fetch(apiBase + '/api/memory/index', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ records })
+        });
+        const result = await response.json();
+        if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'تعذر حفظ دفعة الذاكرة الدلالية');
+        for (const item of chunk) {
+          semanticIndexedRef.current.set(item.conversation_id + ':' + item.message_index, item.fingerprint);
+        }
+        indexed += Number(result.indexed || chunk.length);
+        try {
+          localStorage.setItem('ra7im_semantic_indexed_v1', JSON.stringify(Object.fromEntries(semanticIndexedRef.current)));
+        } catch {}
+        setSemanticIndexStatus({
+          state: 'indexing',
+          message: 'تمت فهرسة ' + indexed.toLocaleString('ar') + ' من ' + selected.length.toLocaleString('ar') + ' رسالة في هذه الجولة...'
+        });
+        await new Promise(resolve => window.setTimeout(resolve, 0));
+      }
+      const remaining = pending.length - selected.length;
+      setSemanticIndexStatus({
+        state: 'success',
+        message: 'اكتملت فهرسة ' + indexed.toLocaleString('ar') + ' رسالة.' +
+          (remaining > 0 ? ' بقيت ' + remaining.toLocaleString('ar') + ' رسالة؛ اضغط الفهرسة مرة أخرى للمتابعة.' : '')
+      });
+    } catch (error) {
+      setSemanticIndexStatus({ state: 'error', message: 'توقفت الفهرسة: ' + errorText(error) + '. يمكنك إعادة المحاولة؛ الدفعات المكتملة محفوظة.' });
+    } finally {
+      semanticIndexRunning.current = false;
+    }
+  }
+
   return (
     <div className="app-shell" dir="rtl">
       <AnimatePresence>
-        {sidebar && <motion.aside className="sidebar"
+        {sidebar && window.innerWidth < 760 && <motion.button type="button" className="sidebar-backdrop" aria-label="إغلاق القائمة" onClick={() => setSidebar(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .14 }} />}
+      {sidebar && <motion.aside className="sidebar"
           initial={{ x: 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }}
-          exit={{ x: 24, opacity: 0 }} transition={{ duration: .18 }}>
+          exit={{ x: 24, opacity: 0 }} transition={{ duration: .16, ease: 'easeOut' }}>
           <div className="brand">
-            <div className="brand-mark">R</div>
-            <div className="brand-copy"><strong>RA7IM</strong><small>مساعدك الذكي</small></div>
+            <div className="brand-mark"><Ra7imMark /></div>
+            <div className="brand-copy"><strong>RA7IM</strong><small>RA7IM</small></div>
             <button className="icon-btn close-side" onClick={() => setSidebar(false)} aria-label="إغلاق القائمة"><X /></button>
           </div>
           <button className="new-chat" onClick={newChat}><Plus size={19} /> محادثة جديدة</button>
@@ -517,7 +1206,19 @@ export default function App() {
           </div>
           <div className="sidebar-bottom">
             <div className="connection"><span className={'connection-dot ' + health} /><span>{status}</span></div>
-            <button onClick={() => { setApiDraft(apiBase); setSettingsOpen(true); }}><Settings size={15} /> إعدادات الاتصال</button>
+            <button onClick={async () => {
+              setApiDraft(apiBase); setSettingsError(''); setModelApiKey(''); setModelTest({ state: 'idle', message: '' });
+              setSettingsOpen(true);
+              try {
+                const response = await fetch(apiBase + '/api/model/config');
+                const data = await response.json();
+                if (!response.ok || !data.ok) throw new Error(data.error || 'تعذر تحميل إعدادات النموذج');
+                setModelProvider(data.provider || 'openai_compatible');
+                setModelEndpoint(data.endpoint || '');
+                setModelName(data.model || '');
+                setModelKeyConfigured(data.api_key_configured === true);
+              } catch (error) { setSettingsError(error instanceof Error ? error.message : 'تعذر تحميل إعدادات النموذج'); }
+            }}><Settings size={15} /> إعدادات الاتصال</button>
             <button onClick={() => { checkHealth(); loadTasks(); }}><RefreshCw size={15} /> تحديث الاتصال والمهام</button>
           </div>
         </motion.aside>}
@@ -525,106 +1226,236 @@ export default function App() {
 
       {settingsOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setSettingsOpen(false); }}>
         <section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-          <div className="settings-head"><div><span className="settings-kicker">RA7IM WORKSPACE</span><h2 id="settings-title">إعدادات الاتصال</h2></div><button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label="إغلاق"><X size={18} /></button></div>
-          <p>حدد عنوان خادم RA7IM الذي يستقبل المحادثات والملفات والمهام.</p>
-          <label htmlFor="api-base">عنوان الخادم</label>
+          <div className="settings-head"><div><span className="settings-kicker">RA7IM WORKSPACE</span><h2 id="settings-title">إعدادات الاتصال والنموذج</h2></div><button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label="إغلاق"><X size={18} /></button></div>
+          <p>عنوان خادم RA7IM المحلي، ثم إعداد النموذج الذي يستخدمه العقل.</p>
+          <label htmlFor="api-base">عنوان خادم RA7IM</label>
           <input id="api-base" dir="ltr" value={apiDraft} onChange={e => { setApiDraft(e.target.value); setSettingsError(''); }} placeholder="http://127.0.0.1:8765" />
+          <div className="settings-help">هذا عنوان خادم Termux، وليس عنوان مزود النموذج.</div>
+          <label htmlFor="model-provider">مزود النموذج</label>
+          <select id="model-provider" value={modelProvider} onChange={e => setModelProvider(e.target.value)}>
+            <option value="openai_compatible">متوافق مع OpenAI API</option>
+            <option value="ollama">Ollama محلي</option>
+            <option value="lmstudio">LM Studio محلي</option>
+            <option value="vllm">vLLM</option>
+            <option value="other">مزود آخر متوافق</option>
+          </select>
+          <label htmlFor="model-endpoint">عنوان النموذج (Base URL أو Chat Completions)</label>
+          <input id="model-endpoint" dir="ltr" value={modelEndpoint} onChange={e => setModelEndpoint(e.target.value)} placeholder="http://127.0.0.1:11434" />
+          <label htmlFor="model-name">اسم النموذج</label>
+          <input id="model-name" dir="ltr" value={modelName} onChange={e => setModelName(e.target.value)} placeholder="اسم النموذج كما يعرفه المزود" />
+          <label htmlFor="model-api-key">مفتاح API {modelKeyConfigured ? '· يوجد مفتاح محفوظ' : '· اختياري للنماذج المحلية'}</label>
+          <input id="model-api-key" dir="ltr" type="password" autoComplete="new-password" value={modelApiKey} onChange={e => setModelApiKey(e.target.value)} placeholder={modelKeyConfigured ? 'اتركه فارغًا للإبقاء على المفتاح المحفوظ' : 'أدخل المفتاح إن كان المزود يتطلبه'} />
+          {modelKeyConfigured && <div className="settings-help">المفتاح محفوظ على الجهاز ولا يُعاد إرساله إلى الواجهة. اترك الحقل فارغًا للاحتفاظ به.</div>}
           {settingsError && <div className="settings-error" role="alert">{settingsError}</div>}
-          <div className="settings-help">في الإعداد الافتراضي يعمل الخادم على Termux في الجهاز نفسه. لا تضع مسار API في نهاية العنوان.</div>
-          <div className="settings-actions"><button className="settings-secondary" onClick={() => setApiDraft(DEFAULT_API)}>استعادة الافتراضي</button><button className="settings-save" onClick={() => {
-            try {
-              const parsed = new URL(apiDraft.trim());
-              if (!['http:','https:'].includes(parsed.protocol) || !parsed.host) throw new Error('عنوان غير صالح');
-              const next = parsed.origin.replace(/\/$/, '');
-              setApiBase(next);
-              try { localStorage.setItem('ra7im_api_base', next); } catch {}
-              setSettingsError('');
-              setSettingsOpen(false);
-              setNotice('تم حفظ عنوان الخادم. جارٍ اختبار الاتصال...');
-            } catch { setSettingsError('عنوان غير صالح. استخدم http:// أو https:// متبوعًا بعنوان الخادم والمنفذ، دون مسار إضافي.'); }
-          }}><Save size={15} /> حفظ الاتصال</button></div>
+          <div className="settings-help">يُحفظ المفتاح في ملف محلي بصلاحيات مقيدة، ولا يُخزن في ذاكرة المتصفح. حفظ الإعداد لا يشغّل النموذج؛ استخدم الاختبار للتحقق من الاتصال.</div>
+          <div className="settings-help">الذاكرة الدلالية المحلية: يستخدم RA7IM نموذج multilingual-e5-small الموجود في مجلد Termux. اختبار النموذج التالي يشغّله على الجهاز ولا يرسل نص الاختبار إلى مزود خارجي.</div>
+          <div className="settings-actions">
+            <button className="settings-secondary" disabled={localEmbeddingTest.state === 'testing' || modelSaving} onClick={async () => {
+              setLocalEmbeddingTest({ state: 'testing', message: 'جارٍ تحميل نموذج E5 المحلي وتشغيله...' });
+              try {
+                const result = await testLocalEmbeddingModel(apiDraft.trim().replace(/\/$/, ''));
+                setLocalEmbeddingTest({
+                  state: 'success',
+                  message: 'نجح الاستدلال المحلي: ' + result.dimensions + ' بُعد · ' + result.elapsedMs + 'ms · [' + result.preview + ']'
+                });
+              } catch (error) {
+                setLocalEmbeddingTest({
+                  state: 'error',
+                  message: error instanceof Error ? error.message : 'فشل تشغيل نموذج E5 المحلي'
+                });
+              }
+            }}>{localEmbeddingTest.state === 'testing' ? 'جارٍ تشغيل E5...' : 'اختبار نموذج الذاكرة المحلي'}</button>
+            <button className="settings-secondary" disabled={modelTest.state === 'testing' || modelSaving} onClick={async () => {
+              setModelTest({ state: 'testing', message: 'جارٍ اختبار النموذج...' });
+              try {
+                const response = await fetch(apiDraft.trim().replace(/\/$/, '') + '/api/model/test', { method: 'POST' });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'تعذر الاتصال بالنموذج');
+                const latency = typeof result.latency_seconds === 'number' ? ' · ' + result.latency_seconds + 's' : '';
+                setModelTest({ state: 'success', message: 'النموذج يستجيب: ' + result.model + latency });
+              } catch (error) {
+                setModelTest({ state: 'error', message: error instanceof Error ? error.message : 'فشل اختبار النموذج' });
+              }
+            }}>{modelTest.state === 'testing' ? 'جارٍ الاختبار...' : 'اختبار اتصال النموذج'}</button>
+            <button className="settings-save" disabled={modelSaving} onClick={async () => {
+              setModelSaving(true); setSettingsError('');
+              try {
+                const parsed = new URL(apiDraft.trim());
+                if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.host || parsed.username || parsed.password) throw new Error('عنوان خادم RA7IM غير صالح');
+                const nextApi = parsed.origin.replace(/\/$/, '');
+                const response = await fetch(nextApi + '/api/model/config', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ provider: modelProvider, endpoint: modelEndpoint, model: modelName, api_key: modelApiKey })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'تعذر حفظ إعدادات النموذج');
+                setApiBase(nextApi);
+                try { localStorage.setItem('ra7im_api_base', nextApi); } catch {}
+                setModelApiKey('');
+                setModelKeyConfigured(result.api_key_configured === true);
+                setModelEndpoint(result.endpoint || modelEndpoint);
+                setModelTest({ state: 'idle', message: '' });
+                setNotice('حُفظت إعدادات النموذج محليًا على خادم RA7IM.');
+                setSettingsOpen(false);
+                checkHealth();
+              } catch (error) { setSettingsError(error instanceof Error ? error.message : 'تعذر حفظ الإعدادات'); }
+              finally { setModelSaving(false); }
+            }}>{modelSaving ? 'جارٍ الحفظ...' : <><Save size={15} /> حفظ إعدادات النموذج</>}</button>
+          </div>
+          {modelTest.message && <div className={modelTest.state === 'error' ? 'settings-error' : 'settings-help'} role="status">{modelTest.message}</div>}
+          {localEmbeddingTest.message && <div className={localEmbeddingTest.state === 'error' ? 'settings-error' : 'settings-help'} role="status">{localEmbeddingTest.message}</div>}
+          <div className="settings-help">فهرسة المحادثات: ينشئ RA7IM متجهات محلية للرسائل المحفوظة ثم يستخدمها لاسترجاع السياق ذي الصلة عند إرسال سؤال جديد. لا تُرسل الرسائل إلى مزود خارجي لإنشاء هذه المتجهات.</div>
+          <div className="settings-actions">
+            <button className="settings-secondary" disabled={semanticIndexStatus.state === 'indexing' || modelSaving} onClick={indexSavedConversations}>
+              {semanticIndexStatus.state === 'indexing' ? 'جارٍ فهرسة المحادثات...' : 'فهرسة المحادثات المحفوظة'}
+            </button>
+          </div>
+          {semanticIndexStatus.message && <div className={semanticIndexStatus.state === 'error' ? 'settings-error' : 'settings-help'} role="status">{semanticIndexStatus.message}</div>}
+          <div className="settings-actions"><button className="settings-secondary" onClick={() => setApiDraft(DEFAULT_API)}>استعادة عنوان الخادم الافتراضي</button></div>
           <a className="settings-doc" href="https://github.com/m48259934-cpu/RA7IM-Android" target="_blank" rel="noreferrer"><ExternalLink size={13} /> مستودع المشروع</a>
+        </section>
+      </div>}
+      {documentPreview && <div className="modal-backdrop document-preview-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setDocumentPreview(null); }}>
+        <section className="document-preview-modal" role="dialog" aria-modal="true" aria-labelledby="document-preview-title">
+          <div className="document-preview-head">
+            <div><span className="settings-kicker">RA7IM FILE INTELLIGENCE</span><h2 id="document-preview-title">{documentPreview.name}</h2></div>
+            <button className="icon-btn" onClick={() => setDocumentPreview(null)} aria-label="إغلاق المعاينة"><X size={18} /></button>
+          </div>
+          <div className="document-reader-toolbar">
+            <label className="document-search"><Search size={15} /><input value={documentSearch} onChange={e => setDocumentSearch(e.target.value)} placeholder="ابحث داخل النص المقروء..." aria-label="ابحث داخل المستند" /></label>
+            <button className="document-copy" onClick={() => copyMessage(documentPreview.content, -3)} disabled={!documentPreview.content}><Copy size={14} /> نسخ النص</button>
+          </div>
+          <div className="document-preview-meta">
+            <span>{documentPreview.content.length.toLocaleString('ar')} / {documentPreview.total_chars.toLocaleString('ar')} حرف مقروء</span>
+            <span>{documentPreview.eof ? 'اكتملت القراءة' : 'قراءة متتابعة'}</span>
+            {documentSearch.trim() && <span>{(documentPreview.content.toLocaleLowerCase().split(documentSearch.toLocaleLowerCase()).length - 1).toLocaleString('ar')} نتيجة بحث</span>}
+          </div>
+          <div className="document-read-progress"><span style={{ width: (documentPreview.total_chars ? Math.min(100, documentPreview.content.length / documentPreview.total_chars * 100) : 0) + '%' }} /></div>
+          {documentPreview.error && <div className="document-preview-error" role="alert">{documentPreview.error}</div>}
+          <pre className="document-preview-content">{documentSearch.trim() && documentPreview.content
+            ? documentPreview.content.split(new RegExp('(' + escapeRegExp(documentSearch) + ')', 'ig')).map((part, index) =>
+                part.toLocaleLowerCase() === documentSearch.toLocaleLowerCase()
+                  ? <mark key={index}>{part}</mark> : part)
+            : documentPreview.content || (documentPreview.loading ? 'جارٍ استخراج النص...' : 'لا يوجد نص للعرض.')}</pre>
+          <div className="document-preview-actions">
+            {!documentPreview.eof && <button className="settings-secondary" disabled={documentPreview.loading} onClick={loadMoreDocumentText}>
+              {documentPreview.loading ? <LoaderCircle className="spin" size={15} /> : <ChevronDown size={15} />}
+              تحميل الجزء التالي
+            </button>}
+            {!documentPreview.eof && <button className="settings-save" disabled={documentPreview.loading} onClick={loadEntireDocument}>
+              {documentPreview.loading ? <LoaderCircle className="spin" size={15} /> : <FileText size={15} />}
+              قراءة المستند كاملًا
+            </button>}
+            <button className="settings-secondary" onClick={() => { setDocumentPreview(null); setDocumentSearch(''); }}>إغلاق</button>
+          </div>
         </section>
       </div>}
       <main className="main-panel">
         <header className="topbar">
-          <button className="icon-btn" onClick={() => setSidebar(v => !v)} aria-label="القائمة"><Menu /></button>
-          <div className="top-brand"><span className="top-brand-mark">R</span><strong>RA7IM</strong><small>AI WORKSPACE</small></div>
+          <button className="icon-btn" onClick={() => setSidebar(v => !v)} aria-label="القائمة" aria-expanded={sidebar}><Menu /></button>
+          <div className="top-brand"><span className="top-brand-mark"><Ra7imMark /></span><strong>RA7IM</strong></div>
           {messages.length > 0 && <button className="icon-btn share-chat" onClick={shareConversation} aria-label="مشاركة المحادثة" title="مشاركة المحادثة"><Share2 size={17} /></button>}
           <button className="icon-btn top-settings" onClick={() => { setApiDraft(apiBase); setSettingsOpen(true); }} aria-label="إعدادات الاتصال" title="إعدادات الاتصال"><Settings size={18} /></button>
-          <div className="top-status"><span className={'connection-dot ' + health} />{status}</div>
+          {!busy && <div className="top-status"><span className={'connection-dot ' + health} />{status}</div>}
         </header>
 
         <section className="conversation">
-          {messages.length === 0 ? <div className="welcome">
-            <div className="welcome-symbol"><span>R</span><i /></div>
-            <div className="eyebrow">مساحة عمل ذكية</div>
-            <h1>ماذا ننجز <span>اليوم؟</span></h1>
-            <p>اكتب ما تريد إنجازه، أو أرفق مهارة ليحلل RA7IM تعليماتها ويقود تنفيذها معك.</p>
-            <div className="suggestions">
-              <button onClick={() => setPrompt('حلّل طلبي وحدد خطوات تنفيذه، واسألني عن المعلومات الناقصة عند الحاجة.')}>
-                <span className="suggestion-icon"><Sparkles size={18} /></span><span><b>تنفيذ مهمة</b><small>حوّل فكرتك إلى خطوات عمل واضحة</small></span>
-              </button>
-              <button onClick={() => skillRef.current?.click()}>
-                <span className="suggestion-icon"><FileArchive size={18} /></span><span><b>استخدام مهارة</b><small>أرفق ملف ZIP واطلب ما تريد</small></span>
-              </button>
-              <button onClick={() => documentRef.current?.click()}>
-                <span className="suggestion-icon"><FileText size={18} /></span><span><b>تحليل مستندات</b><small>اقرأ ملفات PDF وWord وExcel معًا</small></span>
-              </button>
-              <button onClick={() => setPrompt('ساعدني في تخطيط مشروع برمجي، وافهم المتطلبات أولًا ثم اقترح مراحل التنفيذ.')}>
-                <span className="suggestion-icon"><ListTodo size={18} /></span><span><b>تخطيط مشروع</b><small>حوّل الفكرة إلى خطة عمل قابلة للمتابعة</small></span>
-              </button>
-            </div>
-          </div> : <div className="message-list">
-            {messages.map((m, i) => <motion.article initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }}
-              key={i} className={'message ' + m.role}>
-              {m.role === 'assistant' && <div className="assistant-avatar">R</div>}
-              <div className="message-content">
-                {m.role === 'assistant'
-                  ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
-                  : <div className="user-bubble">{m.text || 'مرفق'}</div>}
-                {(m.attachments?.length || m.attachment_name) && <div className="message-file-list">
-                  {(m.attachments || [{ name: m.attachment_name || '', type: (m.attachment_type || 'file') as Attachment['type'] }]).map((file, fileIndex) => <div className="message-file" key={fileIndex}>
-                    {file.type === 'skill' ? <FileArchive size={16} /> : file.type === 'audio' ? <AudioLines size={16} /> : file.type === 'image' ? <ImageIcon size={16} /> : <FileText size={16} />}
-                    <span>{file.name}</span><small>{file.type === 'skill' ? 'مهارة' : file.type === 'audio' ? 'صوت' : file.type === 'image' ? 'صورة' : 'مستند'}</small>
-                  </div>)}
-                </div>}
-                {m.role === 'assistant' && m.text && <div className="message-actions">
-                  <button onClick={() => copyMessage(m.text, i)}>{copied === i ? <Check size={14} /> : <Copy size={14} />}{copied === i ? 'نُسخ' : 'نسخ'}</button>
-                </div>}
+          <div className="message-list">
+            {messages.map((m, i) => (
+              <div key={i} className="message-group">
+                <article className={'message ' + m.role}>
+                  <div className="message-content">
+                    {m.role === 'assistant'
+                      ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
+                      : <div className="user-bubble">{m.text || 'مرفق'}</div>}
+                    {(m.attachments?.length || m.attachment_name) && <div className="message-file-list">
+                      {(m.attachments || [{ name: m.attachment_name || '', type: (m.attachment_type || 'file') as Attachment['type'], attachment_id: m.attachment_id } as Attachment]).map((file, fileIndex) => <button type="button" className="message-file message-file-open" key={fileIndex} onClick={() => file.type === 'file' && file.attachment_id && openDocumentPreview(file)} title={file.type === 'file' ? 'معاينة المستند' : file.name}>
+                        {file.type === 'skill' ? <FileArchive size={16} /> : file.type === 'audio' ? <AudioLines size={16} /> : file.type === 'image' ? <ImageIcon size={16} /> : <FileText size={16} />}
+                        <span>{file.name}</span><small>{file.type === 'skill' ? 'مهارة' : file.type === 'audio' ? 'صوت' : file.type === 'image' ? 'صورة' : 'مستند'}</small>
+                      </button>)}
+                    </div>}
+                    {m.role === 'assistant' && m.text && <div className="message-actions">
+                      <button onClick={() => copyMessage(m.text, i)}>{copied === i ? <Check size={14} /> : <Copy size={14} />}{copied === i ? 'نُسخ' : 'نسخ'}</button>
+                      <button onClick={() => regenerateResponse(i)} disabled={busy} aria-label="إعادة توليد الرد" title="إعادة توليد الرد"><RefreshCw size={14} /> إعادة المحاولة</button>
+                    </div>}
+                    {m.role === 'user' && <div className="message-actions user-message-actions">
+                      <button onClick={() => editUserMessage(i)} disabled={busy} aria-label="تعديل الرسالة" title="تعديل الرسالة"><Pencil size={14} /> تعديل</button>
+                    </div>}
+                  </div>
+                </article>
+                {i === latestUserMessageIndex && (
+                  (tasks.length > 0 || projectChanges.some(change => change.chat_id === chatId)) && <section className="agent-activity" aria-label="مراجعة المهمة">
+                    {tasks.slice(0, 1).map(task => {
+                      const stages = Array.isArray(task.stages) ? task.stages : [];
+                      const progress = Array.isArray(task.stage_progress) ? task.stage_progress : [];
+                      const completed = progress.filter((x: any) => ['verified','completed'].includes(String(x?.status))).length;
+                      const failed = String(task.state) === 'failed';
+                      const running = ['running','verifying','approved','analyzing','checking','planning'].includes(String(task.state));
+                      const recoveryPrepared = (task.events || []).some((event: any) => event?.event === 'task_recovery_prepared');
+                      const canApprove = task.state === 'awaiting_approval' && task.plan_status === 'ready_for_review' && !recoveryPrepared;
+                      return <div className="agent-task-progress" key={task.task_id}>
+                        <div className="agent-task-line"><b>{task.skill_name || 'مهمة RA7IM'}</b><small>{stages.length ? completed + ' من ' + stages.length + ' مراحل' : (task.summary || task.state || 'قيد التحضير')}</small></div>
+                        {task.summary && <p className="agent-task-summary">{task.summary}</p>}
+                        {canApprove && stages.length > 0 && <ol className="agent-task-plan-stages">
+                          {stages.map((stage: any, index: number) => <li key={String(stage?.stage_id || index)}>{String(stage?.title || stage?.name || stage?.description || ('المرحلة ' + (index + 1)))}</li>)}
+                        </ol>}
+                        {canApprove && Array.isArray(task.reasons) && task.reasons.length > 0 && <ul className="agent-task-plan-reasons">{task.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>}
+                        {canApprove && <button type="button" className="task-approval-button" onClick={() => approveExecutionTask(task)} disabled={busy || !!task.approving}>
+                          {task.approving ? 'جارٍ اعتماد الخطة...' : 'موافقة على الخطة وبدء التنفيذ'}
+                        </button>}
+                        {stages.length > 0 && <div className="activity-progress" role="progressbar" aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={completed}><span style={{width: (Math.min(100, completed / stages.length * 100)) + '%'}} /></div>}
+                        {failed && <small className="agent-task-error">توقفت المهمة وتحتاج إلى مراجعة.</small>}
+                        {failed && (task.events || []).some((event: any) => event?.event === 'interrupted_after_restart') && (
+                          <button type="button" className="task-recovery-button" onClick={() => prepareTaskRecovery(task)} disabled={busy}>
+                            تجهيز استعادة المهمة
+                          </button>
+                        )}
+                        {task.state === 'awaiting_approval' && (task.events || []).some((event: any) => event?.event === 'task_recovery_prepared') && (
+                          <button type="button" className="task-recovery-button" onClick={() => approveTaskRecovery(task)} disabled={busy}>
+                            أوافق على استكمال المهمة
+                          </button>
+                        )}
+                        {task.state === 'approved' && (task.events || []).some((event: any) => event?.event === 'task_recovery_prepared') && (
+                          <button type="button" className="task-recovery-button" onClick={() => continueTaskRecovery(task)} disabled={busy}>
+                            متابعة المهمة بعد الموافقة
+                          </button>
+                        )}
+                        {!failed && !running && task.state === 'completed' && <small className="agent-task-done">اكتملت المهمة.</small>}
+                      </div>;
+                    })}
+                    {projectChanges.filter(change => change.chat_id === chatId).map(change => <div className="project-change-review" key={change.draft_id}>
+                      <div><b>تعديل مقترح لملف مشروع</b><small>{change.path}</small><p>{change.reason}</p></div>
+                      {change.status === 'awaiting_explicit_approval' ? <>
+                        {change.preview === undefined
+                          ? <button type="button" onClick={() => loadProjectChangePreview(change)} disabled={change.preview_loading}>
+                              {change.preview_loading ? 'جارٍ تحميل المعاينة…' : 'معاينة التعديل'}
+                            </button>
+                          : <>
+                              <details className="project-change-preview" open>
+                                <summary>محتوى الملف المقترح</summary>
+                                <pre>{change.preview}</pre>
+                              </details>
+                              <button type="button" onClick={() => approveProjectChange(change)} disabled={busy}>موافقة وتطبيق التعديل</button>
+                            </>}
+                        {change.error && <small className="project-change-error">{change.error}</small>}
+                      </> : change.status === 'applying'
+                        ? <small>جارٍ تطبيق التعديل…</small>
+                        : change.status === 'applied'
+                          ? <small className="project-change-success">طُبّق التعديل</small>
+                          : <small className="project-change-error">{change.error || 'تعذر التطبيق'}</small>}
+                    </div>)}
+                  </section>
+                )}
               </div>
-            </motion.article>)}
-            {busy && <div className="working"><LoaderCircle className="spin" size={16} /><span>{status}</span><button onClick={() => controller.current?.abort()}><CircleStop size={14} /> إيقاف</button></div>}
+            ))}
+
+            {busy && messages.length > 0 && messages[messages.length - 1].role === 'user' && (
+              <div className="assistant-pending" role="status" aria-label="RA7IM يكتب">
+                <span /><span /><span />
+              </div>
+            )}
             <div ref={bottomRef} />
-          </div>}
-          {tasks.length > 0 && <section className="task-stack" aria-label="نشاط المهام">
-            <button className="task-stack-toggle" onClick={() => setActivityOpen(v => !v)} aria-expanded={activityOpen}>
-              <span className="task-stack-leading"><ListTodo size={17} /><b>مساحة العمل</b><small>{tasks.length} مهام</small></span>
-              <span className="task-stack-trailing">{tasks.some(t => ['running','verifying'].includes(String(t.state))) ? 'قيد العمل' : 'آخر المهام'}{activityOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}</span>
-            </button>
-            {activityOpen && tasks.slice(0, 4).map(task => {
-              const stages = Array.isArray(task.stages) ? task.stages : [];
-              const progress = Array.isArray(task.stage_progress) ? task.stage_progress : [];
-              const completed = progress.filter((x: any) => ['verified','completed'].includes(String(x?.status))).length;
-              const failed = String(task.state) === 'failed';
-              const running = ['running','verifying'].includes(String(task.state));
-              return <article className="activity-card" key={task.task_id}>
-                <div className="activity-card-head">
-                  <span className={'activity-state ' + (failed ? 'failed' : running ? 'running' : task.state === 'completed' ? 'completed' : '')}>
-                    {failed ? <CircleAlert size={15} /> : task.state === 'completed' ? <CheckCircle2 size={15} /> : running ? <Clock3 size={15} /> : <ListTodo size={15} />}
-                  </span>
-                  <span className="activity-card-title"><b>{task.skill_name || 'مهمة RA7IM'}</b><small>{task.summary || (failed ? 'تحتاج إلى مراجعة' : running ? 'ينفذ خطوات المهمة' : task.plan_status || task.state || 'تم تحليل المهمة')}</small></span>
-                  <span className="activity-card-count">{stages.length ? completed + '/' + stages.length : running ? '...' : ''}</span>
-                </div>
-                {stages.length > 0 && <div className="activity-progress" role="progressbar" aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={completed}><span style={{width: (Math.min(100, completed / stages.length * 100)) + '%'}} /></div>}
-                {stages.length > 0 && <div className="activity-stage-list">{stages.slice(0, 5).map((stage: any, index: number) => {
-                  const stageId = String(stage?.stage_id || stage?.id || index);
-                  const stageStatus = progress.find((p: any) => String(p?.stage_id || p?.id) === stageId)?.status || stage?.status || 'pending';
-                  return <div className="activity-stage" key={stageId}><span className={'activity-stage-dot ' + String(stageStatus)} />{String(stage?.name || stage?.title || stage?.description || ('المرحلة ' + (index + 1)))}<small>{String(stageStatus)}</small></div>;
-                })}</div>}
-              </article>;
-            })}
-          </section>}
+          </div>
           {question && <div className="question-card">
             <div className="question-label">يحتاج RA7IM إلى إجابتك</div>
             <strong>{question.text}</strong>
@@ -638,20 +1469,29 @@ export default function App() {
           {attachments.length > 0 && <div className="attached-list">
             {attachments.map((file, index) => <div className="attached" key={file.attachment_id || file.skill_attachment_id || index}>
               {file.type === 'skill' ? <FileArchive size={17} /> : file.type === 'audio' ? <AudioLines size={17} /> : file.type === 'image' ? <ImageIcon size={17} /> : <FileText size={17} />}
-              <span><b>{file.name}</b><small>{file.type === 'skill' ? 'مهارة مرفقة — لم تثبّت' : file.type === 'audio' ? 'صوت مرفق' : file.type === 'image' ? 'صورة مرفقة' : 'مستند مرفق'}</small></span>
-              <button onClick={() => setAttachments(old => old.filter((_, i) => i !== index))} aria-label="إزالة المرفق"><X size={16} /></button>
+              <span><b>{file.name}</b><small>{file.type === 'skill' ? 'مهارة مرفقة — تُقرأ لهذه المحادثة فقط' : file.type === 'audio' ? (/\.(mp3|wav|flac)$/i.test(file.name) ? 'صوت مرفق — التفريغ المحلي متاح' : 'صوت مرفق — التفريغ المحلي لا يدعم هذه الصيغة') : file.type === 'image' ? 'صورة مرفقة' : 'مستند مرفق'}</small></span>
+              {file.type === 'audio' && /\.(mp3|wav|flac)$/i.test(file.name) && <button
+                className="transcribe-audio-btn"
+                title="تفريغ الصوت محليًا على الجهاز"
+                disabled={transcribingId === file.attachment_id}
+                onClick={() => transcribeAudioAttachment(file)}
+              >{transcribingId === file.attachment_id ? <LoaderCircle className="spin" size={14} /> : <FileText size={14} />}<span>تفريغ محلي</span></button>}
+              <button onClick={() => {
+                if (file.attachment_id) localAudioFiles.current.delete(file.attachment_id);
+                setAttachments(old => old.filter((_, i) => i !== index));
+              }} aria-label="إزالة المرفق"><X size={16} /></button>
             </div>)}
           </div>}
           {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice('')}><X size={14} /></button></div>}
           <div className="composer">
-            <div className="attach-wrap">
-              <button className="icon-btn attach-btn" onClick={() => setAttachMenu(v => !v)} title="إضافة مرفق"><Plus /></button>
+            <div className="attach-wrap" ref={attachWrapRef}>
+              <button className="icon-btn attach-btn" onClick={() => setAttachMenu(v => !v)} title="إضافة مرفق" aria-label="إضافة مرفق" aria-haspopup="menu" aria-expanded={attachMenu}><Plus /></button>
               <AnimatePresence>
-                {attachMenu && <motion.div className="attach-menu" initial={{ opacity: 0, y: 8, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }}>
+                {attachMenu && <motion.div className="attach-menu" role="menu" aria-label="أنواع المرفقات" initial={{ opacity: 0, y: 8, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }}>
                   <button onClick={() => skillRef.current?.click()}><FileArchive size={18} /><span><b>مهارة ZIP</b><small>إرفاق تعليمات مهارة</small></span></button>
                   <button onClick={() => audioRef.current?.click()}><AudioLines size={18} /><span><b>ملف صوتي</b><small>MP3 أو WAV أو M4A</small></span></button>
                   <button onClick={() => imageRef.current?.click()}><ImageIcon size={17} /><span><b>صورة</b><small>JPG أو PNG أو WebP - حتى 8MB</small></span></button>
-                  <button onClick={() => documentRef.current?.click()}><FileText size={17} /><span><b>ملف نصي أو مستند</b><small>TXT وMD وPDF وDOCX وXLSX وCSV وملفات الشيفرة — حتى 10MB</small></span></button>
+                  <button onClick={() => documentRef.current?.click()}><FileText size={17} /><span><b>ملف نصي أو مستند</b><small>TXT وMD وPDF وDOCX وXLSX وPPTX وCSV وملفات الشيفرة — حتى 10MB</small></span></button>
                 </motion.div>}
               </AnimatePresence>
             </div>
@@ -664,19 +1504,32 @@ export default function App() {
             <input ref={imageRef} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => {
               Array.from(e.currentTarget.files || []).forEach(file => uploadFile(file, 'image')); e.currentTarget.value = '';
             }} />
-            <input ref={documentRef} type="file" hidden multiple accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,.pdf,.docx,.xlsx,text/*,application/json" onChange={e => {
+            <input ref={documentRef} type="file" hidden multiple accept=".txt,.md,.csv,.json,.xml,.html,.htm,.py,.js,.ts,.tsx,.jsx,.css,.yaml,.yml,.log,.sql,.toml,.ini,.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,text/*,application/json" onChange={e => {
               Array.from(e.currentTarget.files || []).forEach(file => uploadFile(file, 'file')); e.currentTarget.value = '';
             }} />
             <textarea ref={promptRef} value={prompt} onChange={e => setPrompt(e.target.value)}
+              onFocus={() => document.documentElement.classList.add('ra7im-keyboard-active')}
+              onBlur={() => document.documentElement.classList.remove('ra7im-keyboard-active')}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); busy ? null : send(); } }}
-              placeholder="اكتب رسالتك إلى RA7IM..." rows={1} />
+              placeholder="اكتب رسالتك إلى RA7IM..." rows={1} aria-label="رسالتك إلى RA7IM" />
             <button className="icon-btn mic-btn" title="إرفاق تسجيل صوتي" aria-label="إرفاق تسجيل صوتي" onClick={() => audioRef.current?.click()}><AudioLines /></button>
-            <button className="send-btn" disabled={!busy && !prompt.trim() && attachments.length === 0} onClick={() => busy ? controller.current?.abort() : send()}>
+            <button className="send-btn" disabled={!busy && !prompt.trim() && attachments.length === 0} onClick={() => busy ? controller.current?.abort() : send()} aria-label={busy ? 'إيقاف التوليد' : 'إرسال الرسالة'} title={busy ? 'إيقاف التوليد' : 'إرسال الرسالة'}>
               {busy ? <Square size={16} /> : <Send size={18} />}
             </button>
           </div>
           <div className="composer-hint">Enter للإرسال · Shift + Enter لسطر جديد</div>
         </footer>
+        <nav className="mobile-tab-bar" aria-label="التنقل الرئيسي">
+          <button className={mobileTab === 'chat' ? 'active' : ''} onClick={() => { setMobileTab('chat'); setSidebar(false); promptRef.current?.focus(); }} aria-label="المحادثة">
+            <MessageSquare size={20} /><span>محادثة</span>
+          </button>
+          <button className={mobileTab === 'projects' ? 'active' : ''} onClick={() => { setMobileTab('projects'); setSidebar(true); }} aria-label="المشاريع">
+            <FileText size={20} /><span>المشاريع</span>
+          </button>
+          <button className={mobileTab === 'settings' ? 'active' : ''} onClick={() => { setMobileTab('settings'); setApiDraft(apiBase); setSettingsOpen(true); }} aria-label="الإعدادات">
+            <Settings size={20} /><span>الإعدادات</span>
+          </button>
+        </nav>
       </main>
     </div>
   );

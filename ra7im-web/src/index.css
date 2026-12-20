@@ -1,5 +1,5 @@
 /* Global reset and typography for the RA7IM workspace. */
-:root{font-family:'IBM Plex Sans Arabic',Inter,system-ui,sans-serif;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;color-scheme:dark}
+:root{font-family:'Noto Sans Arabic','Noto Naskh Arabic',Inter,system-ui,sans-serif;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;color-scheme:dark}
 *{box-sizing:border-box}
 html,body,#root{margin:0;width:100%;min-height:100%;padding:0}
 body{min-width:320px;min-height:100vh}

@@ -1,12 +1,15 @@
 import json
+import posixpath
+import re
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-from .registry import TOOL_SCHEMAS, dispatch_tool
+from .registry import TOOL_SCHEMAS, dispatch_tool, validate_tool_arguments
 
 MAX_ROUNDS = 40
 MAX_TOOL_CALLS = 64
 MAX_RESULT_CHARS = 24000
+MAX_REQUIRED_DOCUMENT_CHARS = 512000
 
 
 def _open_request(request, timeout):
@@ -44,7 +47,7 @@ def _call_model(endpoint, key, model, messages, tools=None):
         endpoint,
         data=body,
         headers={
-            "Authorization": "Bearer " + key,
+            **({"Authorization": "Bearer " + key} if key else {}),
             "Content-Type": "application/json"
         },
         method="POST"
@@ -79,7 +82,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
         endpoint,
         data=body,
         headers={
-            "Authorization": "Bearer " + key,
+            **({"Authorization": "Bearer " + key} if key else {}),
             "Content-Type": "application/json",
             "Accept": "text/event-stream"
         },
@@ -90,6 +93,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
     tool_calls = {}
     last_tool_call_key = None
     saw_sse = False
+    saw_done = False
 
     with _open_request(request, timeout=180) as response:
         content_type = response.headers.get("Content-Type", "").lower()
@@ -114,6 +118,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
 
             payload = line[5:].strip()
             if payload == "[DONE]":
+                saw_done = True
                 break
 
             try:
@@ -121,6 +126,8 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
             except ValueError:
                 continue
 
+            if isinstance(chunk, dict) and chunk.get("error"):
+                raise ValueError("AI provider stream returned an error")
             choices = chunk.get("choices") or []
             if not choices:
                 continue
@@ -129,7 +136,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
                 continue
             saw_sse = True
 
-            # Preserve provider-specific metadata, including Gemini signatures.
+            # Preserve provider-specific metadata such as tool-call signatures.
             for key, value in delta.items():
                 if key not in ("role", "content", "tool_calls"):
                     message[key] = value
@@ -193,6 +200,8 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
 
     if not saw_sse:
         raise ValueError("AI provider returned an empty streaming response")
+    if not saw_done:
+        raise ValueError("AI provider stream ended before [DONE]; response is incomplete")
 
     if tool_calls:
         # Dict insertion order preserves first-seen call order and avoids
@@ -202,7 +211,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
 
 
 def _normalize_user_question(arguments):
-    """Validate a single Gemini-authored clarification question for the UI."""
+    """Validate a single model-authored clarification question for the UI."""
     if not isinstance(arguments, dict):
         raise ValueError("Question arguments must be an object")
     question = arguments.get("question")
@@ -230,12 +239,82 @@ def _normalize_user_question(arguments):
 MAX_SKILL_DOCUMENT_CHARS = 262144
 
 
-def _read_complete_skill_document(reader, skill_id):
-    """Read SKILL.md in verified consecutive chunks without truncation."""
+SKILL_DOCUMENT_EXTENSIONS = {
+    ".md", ".markdown", ".txt", ".rst",
+    ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg",
+}
+MAX_SKILL_REFERENCE_DOCUMENTS = 32
+MAX_SKILL_DOCUMENT_BUNDLE_CHARS = 512000
+
+
+def _extract_skill_document_references(content, source_path):
+    """Find safe, local documentation links relative to the linking document."""
+    if not isinstance(content, str):
+        return []
+
+    source_directory = posixpath.dirname(source_path)
+    candidates = []
+
+    # Markdown links are authoritative references; external URLs and anchors
+    # are deliberately ignored. Images are excluded by the negative lookbehind.
+    for match in re.finditer(r"(?<!!)\[[^\]]*\]\(([^)]+)\)", content):
+        target = match.group(1).strip()
+        if target.startswith("<") and ">" in target:
+            target = target[1:target.index(">")]
+        else:
+            target = target.split(None, 1)[0] if target else ""
+        if not target or target.startswith("#") or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target):
+            continue
+        target = target.split("#", 1)[0].split("?", 1)[0]
+        if target:
+            candidates.append(target)
+
+    # Markdown reference-style links keep their target in a separate definition.
+    for match in re.finditer(
+        r"(?m)^\s{0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))",
+        content,
+    ):
+        target = (match.group(1) or match.group(2) or "").strip()
+        if target:
+            candidates.append(target)
+
+    # Also recognize explicit documentation paths written in prose or code.
+    path_pattern = re.compile(
+        r"(?<![A-Za-z0-9_./-])((?:references|docs)/[A-Za-z0-9_./-]+"
+        r"\.(?:md|markdown|txt|rst|json|yaml|yml|toml|ini|cfg))"
+        r"(?![A-Za-z0-9_.-])",
+        re.IGNORECASE,
+    )
+    candidates.extend(match.group(1) for match in path_pattern.finditer(content))
+
+    references = []
+    seen = set()
+    for target in candidates:
+        target = target.replace("\\", "/").strip()
+        if not target or target.startswith("/") or ":" in target:
+            continue
+        normalized = posixpath.normpath(posixpath.join(source_directory, target))
+        parts = normalized.split("/")
+        if (
+            normalized in ("", ".", "..")
+            or normalized.startswith("../")
+            or any(part in ("", ".", "..") or part.startswith(".") for part in parts)
+            or posixpath.splitext(normalized)[1].lower() not in SKILL_DOCUMENT_EXTENSIONS
+        ):
+            continue
+        if normalized not in seen and normalized != "SKILL.md":
+            seen.add(normalized)
+            references.append(normalized)
+
+    return references
+
+
+def _read_complete_skill_document(reader, skill_id, path="SKILL.md"):
+    """Read one skill document in verified consecutive chunks without truncation."""
     chunks = []
     offset = 0
     expected_total = None
-    expected_path = "SKILL.md"
+    expected_path = path
 
     while True:
         part = reader(skill_id=skill_id, path=expected_path, offset=offset, limit=8000)
@@ -243,17 +322,17 @@ def _read_complete_skill_document(reader, skill_id):
         if not isinstance(part, dict) or part.get("ok") is not True:
             raise RuntimeError("Skill document reader returned an invalid result")
 
-        path = part.get("path")
+        actual_path = part.get("path")
         content = part.get("content")
         part_offset = part.get("offset")
         next_offset = part.get("next_offset")
         total_chars = part.get("total_chars")
         eof = part.get("eof")
 
-        if path != expected_path or not isinstance(content, str):
+        if actual_path != expected_path or not isinstance(content, str):
             raise RuntimeError("Invalid skill document path or content")
 
-        if (isinstance(part_offset, bool) or not isinstance(part_offset, int) or part_offset != offset):
+        if isinstance(part_offset, bool) or not isinstance(part_offset, int) or part_offset != offset:
             raise RuntimeError("Skill document chunk offset mismatch")
 
         if isinstance(total_chars, bool) or not isinstance(total_chars, int):
@@ -305,17 +384,103 @@ def _read_complete_skill_document(reader, skill_id):
     }
 
 
-def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None):
+def _read_skill_document_bundle(reader, skill_id):
+    """Read SKILL.md and its transitive local documentation references."""
+    documents = []
+    queued = ["SKILL.md"]
+    seen = set()
+    total_chars = 0
+
+    while queued:
+        path = queued.pop(0)
+        if path in seen:
+            continue
+        seen.add(path)
+
+        if len(documents) >= MAX_SKILL_REFERENCE_DOCUMENTS + 1:
+            raise RuntimeError("Skill references exceed the document count limit")
+
+        document = _read_complete_skill_document(reader, skill_id, path=path)
+        total_chars += document["total_chars"]
+        if total_chars > MAX_SKILL_DOCUMENT_BUNDLE_CHARS:
+            raise RuntimeError("Referenced skill documentation exceeds the total size limit")
+
+        documents.append(document)
+        for reference in _extract_skill_document_references(document["content"], path):
+            if reference not in seen and reference not in queued:
+                queued.append(reference)
+
+    return documents
+
+
+
+def _accept_required_document_chunk(required_document_reads, result):
+    """Validate and record one contiguous chunk, enforcing a request-wide text budget."""
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        raise ValueError("Uploaded document reader returned an invalid result")
+    attachment_id = result.get("attachment_id")
+    state = required_document_reads.get(attachment_id)
+    if state is None:
+        raise ValueError("Document was not attached to this request")
+    offset = result.get("offset")
+    next_offset = result.get("next_offset")
+    total_chars = result.get("total_chars")
+    chunk = result.get("content")
+    eof = result.get("eof")
+    if (
+        isinstance(offset, bool) or not isinstance(offset, int)
+        or offset != state["next_offset"]
+        or isinstance(next_offset, bool) or not isinstance(next_offset, int)
+        or not isinstance(total_chars, int) or isinstance(total_chars, bool)
+        or total_chars <= 0 or total_chars > MAX_REQUIRED_DOCUMENT_CHARS
+        or not isinstance(chunk, str)
+        or next_offset != offset + len(chunk)
+        or next_offset > total_chars
+        or not isinstance(eof, bool)
+        or (eof and next_offset != total_chars)
+        or (not eof and (not chunk or next_offset >= total_chars))
+    ):
+        raise ValueError("Uploaded document chunks are incomplete, inconsistent, or out of order")
+    if state["total_chars"] is None:
+        declared_total = sum(
+            item["total_chars"] or 0
+            for item in required_document_reads.values()
+        ) + total_chars
+        if declared_total > MAX_REQUIRED_DOCUMENT_CHARS:
+            raise ValueError("Combined attached-document text exceeds the request read limit")
+        state["total_chars"] = total_chars
+    elif state["total_chars"] != total_chars:
+        raise ValueError("Uploaded document changed during reading")
+    state["next_offset"] = next_offset
+    state["eof"] = eof
+
+
+
+def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None,
+              question_task_reference=None, required_document_ids=None):
     history = list(messages)
     tool_calls_used = 0
     task_cards = []
     handlers = extra_handlers or {}
+    if required_document_ids is None:
+        required_document_ids = []
+    if (
+        not isinstance(required_document_ids, list)
+        or len(required_document_ids) > 5
+        or any(not isinstance(item, str) or not item for item in required_document_ids)
+        or len(required_document_ids) != len(set(required_document_ids))
+    ):
+        raise ValueError("Invalid required document attachment IDs")
+    required_document_reads = {
+        item: {"next_offset": 0, "total_chars": None, "eof": False}
+        for item in required_document_ids
+    }
 
     def emit(event):
         if on_event:
             try:
                 on_event(event)
-            except Exception:
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 # A disconnected UI must not abort an active agent/tool workflow.
                 pass
 
@@ -328,6 +493,30 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         calls = message.get("tool_calls") or []
 
         if not calls:
+            unread_documents = [
+                attachment_id for attachment_id, state in required_document_reads.items()
+                if not state["eof"]
+            ]
+            if unread_documents:
+                offsets = {
+                    attachment_id: required_document_reads[attachment_id]["next_offset"]
+                    for attachment_id in unread_documents
+                }
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "لا تجب عن طلب المستخدم بعد؛ لم تكتمل قراءة كل المرفقات. "
+                        "استخدم read_uploaded_document لكل معرّف متبقٍ، وابدأ/تابع "
+                        "من offset المحدد، ثم تابع next_offset حتى eof=true. "
+                        "لا تلخص ولا تستنتج من معاينة جزئية. المرفقات المتبقية: "
+                        + json.dumps(offsets, ensure_ascii=False)
+                    ),
+                })
+                continue
             answer = _message_text(message.get("content"))
             if not answer.strip():
                 raise ValueError("AI returned an empty response")
@@ -367,12 +556,14 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         # Otherwise a provider could batch multiple stage calls (or a stage call
         # plus final verification) and the agent would execute them before it
         # has reviewed the previous tool result.
-        execution_tool_names = {"execute_skill_stage", "verify_skill_task"}
-        execution_calls = [
+        control_tool_names = {
+            "execute_skill_stage", "verify_skill_task", "ask_user_question"
+        }
+        control_calls = [
             call for call in calls
-            if ((call.get("function") or {}).get("name") in execution_tool_names)
+            if ((call.get("function") or {}).get("name") in control_tool_names)
         ]
-        if execution_calls and len(calls) != 1:
+        if control_calls and len(calls) != 1:
             history.append(message)
             for call in calls:
                 function = call.get("function") or {}
@@ -381,9 +572,10 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 output = {
                     "ok": False,
                     "error": (
-                        "يجب استدعاء execute_skill_stage أو verify_skill_task "
-                        "بمفرده في رسالة أدوات مستقلة، حتى يراجع الوكيل نتيجة "
-                        "المرحلة قبل اتخاذ أي خطوة تنفيذية أخرى."
+                        "يجب استدعاء أدوات التحكم ask_user_question و"
+                        "execute_skill_stage وverify_skill_task كلٌّ بمفرده "
+                        "في رسالة أدوات مستقلة. لا تخلط سؤال المستخدم أو "
+                        "تنفيذ مرحلة مع استدعاءات أدوات أخرى."
                     )
                 }
                 emit({"type": "tool_start", "name": name or "tool"})
@@ -395,32 +587,89 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 })
             continue
 
+        # Validate every call's JSON and declared schema before executing any
+        # member of the batch. This prevents a valid mutating call from running
+        # before a malformed sibling is discovered later in the same batch.
+        prepared_arguments = []
+        batch_validation_error = None
+        for call in calls:
+            function = call["function"]
+            name = function["name"]
+            raw_arguments = function.get("arguments", "{}")
+            try:
+                if not isinstance(raw_arguments, str):
+                    raise ValueError("Invalid tool arguments")
+                arguments = json.loads(raw_arguments)
+                validate_tool_arguments(name, arguments)
+                prepared_arguments.append(arguments)
+            except Exception as exc:
+                prepared_arguments.append(None)
+                if batch_validation_error is None:
+                    batch_validation_error = str(exc)[:1000]
+
+        if batch_validation_error is not None:
+            history.append(message)
+            for call in calls:
+                name = call["function"]["name"]
+                call_id = call["id"]
+                emit({"type": "tool_start", "name": name or "tool"})
+                output = {
+                    "ok": False,
+                    "error": (
+                        "رُفضت دفعة الأدوات كاملة قبل التنفيذ بسبب معامل غير صالح: "
+                        + batch_validation_error
+                    ),
+                }
+                emit({"type": "tool_end", "name": name or "tool", "ok": False})
+                history.append({
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "content": json.dumps(output, ensure_ascii=False),
+                })
+            tool_calls_used += len(calls)
+            continue
+
         # Preserve the complete provider message and its metadata.
         history.append(message)
 
         pending_skill_documents = []
 
-        for call in calls:
+        for call_index, call in enumerate(calls):
             tool_calls_used += 1
             call_id = call.get("id")
             function = call.get("function") or {}
             name = function.get("name")
-            raw_arguments = function.get("arguments", "{}")
             emit({"type": "tool_start", "name": name or "tool"})
 
             try:
-                if not isinstance(call_id, str) or not call_id:
-                    raise ValueError("Missing tool call ID")
-                if not isinstance(raw_arguments, str):
-                    raise ValueError("Invalid tool arguments")
-
-                arguments = json.loads(raw_arguments)
+                arguments = prepared_arguments[call_index]
                 if name == "ask_user_question":
                     question_event = _normalize_user_question(arguments)
-                    emit({"type": "question", **question_event})
+                    event = {"type": "question", **question_event}
+                    if task_cards:
+                        latest_task = task_cards[-1]
+                        if isinstance(latest_task, dict):
+                            if isinstance(latest_task.get("task_id"), str):
+                                event["task_id"] = latest_task["task_id"]
+                            if isinstance(latest_task.get("skill_id"), str):
+                                event["skill_id"] = latest_task["skill_id"]
+                    # A follow-up turn may ask another clarification before it
+                    # reassesses the task. Preserve the server-validated reference.
+                    if isinstance(question_task_reference, dict):
+                        if "task_id" not in event and isinstance(question_task_reference.get("task_id"), str):
+                            event["task_id"] = question_task_reference["task_id"]
+                        if "skill_id" not in event and isinstance(question_task_reference.get("skill_id"), str):
+                            event["skill_id"] = question_task_reference["skill_id"]
+                    emit(event)
                     return {"reply": "", "task_cards": task_cards, "awaiting_user": True}
 
                 result = dispatch_tool(name, arguments, handlers)
+                if name == "read_uploaded_document" and required_document_reads:
+                    _accept_required_document_chunk(required_document_reads, result)
+                if name == "propose_project_file_change" and isinstance(result, dict):
+                    emit({"type": "project_change_review", "draft_id": result.get("draft_id"),
+                          "path": result.get("path"), "reason": result.get("reason"),
+                          "status": result.get("status")})
 
                 # Read the complete authoritative skill document internally.
                 if name == "assess_skill_for_task":
@@ -436,9 +685,9 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     if not isinstance(skill_id, str) or not skill_id.strip():
                         raise RuntimeError("Skill assessment returned an invalid skill_id")
 
-                    skill_document = _read_complete_skill_document(reader, skill_id)
-
-                    pending_skill_documents.append(skill_document)
+                    skill_documents = _read_skill_document_bundle(reader, skill_id)
+                    skill_document = skill_documents[0]
+                    pending_skill_documents.extend(skill_documents)
 
                     result = dict(result)
                     result["required_skill_document"] = {
@@ -447,6 +696,10 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                         "eof": True,
                         "trust": skill_document["trust"],
                     }
+                    result["referenced_skill_documents"] = [
+                        {"path": item["path"], "total_chars": item["total_chars"], "eof": True}
+                        for item in skill_documents[1:]
+                    ]
 
                 if name == "assess_skill_for_task" and isinstance(result, dict):
                     card = result.get("task_card")

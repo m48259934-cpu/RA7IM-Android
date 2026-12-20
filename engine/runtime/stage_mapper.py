@@ -14,6 +14,9 @@ INPUT_ACTIONS = {
     "plan", "extract", "parse",
     "قراءة", "اقرأ", "تفريغ", "حلل", "تحليل",
     "فحص", "معالجة", "استخراج",
+    "lire", "lecture", "analyser", "analyser", "verifier", "vérifier", "extraire", "traiter",
+    "leer", "lectura", "analizar", "revisar", "validar", "extraer", "procesar",
+    "lesen", "prufen", "prüfen", "analysieren", "extrahieren", "verarbeiten",
 }
 
 OUTPUT_ACTIONS = {
@@ -22,6 +25,9 @@ OUTPUT_ACTIONS = {
     "summarise", "build", "publish", "encode",
     "إنشاء", "إنتاج", "أنشئ", "إنتاج", "تصيير",
     "تصدير", "تسليم", "اكتب", "لخص", "تلخيص",
+    "creer", "créer", "generer", "générer", "produire", "rediger", "rédiger", "exporter",
+    "crear", "generar", "producir", "redactar", "exportar",
+    "erstellen", "erzeugen", "schreiben", "exportieren",
 }
 
 CONCEPTS = {
@@ -145,6 +151,28 @@ def _safe_stages(value):
 
 
 
+LEXICAL_STOPWORDS = {
+    "a", "an", "the", "and", "or", "of", "to", "for", "with", "from",
+    "in", "on", "at", "by", "is", "are", "be", "as", "that", "this",
+    "user", "input", "inputs", "output", "outputs", "final", "required",
+    "optional", "file", "files", "item", "items", "data", "result",
+    "de", "la", "le", "les", "des", "du", "et", "pour", "avec", "dans",
+    "el", "la", "los", "las", "del", "y", "para", "con", "en",
+    "der", "die", "das", "und", "mit", "von", "zu", "im", "ein", "eine",
+    "من", "في", "على", "إلى", "عن", "مع", "و", "أو", "ال", "ملف", "ملفات",
+}
+
+
+def _lexical_terms(value):
+    words = set(_normalize(value).split())
+    return {
+        word for word in words
+        if len(word) > 2 and word not in LEXICAL_STOPWORDS
+        and not word.isdigit()
+    }
+
+
+
 def _match_item(item, stages, direction):
     item_text = item["value"]
     item_concepts = _concepts(item_text)
@@ -191,6 +219,18 @@ def _match_item(item, stages, direction):
             continue
 
         shared = sorted(item_concepts & stage_concepts)
+        if not shared:
+            # Generic domain vocabulary is not enumerable in advance.
+            # A direction-compatible action plus a specific shared term
+            # provides a conservative, review-only lexical association.
+            lexical_overlap = (
+                _lexical_terms(item_text)
+                & _lexical_terms(title)
+            )
+            shared = [
+                "term:" + token
+                for token in sorted(lexical_overlap)
+            ][:8]
 
         if not shared:
             continue

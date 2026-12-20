@@ -13,6 +13,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import org.json.JSONObject;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Locale;
@@ -21,6 +22,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private WebView webView;
     private FileChooserClient fileChooser;
+    private LocalSpeechBridge localSpeechBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -71,18 +73,57 @@ public class MainActivity extends Activity {
                 else if (lower.endsWith(".woff2")) mime = "font/woff2";
                 else if (lower.endsWith(".woff")) mime = "font/woff";
                 else if (lower.endsWith(".ttf")) mime = "font/ttf";
+                else if (lower.endsWith(".mjs")) mime = "text/javascript";
+                else if (lower.endsWith(".wasm")) mime = "application/wasm";
 
                 try {
                     InputStream stream = getAssets().open(assetPath);
                     Map<String, String> headers = new HashMap<>();
                     headers.put("Access-Control-Allow-Origin", "*");
                     headers.put("Cache-Control", "no-cache");
-                    return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, stream);
+                    String encoding = mime.startsWith("text/") || mime.contains("javascript")
+                        || mime.equals("application/json") || mime.equals("image/svg+xml")
+                        ? "UTF-8" : null;
+                    return new WebResourceResponse(mime, encoding, 200, "OK", headers, stream);
                 } catch (Exception e) {
                     return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
                             new HashMap<String, String>(),
                             new java.io.ByteArrayInputStream("Asset not found".getBytes()));
                 }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if ("http".equals(uri.getScheme())
+                    && "127.0.0.1".equals(uri.getHost())
+                    && uri.getPath() != null
+                    && uri.getPath().startsWith("/api/tasks/")
+                    && uri.getPath().contains("/outputs/")) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) { }
+                    return true;
+                }
+                return !("https".equals(uri.getScheme())
+                    && "appassets.androidplatform.net".equals(uri.getHost()));
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                Uri uri = Uri.parse(url);
+                if ("http".equals(uri.getScheme())
+                    && "127.0.0.1".equals(uri.getHost())
+                    && uri.getPath() != null
+                    && uri.getPath().startsWith("/api/tasks/")
+                    && uri.getPath().contains("/outputs/")) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) { }
+                    return true;
+                }
+                return !("https".equals(uri.getScheme())
+                    && "appassets.androidplatform.net".equals(uri.getHost()));
             }
 
             @Override
@@ -96,6 +137,20 @@ public class MainActivity extends Activity {
             }
         });
         fileChooser = new FileChooserClient(this);
+        localSpeechBridge = new LocalSpeechBridge(this, new LocalSpeechBridge.Listener() {
+            @Override
+            public void onResult(String requestId, String transcript, String error) {
+                runOnUiThread(() -> {
+                    if (webView == null) return;
+                    String script = "window.__ra7imSpeechResult && window.__ra7imSpeechResult("
+                        + JSONObject.quote(requestId) + ","
+                        + (transcript == null ? "null" : JSONObject.quote(transcript)) + ","
+                        + (error == null ? "null" : JSONObject.quote(error)) + ");";
+                    webView.evaluateJavascript(script, null);
+                });
+            }
+        });
+        webView.addJavascriptInterface(localSpeechBridge, "RA7IMNative");
         webView.setWebChromeClient(fileChooser);
         setContentView(webView);
 
@@ -127,6 +182,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (fileChooser != null) { fileChooser.cancel(); fileChooser = null; }
+        if (localSpeechBridge != null) { localSpeechBridge.close(); localSpeechBridge = null; }
         if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
         super.onDestroy();
     }

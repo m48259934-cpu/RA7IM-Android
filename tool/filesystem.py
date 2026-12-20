@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -195,9 +196,162 @@ def write_project_file(path, content):
     }
 
 
+
+
+OUTPUT_TEXT_EXTENSIONS = {
+    ".txt", ".md", ".markdown", ".rst", ".csv", ".json", ".xml",
+    ".html", ".htm", ".py", ".js", ".ts", ".tsx", ".jsx", ".css",
+    ".yaml", ".yml", ".log", ".sql", ".toml", ".ini",
+}
+MAX_OUTPUT_FILES = 200
+MAX_OUTPUT_BYTES = 500 * 1024 * 1024
+MAX_OUTPUT_READ = 512 * 1024
+OUTPUT_DOWNLOAD_BASE = "http://127.0.0.1:8765"
+
+
+def _verified_artifact_paths(task_id):
+    from engine.runtime.execution_controller import controller
+
+    task = controller.get_task(task_id)
+    verification = task.get("verification_result")
+    if task.get("state") != "completed" or not isinstance(verification, dict) or verification.get("ok") is not True:
+        raise ValueError("لا يمكن عرض المخرجات قبل اكتمال التحقق النهائي بنجاح")
+    artifacts = verification.get("artifacts")
+    if not isinstance(artifacts, list):
+        return []
+    return [item for item in artifacts if isinstance(item, str)]
+
+
+def _safe_task_artifact_path(task_id, relative, artifacts=None):
+    if not isinstance(relative, str) or not relative.strip():
+        raise ValueError("مسار المخرج غير صالح")
+    if "\\" in relative or "\x00" in relative:
+        raise ValueError("صيغة مسار المخرج غير مسموحة")
+    raw = Path(relative)
+    if raw.is_absolute() or not raw.parts or any(part in ("", ".", "..") for part in raw.parts):
+        raise ValueError("المسار المطلق أو الرجوع للخلف غير مسموح")
+    if (
+        raw.parts[0] == "inputs"
+        or any(
+            part.startswith(".")
+            or part.casefold() in BLOCKED
+            or Path(part).suffix.casefold() in BLOCKED_SUFFIXES
+            for part in raw.parts
+        )
+    ):
+        raise ValueError("الوصول إلى الملفات المخفية أو الحساسة ممنوع")
+
+    allowed = artifacts if artifacts is not None else _verified_artifact_paths(task_id)
+    if relative not in allowed:
+        raise ValueError("الملف ليس ضمن المخرجات التي اجتازت التحقق")
+
+    from engine.runtime.skill_workspace import get_workspace
+
+    workspace = get_workspace(task_id).resolve(strict=True)
+    candidate = workspace.joinpath(*raw.parts)
+    current = workspace
+    for part in raw.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("الروابط الرمزية غير مسموحة في المخرجات")
+    resolved = candidate.resolve(strict=True)
+    if not _inside(resolved, workspace) or not resolved.is_file():
+        raise ValueError("ملف المخرج غير موجود داخل مساحة المهمة")
+    size = resolved.stat().st_size
+    if size <= 0 or size > MAX_OUTPUT_BYTES:
+        raise ValueError("حجم ملف المخرج غير صالح")
+    return resolved
+
+
+def _hash_output(path):
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def list_task_outputs(task_id, limit=200):
+    from mimetypes import guess_type
+    from urllib.parse import quote
+
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        raise ValueError("حد عدد المخرجات غير صالح")
+    if not 1 <= limit <= MAX_OUTPUT_FILES:
+        raise ValueError("حد عدد المخرجات خارج النطاق")
+
+    artifacts = _verified_artifact_paths(task_id)
+    results = []
+    seen = set()
+    total_bytes = 0
+    for relative in artifacts:
+        if relative in seen:
+            continue
+        seen.add(relative)
+        try:
+            target = _safe_task_artifact_path(task_id, relative, artifacts)
+        except (ValueError, OSError):
+            continue
+        size = target.stat().st_size
+        total_bytes += size
+        if total_bytes > MAX_OUTPUT_BYTES:
+            raise ValueError("إجمالي حجم المخرجات يتجاوز الحد المسموح")
+        results.append({
+            "path": relative,
+            "name": target.name,
+            "size": size,
+            "sha256": _hash_output(target),
+            "content_type": guess_type(target.name)[0] or "application/octet-stream",
+            "download_url": (
+                f"{OUTPUT_DOWNLOAD_BASE}/api/tasks/{task_id}/outputs/{quote(relative, safe='/')}"
+            ),
+        })
+        if len(results) >= limit:
+            return {"ok": True, "task_id": task_id, "outputs": results,
+                    "count": len(results), "truncated": len(artifacts) > len(results)}
+
+    return {"ok": True, "task_id": task_id, "outputs": results,
+            "count": len(results), "truncated": False}
+
+
+def read_task_output(task_id, path, offset=0, limit=8000):
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("موضع القراءة غير صالح")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 8000:
+        raise ValueError("حجم جزء القراءة خارج النطاق")
+    target = _safe_task_artifact_path(task_id, path)
+    if target.suffix.casefold() not in OUTPUT_TEXT_EXTENSIONS:
+        raise ValueError("قراءة المحتوى النصي غير متاحة لهذا النوع من الملفات")
+    if target.stat().st_size > MAX_OUTPUT_READ:
+        raise ValueError("الملف النصي أكبر من حد القراءة")
+    content = target.read_text(encoding="utf-8")
+    if offset > len(content):
+        raise ValueError("موضع القراءة يتجاوز نهاية الملف")
+    chunk = content[offset:offset + limit]
+    next_offset = offset + len(chunk)
+    return {
+        "ok": True,
+        "task_id": task_id,
+        "path": path,
+        "offset": offset,
+        "next_offset": next_offset,
+        "total_chars": len(content),
+        "content": chunk,
+        "eof": next_offset >= len(content),
+    }
+
+
+def resolve_task_output(task_id, path):
+    return _safe_task_artifact_path(task_id, path)
+
+
 TOOLS = {
     "list_project_files": list_project_files,
     "read_project_file": read_project_file,
     "search_project_files": search_project_files,
     "write_project_file": write_project_file,
+    "list_task_outputs": list_task_outputs,
+    "read_task_output": read_task_output,
 }

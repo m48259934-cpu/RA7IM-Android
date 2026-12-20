@@ -6,12 +6,12 @@ from tool import agent
 
 
 class FakeResponse:
-    def __init__(self, events):
+    def __init__(self, events, done=True):
         self.headers = {"Content-Type": "text/event-stream"}
         self._lines = [
             ("data: " + json.dumps(event) + "\n").encode("utf-8")
             for event in events
-        ] + [b"data: [DONE]\n"]
+        ] + ([b"data: [DONE]\n"] if done else [])
 
     def __enter__(self):
         return self
@@ -70,6 +70,70 @@ class AgentStreamReassemblyTests(unittest.TestCase):
             [item["id"] for item in message["tool_calls"]],
             ["call_0", "call_1"]
         )
+
+
+    def test_provider_tool_call_metadata_is_preserved_for_followup_turn(self):
+        message = self.invoke_stream([
+            chunk([{
+                "index": 0,
+                "id": "call_gemini",
+                "type": "function",
+                "thought_signature": "opaque-provider-signature",
+                "function": {
+                    "name": "list_engine_files",
+                    "arguments": '{"directory":"assistant","limit":1}',
+                    "provider_metadata": {"routing": "preserved"},
+                },
+            }]),
+        ])
+        call = message["tool_calls"][0]
+        self.assertEqual(call["thought_signature"], "opaque-provider-signature")
+        self.assertEqual(
+            call["function"]["provider_metadata"], {"routing": "preserved"}
+        )
+        self.assertEqual(call["function"]["name"], "list_engine_files")
+        self.assertEqual(
+            json.loads(call["function"]["arguments"]),
+            {"directory": "assistant", "limit": 1},
+        )
+
+    def test_stream_without_done_marker_is_rejected_as_incomplete(self):
+        response = FakeResponse([
+            {"choices": [{"delta": {"content": "إجابة مبتورة"}}]}
+        ], done=False)
+        with patch.object(agent, "_open_request", return_value=response):
+            with self.assertRaisesRegex(ValueError, "response is incomplete"):
+                agent._call_model_stream(
+                    "https://example.invalid", "key", "model", []
+                )
+
+    def test_provider_stream_error_is_rejected(self):
+        response = FakeResponse([{"error": {"message": "model overloaded"}}])
+        with patch.object(agent, "_open_request", return_value=response):
+            with self.assertRaisesRegex(ValueError, "stream returned an error"):
+                agent._call_model_stream(
+                    "https://example.invalid", "key", "model", []
+                )
+
+    def test_event_persistence_failure_aborts_agent_before_model_call(self):
+        callback = unittest.mock.Mock(side_effect=RuntimeError("sqlite write failed"))
+        with patch.object(agent, "_call_model_stream") as model_call:
+            with self.assertRaisesRegex(RuntimeError, "sqlite write failed"):
+                agent.run_agent(
+                    "https://example.invalid", "key", "model",
+                    [{"role": "user", "content": "hello"}],
+                    on_event=callback,
+                )
+        model_call.assert_not_called()
+
+    def test_client_disconnect_does_not_abort_agent(self):
+        with patch.object(agent, "_call_model_stream", return_value={"content": "answer"}):
+            result = agent.run_agent(
+                "https://example.invalid", "key", "model",
+                [{"role": "user", "content": "hello"}],
+                on_event=lambda event: (_ for _ in ()).throw(BrokenPipeError()),
+            )
+        self.assertEqual(result, "answer")
 
     def test_ambiguous_idless_fragment_is_rejected(self):
         response = FakeResponse([

@@ -1,0 +1,131 @@
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from engine.runtime.verification_engine import (
+    _validate_media_file,
+    snapshot_workspace,
+    verify_workspace,
+)
+
+
+class MediaOutputVerificationTests(unittest.TestCase):
+    def test_valid_video_stream_and_duration_pass(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "result.mp4"
+            path.write_bytes(b"synthetic media")
+            payload = {
+                "format": {"duration": "27.349"},
+                "streams": [{
+                    "codec_type": "video", "codec_name": "h264",
+                    "width": 1920, "height": 1080,
+                }],
+            }
+            completed = SimpleNamespace(
+                returncode=0, stdout=json.dumps(payload), stderr=""
+            )
+            with (
+                patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
+                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed) as run,
+            ):
+                passed, evidence = _validate_media_file(path)
+            self.assertTrue(passed, evidence)
+            self.assertIn("1920x1080", evidence)
+            self.assertEqual(run.call_args.kwargs["shell"], False)
+            self.assertEqual(run.call_args.kwargs["timeout"], 20)
+
+    def test_video_without_video_stream_fails(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "result.mp4"
+            path.write_bytes(b"synthetic media")
+            completed = SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps({
+                    "format": {"duration": "5"},
+                    "streams": [{"codec_type": "audio", "codec_name": "aac"}],
+                }),
+                stderr="",
+            )
+            with (
+                patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
+                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+            ):
+                passed, evidence = _validate_media_file(path)
+            self.assertFalse(passed)
+            self.assertIn("No valid video stream", evidence)
+
+    def test_missing_ffprobe_fails_closed_for_video(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "result.mp4"
+            path.write_bytes(b"synthetic media")
+            with patch("engine.runtime.verification_engine.shutil.which", return_value=None):
+                passed, evidence = _validate_media_file(path)
+            self.assertFalse(passed)
+            self.assertIn("ffprobe is required", evidence)
+
+    def test_invalid_media_container_fails(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "result.mp4"
+            path.write_bytes(b"not a real video")
+            completed = SimpleNamespace(
+                returncode=1, stdout="", stderr="Invalid data found"
+            )
+            with (
+                patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
+                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+            ):
+                passed, evidence = _validate_media_file(path)
+            self.assertFalse(passed)
+            self.assertIn("Invalid data", evidence)
+
+    def test_workspace_verification_rejects_a_corrupt_declared_video(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            baseline = snapshot_workspace(root)
+            path = root / "result.mp4"
+            path.write_bytes(b"not a real video")
+            completed = SimpleNamespace(
+                returncode=1, stdout="", stderr="Invalid data found"
+            )
+            with (
+                patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
+                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+            ):
+                report = verify_workspace(root, baseline)
+            format_check = next(
+                item for item in report["checks"]
+                if item.get("id") == "format:result.mp4"
+            )
+            self.assertFalse(format_check["passed"])
+            self.assertFalse(report["ok"])
+            self.assertIn("Invalid data", format_check["evidence"])
+
+    def test_audio_output_requires_an_audio_stream(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "voice.wav"
+            path.write_bytes(b"synthetic media")
+            completed = SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps({
+                    "format": {"duration": "2.5"},
+                    "streams": [{
+                        "codec_type": "audio", "codec_name": "pcm_s16le",
+                        "sample_rate": "48000",
+                    }],
+                }),
+                stderr="",
+            )
+            with (
+                patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
+                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+            ):
+                passed, evidence = _validate_media_file(path)
+            self.assertTrue(passed, evidence)
+            self.assertIn("48000 Hz", evidence)
+
+
+if __name__ == "__main__":
+    unittest.main()

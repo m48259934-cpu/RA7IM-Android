@@ -13,7 +13,8 @@ VALIDATION = re.compile(
 INSTALL = re.compile(
     r"(?i)(?:\bpip(?:3)?\s+install\b|\bnpm\s+install\b|"
     r"\bnpx\b.*\binstall\b|\bapt(?:-get)?\s+install\b|"
-    r"\bpkg\s+install\b|\bconda\s+install\b)"
+    r"\bpkg\s+install\b|\bconda\s+install\b|"
+    r"(?:^|\s)(?:install|uninstall)\b)"
 )
 SETUP = re.compile(
     r"(?i)(?:\bsetup\b|\binitialize\b|\bbootstrap\b|"
