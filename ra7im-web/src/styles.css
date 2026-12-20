@@ -936,3 +936,8 @@ html,body,#root,.app-shell,.main-panel{background:#1b1b1b!important;color:#e8e7e
 @keyframes claude-sheet-in{from{opacity:.5;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:760px){.claude-activity{width:calc(100% - 24px);margin:7px auto 14px}.claude-activity-trigger{min-height:62px;padding:9px 11px}.claude-activity-recent{padding-right:58px;padding-left:13px}.activity-sheet{max-height:88dvh}.activity-sheet-scroll{padding:16px 18px max(28px,env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){.claude-activity-indicator i,.activity-sheet-thinking i,.activity-sheet-step.running .activity-sheet-node i{animation:none}}
+
+.activity-sheet-section-title{margin:8px 0 16px;padding:13px 0 8px;border-top:1px solid #ffffff10;color:#aaa99f;font-size:12px;font-weight:650}
+.activity-sheet-stage-group{display:block}
+.activity-sheet-step.queued .activity-sheet-node{color:#85847d;border-style:dashed}
+.activity-sheet-step.queued>div small{color:#85847d}
