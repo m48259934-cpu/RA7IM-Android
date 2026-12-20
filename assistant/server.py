@@ -1269,6 +1269,7 @@ class Handler(BaseHTTPRequestHandler):
 
         card = {
             "task_id": task.get("task_id"),
+            "conversation_id": task.get("conversation_id"),
             "skill_id": skill_id,
             "skill_name": skill.get("name", skill_id),
             "state": state,
