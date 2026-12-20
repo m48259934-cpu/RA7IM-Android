@@ -69,7 +69,13 @@ def _database(db_path=None):
 
 
 def create_session(request_id, conversation_id, payload, db_path=None):
-    if not _valid_id(request_id) or not _valid_id(conversation_id):
+    if (
+        not _valid_id(request_id)
+        or not isinstance(conversation_id, str)
+        or not conversation_id
+        or len(conversation_id) > 128
+        or any(ord(char) < 33 or ord(char) > 126 for char in conversation_id)
+    ):
         raise ValueError("Invalid chat session identifier")
     if not isinstance(payload, dict):
         raise ValueError("Invalid chat request payload")
