@@ -134,6 +134,13 @@ class ExecutionController:
                         or not isinstance(task.get("updated_at"), str)
                         or not isinstance(task.get("execution_authorized"), bool)
                         or not isinstance(task.get("executed_skill_code"), bool)
+                        or (
+                            task.get("conversation_id") is not None
+                            and (
+                                not isinstance(task.get("conversation_id"), str)
+                                or UUID(task["conversation_id"]).hex != task["conversation_id"]
+                            )
+                        )
                     ):
                         continue
 
@@ -276,7 +283,10 @@ class ExecutionController:
             self._event(
                 task,
                 "task_created",
-                {"skill_id": skill_id.strip()},
+                {
+                    "skill_id": skill_id.strip(),
+                    "conversation_id": conversation_id,
+                },
             )
 
             self._persist_task(task)
