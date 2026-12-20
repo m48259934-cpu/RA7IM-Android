@@ -77,6 +77,20 @@ class ChatSessionStoreTests(unittest.TestCase):
         self.assertIn("انقطع الخادم", events[-1]["event"]["error"])
         self.assertEqual(recover_interrupted_sessions(self.db), 0)
 
+    def test_event_replay_can_be_paged_beyond_the_first_500_events(self):
+        create_session(self.request_id, self.conversation_id, self.payload, self.db)
+        for index in range(1001):
+            append_event(self.request_id, {"type": "delta", "text": str(index)}, self.db)
+        first = get_events(self.request_id, 0, 500, self.db)
+        second = get_events(self.request_id, first[-1]["sequence"], 500, self.db)
+        third = get_events(self.request_id, second[-1]["sequence"], 500, self.db)
+        self.assertEqual(len(first), 500)
+        self.assertEqual(len(second), 500)
+        self.assertEqual(len(third), 1)
+        self.assertEqual(first[0]["sequence"], 1)
+        self.assertEqual(second[0]["sequence"], 501)
+        self.assertEqual(third[0]["sequence"], 1001)
+
     def test_invalid_cursor_and_unknown_session_are_rejected(self):
         with self.assertRaises(ValueError):
             get_events(self.request_id, -1, db_path=self.db)
