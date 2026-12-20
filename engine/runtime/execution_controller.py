@@ -53,6 +53,7 @@ class ExecutionController:
 
     def __init__(self, db_path=None):
         self._tasks = {}
+        self._persisted_payloads = {}
         self._lock = RLock()
         self._db_path = Path(db_path) if db_path else DB_PATH
 
@@ -84,27 +85,61 @@ class ExecutionController:
             """)
 
     def _persist_task(self, task):
+        """Persist with compare-and-swap so stale workers cannot overwrite newer state."""
+        task_id = task["task_id"]
         payload = json.dumps(
             task,
             ensure_ascii=False,
             separators=(",", ":"),
         )
+        expected_payload = self._persisted_payloads.get(task_id)
 
         with self._connect() as db:
-            db.execute(
-                """
-                INSERT INTO execution_tasks(task_id, payload, updated_at)
-                VALUES (?, ?, ?)
-                ON CONFLICT(task_id) DO UPDATE SET
-                    payload = excluded.payload,
-                    updated_at = excluded.updated_at
-                """,
-                (
-                    task["task_id"],
-                    payload,
-                    task["updated_at"],
-                ),
-            )
+            db.execute("BEGIN IMMEDIATE")
+            if expected_payload is None:
+                try:
+                    db.execute(
+                        """
+                        INSERT INTO execution_tasks(task_id, payload, updated_at)
+                        VALUES (?, ?, ?)
+                        """,
+                        (task_id, payload, task["updated_at"]),
+                    )
+                except sqlite3.IntegrityError:
+                    row = db.execute(
+                        "SELECT payload FROM execution_tasks WHERE task_id = ?",
+                        (task_id,),
+                    ).fetchone()
+                    if row is not None:
+                        latest = json.loads(row["payload"])
+                        self._tasks[task_id] = latest
+                        self._persisted_payloads[task_id] = row["payload"]
+                    raise RuntimeError(
+                        "Task changed in another worker; reload before retrying."
+                    )
+            else:
+                cursor = db.execute(
+                    """
+                    UPDATE execution_tasks
+                    SET payload = ?, updated_at = ?
+                    WHERE task_id = ? AND payload = ?
+                    """,
+                    (payload, task["updated_at"], task_id, expected_payload),
+                )
+                if cursor.rowcount != 1:
+                    row = db.execute(
+                        "SELECT payload FROM execution_tasks WHERE task_id = ?",
+                        (task_id,),
+                    ).fetchone()
+                    if row is not None:
+                        latest = json.loads(row["payload"])
+                        self._tasks[task_id] = latest
+                        self._persisted_payloads[task_id] = row["payload"]
+                    raise RuntimeError(
+                        "Task changed in another worker; reload before retrying."
+                    )
+
+        self._persisted_payloads[task_id] = payload
 
     def _restore_tasks(self):
         with self._lock:
@@ -143,6 +178,7 @@ class ExecutionController:
                     if task.get("approval") is not None and not isinstance(task["approval"], dict):
                         continue
 
+                    self._persisted_payloads[task_id] = row["payload"]
                     previous = state
                     changed = False
                     events_to_add = []
@@ -805,24 +841,44 @@ class ExecutionController:
                 )
 
     def record_stage_started(self, task_id, stage_id):
+        # Use the database row as the source of truth. The in-process RLock
+        # cannot coordinate two server/controller instances sharing SQLite.
+        # BEGIN IMMEDIATE serializes competing stage-start claims across them.
         with self._lock:
-            task = self._get_task(task_id)
-            if task.get("state") != "running":
-                raise ValueError("Task is not running")
+            with self._connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute(
+                    "SELECT payload FROM execution_tasks WHERE task_id = ?",
+                    (str(task_id),),
+                ).fetchone()
+                if row is None:
+                    raise KeyError("Execution task not found.")
+                task = json.loads(row["payload"])
+                if not isinstance(task, dict) or task.get("task_id") != str(task_id):
+                    raise ValueError("Persisted execution task is invalid")
+                if task.get("state") != "running":
+                    raise ValueError("Task is not running")
 
-            stage = self._get_stage_progress_entry(task, stage_id)
-            self._validate_stage_dependencies(task, stage_id)
+                stage = self._get_stage_progress_entry(task, stage_id)
+                self._validate_stage_dependencies(task, stage_id)
+                if stage.get("status") != "queued":
+                    raise ValueError("Only a queued stage can start")
 
-            if stage.get("status") != "queued":
-                raise ValueError("Only a queued stage can start")
-
-            stage["status"] = "running"
-            stage["started_at"] = _now()
-            self._event(task, "stage_started", {
-                "stage_id": stage_id,
-                "order": stage.get("order"),
-            })
-            self._persist_task(task)
+                stage["status"] = "running"
+                stage["started_at"] = _now()
+                self._event(task, "stage_started", {
+                    "stage_id": stage_id,
+                    "order": stage.get("order"),
+                })
+                payload = json.dumps(
+                    task, ensure_ascii=False, separators=(",", ":")
+                )
+                db.execute(
+                    "UPDATE execution_tasks SET payload = ?, updated_at = ? WHERE task_id = ?",
+                    (payload, task["updated_at"], str(task_id)),
+                )
+            self._tasks[str(task_id)] = task
+            self._persisted_payloads[str(task_id)] = payload
             return deepcopy(stage)
 
     def record_stage_result(self, task_id, stage_id, result):

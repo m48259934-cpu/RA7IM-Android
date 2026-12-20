@@ -164,6 +164,44 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(final_task["state"], "completed")
 
 
+
+    def test_stage_start_claim_is_atomic_across_controller_instances(self):
+        # Simulate two server workers that loaded the same queued task before
+        # either worker attempted to start the stage.
+        second_controller = ExecutionController(self.controller._db_path)
+        self.assertEqual(
+            second_controller.get_task(self.task_id)["stage_progress"][0]["status"],
+            "queued",
+        )
+
+        first_claim = self.controller.record_stage_started(
+            self.task_id, "stage-1"
+        )
+        self.assertEqual(first_claim["status"], "running")
+
+        with self.assertRaisesRegex(ValueError, "Only a queued stage can start"):
+            second_controller.record_stage_started(self.task_id, "stage-1")
+
+        persisted = ExecutionController(self.controller._db_path)
+        task = persisted.get_task(self.task_id)
+        self.assertEqual(task["stage_progress"][0]["status"], "failed")
+        self.assertFalse(task["execution_authorized"])
+
+    def test_stage_start_refreshes_payload_cache_for_same_worker(self):
+        self.controller.record_stage_started(self.task_id, "stage-1")
+
+        # The next mutation uses _persist_task and must compare against the
+        # payload written by record_stage_started in this same controller.
+        result = self.controller.record_stage_result(
+            self.task_id, "stage-1", {"ok": True, "summary": "stage finished"}
+        )
+        self.assertEqual(result["status"], "completed")
+
+        persisted = ExecutionController(self.controller._db_path)
+        stage = persisted.get_task(self.task_id)["stage_progress"][0]
+        self.assertEqual(stage["status"], "completed")
+        self.assertEqual(stage["result"]["summary"], "stage finished")
+
     def test_command_start_rejects_manifest_tampering(self):
         self.controller.record_stage_started(self.task_id, "stage-1")
         forged = dict(self.manifest[0])
@@ -338,6 +376,59 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(PermissionError, "manifest mismatches"):
             restored.prepare_task_recovery(self.task_id)
         self.assertEqual(restored.get_task(self.task_id)["state"], "failed")
+
+
+    def test_stale_worker_cannot_overwrite_command_result(self):
+        self.controller.record_stage_started(self.task_id, "stage-1")
+        self.controller.record_command_started(self.task_id, self.manifest[0])
+        stale_controller = ExecutionController(self.controller._db_path)
+
+        first = self.controller.record_command_result(
+            self.task_id, 1,
+            {"ok": True, "returncode": 0, "stdout": "first worker"},
+        )
+        self.assertEqual(first["status"], "completed")
+
+        with self.assertRaisesRegex(RuntimeError, "changed in another worker"):
+            stale_controller.record_command_result(
+                self.task_id, 1,
+                {"ok": False, "returncode": 1, "stderr": "stale overwrite"},
+            )
+
+        persisted = ExecutionController(self.controller._db_path)
+        command = persisted.get_task(self.task_id)["execution_progress"][0]
+        self.assertTrue(command["ok"])
+        self.assertEqual(command["stdout"], "first worker")
+        self.assertNotIn("stale overwrite", command.get("stderr", ""))
+        self.assertEqual(
+            stale_controller.get_task(self.task_id)["execution_progress"][0]["stdout"],
+            "first worker",
+        )
+
+
+    def test_stale_worker_cannot_overwrite_stage_verification(self):
+        self.controller.record_stage_started(self.task_id, "stage-1")
+        self.controller.record_stage_result(
+            self.task_id, "stage-1", {"ok": True, "summary": "first result"}
+        )
+        stale_controller = ExecutionController(self.controller._db_path)
+
+        first = self.controller.record_stage_verification(
+            self.task_id, "stage-1", {"passed": True, "summary": "verified"}
+        )
+        self.assertEqual(first["status"], "verified")
+
+        with self.assertRaisesRegex(RuntimeError, "changed in another worker"):
+            stale_controller.record_stage_verification(
+                self.task_id, "stage-1", {"passed": False, "summary": "stale failure"}
+            )
+
+        persisted = ExecutionController(self.controller._db_path)
+        stage = persisted.get_task(self.task_id)["stage_progress"][0]
+        self.assertEqual(stage["status"], "verified")
+        self.assertTrue(stage["verification"]["passed"])
+        self.assertEqual(stage["verification"]["summary"], "verified")
+
 
 if __name__ == "__main__":
     unittest.main()
