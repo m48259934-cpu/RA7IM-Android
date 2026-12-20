@@ -226,6 +226,12 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
             def write(self, chunk):
                 raise OSError("disk full")
 
+            def flush(self):
+                pass
+
+            def close(self):
+                pass
+
         with TemporaryDirectory() as directory:
             root = Path(directory)
             workspace = root / "workspace"
