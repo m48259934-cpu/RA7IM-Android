@@ -2622,10 +2622,7 @@ class Handler(BaseHTTPRequestHandler):
 
                 def emit(event):
                     if chat_session is not None:
-                        try:
-                            append_event(request_id, event)
-                        except Exception as store_error:
-                            print("[RA7IM] Chat event persistence failed:", repr(store_error), flush=True)
+                        append_event(request_id, event)
                     packet = ("data: " + json.dumps(
                         event, ensure_ascii=False, separators=(",", ":")
                     ) + "\n\n").encode("utf-8")
@@ -2655,6 +2652,8 @@ class Handler(BaseHTTPRequestHandler):
                     traceback.print_exc()
                     try:
                         emit({"type": "error", "error": str(exc)[:500]})
+                    except Exception as event_error:
+                        print("[RA7IM] Chat error event could not be persisted or streamed:", repr(event_error), flush=True)
                     finally:
                         if chat_session is not None:
                             try:
