@@ -188,8 +188,13 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
     for index, checkpoint in enumerate(resume_completed):
         if not isinstance(checkpoint, dict) or not isinstance(checkpoint.get("name"), str):
             raise ValueError("Invalid resume checkpoint")
-        if checkpoint["name"] not in fixtures:
-            raise ValueError("Unconfigured resume tool: " + checkpoint["name"])
+        declared_tools = {
+            item.get("function", {}).get("name")
+            for item in case.get("tools", [])
+            if isinstance(item, dict) and isinstance(item.get("function"), dict)
+        }
+        if checkpoint["name"] not in declared_tools:
+            raise ValueError("Undeclared resume tool: " + checkpoint["name"])
         if "arguments" not in checkpoint or "mock_result" not in checkpoint:
             raise ValueError("Incomplete resume checkpoint")
         if not isinstance(checkpoint["arguments"], dict):
@@ -324,7 +329,7 @@ def write_report(report, output_path):
             os.chmod(temporary, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(report, handle, ensure_ascii=False, indent=2)
-            handle.write("\\n")
+            handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, target)
