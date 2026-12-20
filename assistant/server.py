@@ -577,8 +577,14 @@ class Handler(BaseHTTPRequestHandler):
                 session = get_session(request_id)
                 if session is None:
                     return self.send_json(404, {"ok": False, "error": "جلسة الدردشة غير موجودة"})
-                events = get_events(request_id, int(raw_after), limit=500)
-                return self.send_json(200, {"ok": True, "session": session, "events": events})
+                page = get_events(request_id, int(raw_after), limit=501)
+                has_more = len(page) > 500
+                events = page[:500]
+                next_after = events[-1]["sequence"] if events else int(raw_after)
+                return self.send_json(200, {
+                    "ok": True, "session": session, "events": events,
+                    "has_more": has_more, "next_after": next_after,
+                })
             except ValueError as exc:
                 return self.send_json(400, {"ok": False, "error": str(exc)})
 
