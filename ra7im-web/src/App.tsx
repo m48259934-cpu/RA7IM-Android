@@ -865,7 +865,7 @@ export default function App() {
         const label = toolLabels[toolName] || ('استخدام أداة: ' + toolName);
 
         setStatus(label + '...');
-        setActivitySteps(old => [...old.map(step => step.status === 'running' ? { ...step, status: 'completed', ended_at: Date.now() } : step), { id: String(event.name || 'tool') + '-' + Date.now(), label, status: 'running' as const, started_at: Date.now() }].slice(-80));
+        setActivitySteps(old => [...old.map(step => step.status === 'running' ? { ...step, status: 'completed' as const, ended_at: Date.now() } : step), { id: String(event.name || 'tool') + '-' + Date.now(), label, status: 'running' as const, started_at: Date.now() }].slice(-80));
       } else if (event.type === 'tool_end') {
         setStatus('يراجع نتيجة الأداة...');
         setActivitySteps(old => {
