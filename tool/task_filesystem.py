@@ -157,10 +157,15 @@ def inspect_task_image(task_id, path):
     size = target.stat().st_size
     if size <= 0 or size > 4 * 1024 * 1024:
         raise ValueError("حجم صورة المعاينة يتجاوز 4 MB أو غير صالح")
-    encoded = base64.b64encode(target.read_bytes()).decode("ascii")
+    image_bytes = target.read_bytes()
+    if len(image_bytes) != size:
+        raise PermissionError("تغيرت صورة المعاينة أثناء قراءتها؛ أعد الفحص")
+    digest = hashlib.sha256(image_bytes).hexdigest()
+    encoded = base64.b64encode(image_bytes).decode("ascii")
     return {
         "ok": True, "task_id": task_id, "path": relative,
         "size": size, "mime_type": image_mimes[suffix],
+        "sha256": digest,
         "_vision_image_url": f"data:{image_mimes[suffix]};base64,{encoded}",
     }
 

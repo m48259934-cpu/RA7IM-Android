@@ -2479,9 +2479,12 @@ class Handler(BaseHTTPRequestHandler):
             def inspect_task_image_handler(task_id, path):
                 result = inspect_task_image(task_id, path)
                 if isinstance(result, dict) and result.get("ok") is True:
-                    request_state["inspected_task_images"].setdefault(
-                        task_id, set()
-                    ).add(result.get("path"))
+                    path = result.get("path")
+                    digest = result.get("sha256")
+                    if isinstance(path, str) and isinstance(digest, str):
+                        request_state["inspected_task_images"].setdefault(
+                            task_id, {}
+                        )[path] = digest
                 return result
 
             def execute_skill_stage_handler(task_id, stage_id):
