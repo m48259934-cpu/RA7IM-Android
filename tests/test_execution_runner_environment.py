@@ -177,6 +177,48 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
             )
 
 
+    def test_stdout_path_keeps_full_output_while_memory_capture_is_bounded(self):
+        payload = b"x" * (2 * 1024 * 1024 + 137)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            (workspace / "outputs").mkdir()
+            user_home = root / "user-home"
+            user_home.mkdir()
+            fake_process = SimpleNamespace(
+                stdout=io.BytesIO(payload),
+                stderr=io.BytesIO(b""),
+                pid=12345,
+                returncode=0,
+                wait=lambda timeout=None: 0,
+            )
+            with patch(
+                "engine.runtime.execution_runner.get_workspace",
+                return_value=workspace,
+            ), patch(
+                "engine.runtime.execution_runner.shutil.which",
+                return_value="/usr/bin/python",
+            ), patch(
+                "engine.runtime.execution_runner.Path.home",
+                return_value=user_home,
+            ), patch(
+                "engine.runtime.execution_runner.subprocess.Popen",
+                return_value=fake_process,
+            ):
+                result = run_skill_command(
+                    "task", ["python", "-c", "print('ignored')"],
+                    cwd="skill", stdout_path="outputs/full.log",
+                )
+
+            self.assertTrue(result["ok"])
+            self.assertEqual(len(result["stdout"].encode("utf-8")), 1024 * 1024)
+            self.assertTrue(result["stdout_truncated"])
+            self.assertEqual(
+                (workspace / "outputs" / "full.log").read_bytes(),
+                payload,
+            )
+
     def test_bounded_drain_discards_excess_bytes_while_draining_stream(self):
         from engine.runtime.execution_runner import _drain_bounded
         payload = b"x" * (4 * 1024 * 1024)
