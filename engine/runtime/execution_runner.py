@@ -134,13 +134,13 @@ def _drain_bounded(stream, limit, destination=None):
             chunk = stream.read(64 * 1024)
             if not chunk:
                 break
-            remaining = max(0, limit - total)
+            remaining = max(0, limit - len(captured))
             if remaining:
                 kept = chunk[:remaining]
                 captured.extend(kept)
                 if destination is not None:
                     destination.write(kept)
-                total += len(kept)
+            total += len(chunk)
     finally:
         stream.close()
     return bytes(captured), total
@@ -335,16 +335,6 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
             "cwd": str(workdir.relative_to(workspace)),
             "command": argv,
             "stdout_path": stdout_path,
-        }
-
-    except OSError as exc:
-        if stdout_stream is not None:
-            stdout_stream.close()
-            stdout_stream = None
-        return {
-            "ok": False,
-            "returncode": None,
-            "error": str(exc)[:2000],
         }
 
     except OSError as exc:
