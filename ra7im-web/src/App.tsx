@@ -308,6 +308,40 @@ export default function App() {
     }
   }, [apiBase]);
 
+  useEffect(() => {
+    const key = 'ra7im_activity_v1:' + chatId;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || '[]');
+      const valid = Array.isArray(saved) ? saved.filter((step: any) =>
+        step && typeof step.id === 'string' &&
+        typeof step.label === 'string' &&
+        ['running', 'completed', 'failed'].includes(step.status)
+      ).slice(-80).map((step: any) => ({
+        id: step.id,
+        label: step.label.slice(0, 240),
+        status: step.status,
+        ...(typeof step.detail === 'string' ? { detail: step.detail.slice(0, 1200) } : {}),
+        started_at: typeof step.started_at === 'number' ? step.started_at : 0,
+        ...(typeof step.ended_at === 'number' ? { ended_at: step.ended_at } : {})
+      })) : [];
+      setActivitySteps(valid.map(step => step.status === 'running'
+        ? { ...step, status: 'failed' as const, detail: 'توقف التنفيذ أو أُعيد فتح التطبيق قبل اكتمال هذه الخطوة.' }
+        : step));
+      setActivityChatId(chatId);
+      setActivitySummaryOpen(false);
+    } catch {
+      setActivitySteps([]);
+      setActivityChatId(chatId);
+    }
+  }, [chatId]);
+
+  useEffect(() => {
+    if (activityChatId !== chatId || !chatId) return;
+    try {
+      localStorage.setItem('ra7im_activity_v1:' + chatId, JSON.stringify(activitySteps.slice(-80)));
+    } catch {}
+  }, [activitySteps, activityChatId, chatId]);
+
   const loadTasks = useCallback(async () => {
     try {
       const r = await fetch(apiBase + '/api/tasks');
