@@ -10,7 +10,7 @@ from email.policy import default
 from pathlib import Path
 from assistant.skill_installer import install_skill
 from tool.agent import run_agent
-from tool.chat_session_store import create_session, get_session, append_event, get_events, finish_session
+from tool.chat_session_store import create_session, get_session, append_event, get_events, finish_session, recover_interrupted_sessions
 from tool.conversation_store import save_conversation, list_conversations, get_conversation, delete_conversation
 from tool.conversation_memory import search_conversation_memory, format_memory_context
 from tool.conversation_facts import sync_conversation_facts, search_facts, format_fact_context
@@ -2694,5 +2694,8 @@ class Handler(BaseHTTPRequestHandler):
         print("[RA7IM]", format % args)
 
 if __name__ == "__main__":
+    recovered_sessions = recover_interrupted_sessions()
+    if recovered_sessions:
+        print(f"[RA7IM] Marked {recovered_sessions} interrupted chat session(s) as failed", flush=True)
     print(f"RA7IM AI server running at http://{HOST}:{PORT}")
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
