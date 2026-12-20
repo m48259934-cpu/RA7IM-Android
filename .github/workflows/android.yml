@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, claude-grade-rebuild, ra7im-v2-core, 'work/**']
   pull_request:
-    branches: [main, claude-grade-rebuild, ra7im-v2-core]
+    branches: [main, claude-grade-rebuild, ra7im-v2-core, 'work/**']
   workflow_dispatch:
 
 concurrency:
