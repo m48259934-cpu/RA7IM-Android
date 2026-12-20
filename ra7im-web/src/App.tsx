@@ -150,6 +150,7 @@ export default function App() {
   const [answer, setAnswer] = useState('');
   const [tasks, setTasks] = useState<TaskCard[]>([]);
   const [activitySteps, setActivitySteps] = useState<ActivityStep[]>([]);
+  const [activityChatId, setActivityChatId] = useState('');
   const [activitySummaryOpen, setActivitySummaryOpen] = useState(false);
   const [projectChanges, setProjectChanges] = useState<ProjectChange[]>(() => {
     try {
@@ -274,7 +275,6 @@ export default function App() {
   useEffect(() => {
 
     setTasks([]);
-    setActivitySteps([]);
     setActivitySummaryOpen(false);
     setQuestion(null);
     setAnswer('');
@@ -793,6 +793,7 @@ export default function App() {
 
     setBusy(true);
     setActivitySummaryOpen(false);
+    setActivityChatId(id);
     setActivitySteps([{ id: 'request-' + Date.now(), label: pendingAttachments.some(item => item.type === 'skill') ? 'استلام المهارة وبدء تحليلها' : 'استلام الطلب وفهمه', status: 'completed', started_at: Date.now(), ended_at: Date.now() }]);
     setStatus('RA7IM يفكر...');
     const abort = new AbortController();
@@ -1405,7 +1406,7 @@ export default function App() {
                     </div>}
                   </div>
                 </article>
-                {i === latestUserMessageIndex && activitySteps.length > 0 && <section className="claude-activity" aria-label="سجل تنفيذ RA7IM">
+                {i === latestUserMessageIndex && activityChatId === chatId && activitySteps.length > 0 && <section className="claude-activity" aria-label="سجل تنفيذ RA7IM">
                   <button type="button" className="claude-activity-trigger" onClick={() => setActivitySummaryOpen(true)} aria-expanded={activitySummaryOpen}>
                     <span className="claude-activity-indicator">{busy ? <><i /><i /><i /></> : <span>✓</span>}</span>
                     <span className="claude-activity-copy"><b>{busy ? (activitySteps.slice().reverse().find(step => step.status === 'running')?.label || 'RA7IM يعمل على طلبك') : 'ملخص خطوات العمل'}</b><small>{activitySteps.filter(step => step.status === 'completed').length} خطوات مكتملة · {activitySteps.some(step => step.status === 'running') ? 'جارٍ التنفيذ' : busy ? 'يفكر في الخطوة التالية' : 'انتهى التنفيذ'}</small></span>
