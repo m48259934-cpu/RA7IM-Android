@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import threading
 import signal
+import time
 from pathlib import Path
 
 from engine.runtime.skill_workspace import get_workspace
@@ -298,12 +299,23 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
         stdout_thread.start()
         stderr_thread.start()
 
-        try:
-            process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            _terminate_process_group(process)
-            process.wait()
+        deadline = time.monotonic() + timeout
+        while True:
+            if drain_errors:
+                _terminate_process_group(process)
+                process.wait()
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                timed_out = True
+                _terminate_process_group(process)
+                process.wait()
+                break
+            try:
+                process.wait(timeout=min(0.05, remaining))
+                break
+            except subprocess.TimeoutExpired:
+                continue
 
         # A completed command may leave descendants holding inherited pipe
         # descriptors open. Bound the drain wait, then terminate the command
