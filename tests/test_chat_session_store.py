@@ -5,6 +5,7 @@ from pathlib import Path
 
 from tool.chat_session_store import (
     create_session, get_session, append_event, get_events, finish_session,
+    recover_interrupted_sessions,
 )
 
 
@@ -64,6 +65,17 @@ class ChatSessionStoreTests(unittest.TestCase):
         finish_session(self.request_id, "failed", "provider error", self.db)
         result = finish_session(self.request_id, "failed", "provider error", self.db)
         self.assertEqual(result["error"], "provider error")
+
+    def test_restart_marks_running_session_failed_and_appends_recovery_event(self):
+        create_session(self.request_id, self.conversation_id, self.payload, self.db)
+        recovered = recover_interrupted_sessions(self.db)
+        self.assertEqual(recovered, 1)
+        session = get_session(self.request_id, self.db)
+        self.assertEqual(session["state"], "failed")
+        events = get_events(self.request_id, 0, db_path=self.db)
+        self.assertEqual(events[-1]["event"]["type"], "error")
+        self.assertIn("انقطع الخادم", events[-1]["event"]["error"])
+        self.assertEqual(recover_interrupted_sessions(self.db), 0)
 
     def test_invalid_cursor_and_unknown_session_are_rejected(self):
         with self.assertRaises(ValueError):
