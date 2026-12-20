@@ -367,12 +367,14 @@ async function recoverSavedChatSession(){
  const pending=[...current].reverse().find(x=>x.role==='user'&&typeof x.request_id==='string'&&x.request_id);
  if(!pending)return;
  const requestId=pending.request_id;
+ const recoveryConversationId=currentChatId;
  let sequence=0,answerText='',question=null,activities=[],taskCards=[],terminal=false,lastSession=null;
  const userIndex=current.indexOf(pending);
  const existingAssistant=current.slice(userIndex+1).find(x=>x.role==='assistant');
  const savedPartial=existingAssistant?.text||'';
  try{
   for(let attempt=0;attempt<600;attempt++){
+   if(currentChatId!==recoveryConversationId||!current.includes(pending))return;
    let data=null,hasMore=true;
    while(hasMore){
     const response=await fetch(API+'/api/chat/sessions/'+encodeURIComponent(requestId)+'?after='+sequence);
@@ -396,6 +398,7 @@ async function recoverSavedChatSession(){
    await new Promise(resolve=>setTimeout(resolve,700));
   }
   if(!terminal)return;
+  if(currentChatId!==recoveryConversationId||!current.includes(pending))return;
   delete pending.request_id;pending.request_state=lastSession?.state||'completed';
   if(existingAssistant){
    if(answerText.startsWith(savedPartial))existingAssistant.text=answerText;
