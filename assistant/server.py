@@ -1145,7 +1145,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def agent_assess_skill_for_task(
         self, skill_id, available_inputs=None, attachments=None,
-        skill_attachment=None, task_id=None
+        skill_attachment=None, task_id=None, conversation_id=None
     ):
         if not isinstance(skill_id, str) or not skill_id.strip():
             raise ValueError("skill_id is required")
@@ -1198,11 +1198,22 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, TypeError, AttributeError) as exc:
                 raise ValueError("Invalid task_id") from exc
 
+        if conversation_id is not None:
+            if not isinstance(conversation_id, str):
+                raise ValueError("Invalid conversation_id")
+            try:
+                if uuid.UUID(conversation_id).hex != conversation_id:
+                    raise ValueError("Invalid conversation_id")
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise ValueError("Invalid conversation_id") from exc
+
         payload = {
             "skill_id": skill_id.strip(),
             "available_inputs": available_inputs,
             "attachments": attachments,
         }
+        if conversation_id is not None:
+            payload["conversation_id"] = conversation_id
         if task_id is not None:
             payload["task_id"] = task_id
         if skill_attachment is not None:
@@ -1258,6 +1269,7 @@ class Handler(BaseHTTPRequestHandler):
 
         card = {
             "task_id": task.get("task_id"),
+            "conversation_id": task.get("conversation_id"),
             "skill_id": skill_id,
             "skill_name": skill.get("name", skill_id),
             "state": state,
@@ -1316,6 +1328,14 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 return self.send_json(400, {"ok": False, "error": "Invalid request"})
 
+            conversation_id = payload.get("conversation_id")
+            if conversation_id is not None:
+                try:
+                    if not isinstance(conversation_id, str) or uuid.UUID(conversation_id).hex != conversation_id:
+                        raise ValueError("Invalid conversation_id")
+                except (ValueError, TypeError, AttributeError):
+                    return self.send_json(400, {"ok": False, "error": "Invalid conversation_id"})
+
             skill_id = payload.get("skill_id")
             available_inputs = payload.get("available_inputs", [])
 
@@ -1370,7 +1390,9 @@ class Handler(BaseHTTPRequestHandler):
                     if uuid.UUID(resume_task_id).hex != resume_task_id:
                         raise ValueError("Invalid task_id")
                     existing_task = controller.get_task(resume_task_id)
-                except (ValueError, TypeError, AttributeError, KeyError):
+                    if conversation_id is not None:
+                        existing_task = controller.bind_task_to_conversation(resume_task_id, conversation_id)
+                except (ValueError, TypeError, AttributeError, KeyError, PermissionError):
                     return self.send_json(404, {"ok": False, "error": "Task not found"})
                 if existing_task.get("skill_id") != skill_id_clean:
                     return self.send_json(409, {"ok": False, "error": "Task skill does not match"})
@@ -1430,7 +1452,11 @@ class Handler(BaseHTTPRequestHandler):
             )
 
             if existing_task is None:
-                task = controller.create_task(skill_id.strip())
+                task = (
+                    controller.create_task(skill_id.strip())
+                    if conversation_id is None
+                    else controller.create_task(skill_id.strip(), conversation_id=conversation_id)
+                )
                 task_id = task["task_id"]
                 controller.transition(task_id, "analyzing")
                 controller.transition(task_id, "checking")
@@ -2368,6 +2394,7 @@ class Handler(BaseHTTPRequestHandler):
                     attachments,
                     skill_attachment=attached_skill,
                     task_id=task_id,
+                    conversation_id=conversation_id,
                 )
                 task_card = result.get("task_card") if isinstance(result, dict) else None
                 task_id = task_card.get("task_id") if isinstance(task_card, dict) else None

@@ -48,6 +48,7 @@ type Attachment = {
 };
 type TaskCard = {
   task_id: string;
+  conversation_id?: string | null;
   skill_id?: string;
   skill_name?: string;
   state?: string;
@@ -362,10 +363,10 @@ export default function App() {
           stage_progress: t.stage_progress || plan.stage_progress || [],
           events: Array.isArray(t.events) ? t.events : []
         };
-      }).filter((t: TaskCard) => !!t.task_id);
+      }).filter((t: TaskCard) => !!t.task_id && t.conversation_id === chatId);
       setTasks(normalized);
     } catch {}
-  }, [apiBase]);
+  }, [apiBase, chatId]);
 
   useEffect(() => {
     checkHealth();
@@ -373,6 +374,49 @@ export default function App() {
     const id = window.setInterval(checkHealth, 30000);
     return () => window.clearInterval(id);
   }, [checkHealth, loadTasks]);
+
+  useEffect(() => {
+    if (!chatId || activityChatId !== chatId) return;
+    const labels: Record<string, string> = {
+      task_created: 'إنشاء مهمة المهارة',
+      task_bound_to_conversation: 'ربط المهمة بالمحادثة',
+      stage_started: 'بدء مرحلة التنفيذ',
+      stage_result_recorded: 'تسجيل نتيجة المرحلة',
+      stage_verification_recorded: 'التحقق من المرحلة',
+      command_execution_started: 'بدء تنفيذ أمر',
+      command_result_recorded: 'تسجيل نتيجة الأمر',
+      execution_result_recorded: 'تسجيل نتيجة التنفيذ',
+      verification_result_recorded: 'التحقق النهائي',
+      interrupted_after_restart: 'انقطاع المهمة بعد إعادة التشغيل',
+      stage_result_unknown_after_restart: 'نتيجة المرحلة غير معروفة بعد الانقطاع',
+      command_result_unknown_after_restart: 'نتيجة الأمر غير معروفة بعد الانقطاع',
+      task_recovery_prepared: 'تجهيز استعادة المهمة',
+      approval_invalidated_after_restart: 'إلغاء الموافقة القديمة بعد إعادة التشغيل',
+      stale_approval_cleared_after_restart: 'إزالة موافقة قديمة',
+      execution_authorization_cleared_after_restart: 'إلغاء تصريح التنفيذ القديم'
+    };
+    const rows = tasks.flatMap(task => (Array.isArray(task.events) ? task.events : []).map((event: any, index: number) => {
+      const eventName = String(event?.event || 'task_event');
+      const details = event?.details && typeof event.details === 'object' ? event.details : {};
+      const timestamp = Date.parse(String(event?.timestamp || ''));
+      const at = Number.isFinite(timestamp) ? timestamp : Date.now();
+      const failed = /failed|unknown|interrupted|blocked/.test(eventName) ||
+        eventName === 'stage_verification_recorded' && details.passed === false;
+      const running = ['stage_started', 'command_execution_started'].includes(eventName);
+      const suffix = typeof details.stage_id === 'string' ? ': ' + details.stage_id :
+        typeof details.command === 'string' ? ': ' + details.command.slice(0, 100) :
+        typeof details.order === 'number' ? ' #' + details.order : '';
+      return {
+        id: task.task_id + ':' + index,
+        label: (labels[eventName] || eventName.replace(/_/g, ' ')) + suffix,
+        status: failed ? 'failed' as const : running ? 'running' as const : 'completed' as const,
+        detail: 'المهمة: ' + task.task_id.slice(0, 8) + ' · الحالة: ' + String(event?.state || task.state || 'غير معروفة'),
+        started_at: at,
+        ...(!running ? { ended_at: at } : {})
+      };
+    }));
+    if (rows.length) setActivitySteps(rows.slice(-80));
+  }, [tasks, chatId, activityChatId]);
 
   useEffect(() => {
     const activeTasks = tasks.some(task => ['running', 'verifying', 'approved', 'analyzing', 'checking', 'planning'].includes(String(task.state)));
