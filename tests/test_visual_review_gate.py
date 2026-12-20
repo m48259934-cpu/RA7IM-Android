@@ -1,4 +1,6 @@
 import unittest
+import hashlib
+import tempfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -32,18 +34,22 @@ class VisualReviewGateTests(unittest.TestCase):
         task_id = "a" * 32
         with self.assertRaises(PermissionError):
             require_visual_review(task_id, "stage_006", plan(), {})
-        report = require_visual_review(
-            task_id, "stage_006", plan(),
-            {task_id: {"work/contact.jpg"}},
-        )
-        self.assertEqual(report, {
-            "required": True, "passed": True, "paths": ["work/contact.jpg"],
-        })
+        with TemporaryDirectory() as directory:
+            image = Path(directory) / "work" / "contact.jpg"
+            image.parent.mkdir(parents=True)
+            image.write_bytes(b"reviewed-image")
+            digest = hashlib.sha256(image.read_bytes()).hexdigest()
+            report = require_visual_review(
+                task_id, "stage_006", plan(),
+                {task_id: {"work/contact.jpg": digest}}, workspace=directory,
+            )
+            self.assertEqual(report["paths"], ["work/contact.jpg"])
+            self.assertTrue(report["content_bound"])
 
     def test_inspecting_different_image_does_not_satisfy_stills_gate(self):
         task_id = "b" * 32
         with self.assertRaises(PermissionError):
-            require_visual_review(task_id, "stage_006", plan(), {task_id: {"work/other.jpg"}})
+            require_visual_review(task_id, "stage_006", plan(), {task_id: {"work/other.jpg": "0" * 64}}, workspace=tempfile.gettempdir())
 
     def test_non_video_stage_does_not_require_visual_review(self):
         report = require_visual_review("c" * 32, "stage_005", plan(), {})
@@ -114,18 +120,44 @@ class VisualReviewGateTests(unittest.TestCase):
             (preview / "t_s01_s02_fade.png").write_bytes(b"png")
             with self.assertRaises(PermissionError):
                 require_visual_review(task_id, "stage_006", data, {}, workspace=directory)
-            partial = {task_id: {"work/preview/s01.png", "work/preview/s02.png"}}
+            partial = {task_id: {
+                "work/preview/s01.png": hashlib.sha256(b"png").hexdigest(),
+                "work/preview/s02.png": hashlib.sha256(b"png").hexdigest(),
+            }}
             with self.assertRaises(PermissionError):
                 require_visual_review(task_id, "stage_006", data, partial, workspace=directory)
             complete = {task_id: {
-                "work/preview/s01.png", "work/preview/s02.png",
-                "work/preview/t_s01_s02_fade.png",
+                f"work/preview/{name}": hashlib.sha256(b"png").hexdigest()
+                for name in ("s01.png", "s02.png", "t_s01_s02_fade.png")
             }}
             report = require_visual_review(task_id, "stage_006", data, complete, workspace=directory)
             self.assertEqual(report["paths"], [
                 "work/preview/s01.png", "work/preview/s02.png",
                 "work/preview/t_s01_s02_fade.png",
             ])
+
+
+    def test_changed_preview_content_requires_reinspection(self):
+        task_id = "f" * 32
+        data = plan(preview_argv=[
+            "python", "scripts/render.py", "../work/scenes.json",
+            "--audio", "../inputs/voice.mp3", "--preview",
+        ])
+        with TemporaryDirectory() as directory:
+            preview = Path(directory) / "work" / "preview"
+            preview.mkdir(parents=True)
+            image = preview / "scene.png"
+            image.write_bytes(b"original-reviewed-image")
+            original_digest = hashlib.sha256(image.read_bytes()).hexdigest()
+            reviewed = {task_id: {"work/preview/scene.png": original_digest}}
+            self.assertTrue(require_visual_review(
+                task_id, "stage_006", data, reviewed, workspace=directory
+            )["passed"])
+            image.write_bytes(b"modified-after-inspection")
+            with self.assertRaises(PermissionError):
+                require_visual_review(
+                    task_id, "stage_006", data, reviewed, workspace=directory
+                )
 
     def test_preview_mode_without_generated_images_fails_closed(self):
         data = plan(preview_argv=[
