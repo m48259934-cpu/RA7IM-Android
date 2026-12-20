@@ -840,6 +840,7 @@ export default function App() {
         }
       } else if (event.type === 'status') {
         setStatus(event.status === 'thinking' ? 'RA7IM يفكر...' : 'RA7IM ينفّذ خطوة...');
+        if (event.status === 'thinking') setActivitySteps(old => old.some(step => step.status === 'running') ? old : [...old, { id: 'planning-' + Date.now(), label: 'تحليل الطلب والتخطيط للخطوة التالية', status: 'running', started_at: Date.now() }].slice(-80));
       } else if (event.type === 'tool_start') {
         const toolLabels: Record<string, string> = {
           search_web: 'البحث في الويب والمصادر',
@@ -857,7 +858,7 @@ export default function App() {
         const label = toolLabels[toolName] || ('استخدام أداة: ' + toolName);
 
         setStatus(label + '...');
-        setActivitySteps(old => [...old, { id: String(event.name || 'tool') + '-' + Date.now(), label, status: 'running', started_at: Date.now() }].slice(-80));
+        setActivitySteps(old => [...old.map(step => step.status === 'running' ? { ...step, status: 'completed', ended_at: Date.now() } : step), { id: String(event.name || 'tool') + '-' + Date.now(), label, status: 'running', started_at: Date.now() }].slice(-80));
       } else if (event.type === 'tool_end') {
         setStatus('يراجع نتيجة الأداة...');
         setActivitySteps(old => {
@@ -1015,6 +1016,7 @@ export default function App() {
       }
     } catch (e) {
       flushAssistantText();
+      setActivitySteps(old => old.map(step => step.status === 'running' ? { ...step, status: 'failed', ended_at: Date.now(), detail: errorText(e) } : step));
       if (errorText(e) !== 'AbortError' && (e as Error).name !== 'AbortError') {
         const msg = (assistantText ? assistantText + '\n\n' : '') + 'تعذر الاتصال: ' + errorText(e);
         updateMessages(id, [...history, { role: 'assistant', text: msg }]);
@@ -1406,7 +1408,7 @@ export default function App() {
                 {i === latestUserMessageIndex && activitySteps.length > 0 && <section className="claude-activity" aria-label="سجل تنفيذ RA7IM">
                   <button type="button" className="claude-activity-trigger" onClick={() => setActivitySummaryOpen(true)} aria-expanded={activitySummaryOpen}>
                     <span className="claude-activity-indicator">{busy ? <><i /><i /><i /></> : <span>✓</span>}</span>
-                    <span className="claude-activity-copy"><b>{busy ? (activitySteps.findLast(step => step.status === 'running')?.label || 'RA7IM يعمل على طلبك') : 'ملخص خطوات العمل'}</b><small>{activitySteps.filter(step => step.status === 'completed').length} خطوات مكتملة · {activitySteps.some(step => step.status === 'running') ? 'جارٍ التنفيذ' : busy ? 'يفكر في الخطوة التالية' : 'انتهى التنفيذ'}</small></span>
+                    <span className="claude-activity-copy"><b>{busy ? (activitySteps.slice().reverse().find(step => step.status === 'running')?.label || 'RA7IM يعمل على طلبك') : 'ملخص خطوات العمل'}</b><small>{activitySteps.filter(step => step.status === 'completed').length} خطوات مكتملة · {activitySteps.some(step => step.status === 'running') ? 'جارٍ التنفيذ' : busy ? 'يفكر في الخطوة التالية' : 'انتهى التنفيذ'}</small></span>
                     <span className="claude-activity-chevron">›</span>
                   </button>
                   <div className="claude-activity-recent">{activitySteps.slice(-3).map(step => <div className={'claude-activity-mini ' + step.status} key={step.id}><span />{step.label}</div>)}</div>
