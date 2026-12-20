@@ -695,8 +695,9 @@ async function sendMessage(){
   received=true;think.remove();
   document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;
  };
- const handleEvent=(event)=>{
-  lastEventSequence++;
+ const handleEvent=(event,sequence=null)=>{
+  if(Number.isSafeInteger(sequence)&&sequence>0)lastEventSequence=Math.max(lastEventSequence,sequence);
+  else lastEventSequence++;
   if(event.type==='delta')showDelta(event.text||'');
   else if(event.type==='status'){
    const label=document.getElementById('ra7im-thinking-label');
@@ -732,7 +733,7 @@ async function sendMessage(){
     const response=await fetch(API+'/api/chat/sessions/'+encodeURIComponent(requestId)+'?after='+lastEventSequence);
     if(!response.ok)throw Error('تعذر العثور على جلسة الطلب المحفوظة');
     data=await response.json();
-    for(const item of (Array.isArray(data.events)?data.events:[]))if(item.sequence>lastEventSequence)handleEvent(item.event);
+    for(const item of (Array.isArray(data.events)?data.events:[]))if(item.sequence>lastEventSequence)handleEvent(item.event,item.sequence);
     hasMore=data.has_more===true;
    }
    if(data?.session&&data.session.state!=='running')return data.session.state;
@@ -755,14 +756,25 @@ async function sendMessage(){
    let cut;
    while((cut=buffer.indexOf('\n\n'))!==-1){
     const block=buffer.slice(0,cut);buffer=buffer.slice(cut+2);
+    let eventSequence=null;
     for(const line of block.split('\n')){
-     if(!line.startsWith('data:'))continue;
-     try{handleEvent(JSON.parse(line.slice(5).trim()))}catch(_){}
+     if(line.startsWith('id:')){
+      const parsed=Number(line.slice(3).trim());
+      eventSequence=Number.isSafeInteger(parsed)&&parsed>0?parsed:null;
+     }else if(line.startsWith('data:')){
+      try{handleEvent(JSON.parse(line.slice(5).trim()),eventSequence)}catch(_){}
+     }
     }
    }
   }
   if(buffer.trim()){
-   for(const line of buffer.split('\n'))if(line.startsWith('data:'))try{handleEvent(JSON.parse(line.slice(5).trim()))}catch(_){}
+   let eventSequence=null;
+   for(const line of buffer.split('\n')){
+    if(line.startsWith('id:')){
+     const parsed=Number(line.slice(3).trim());
+     eventSequence=Number.isSafeInteger(parsed)&&parsed>0?parsed:null;
+    }else if(line.startsWith('data:'))try{handleEvent(JSON.parse(line.slice(5).trim()),eventSequence)}catch(_){}
+   }
   }
   if(requestMessage?.request_id){const recoveredState=await recoverSession();delete requestMessage.request_id;requestMessage.request_state=recoveredState;save()}
   if(!received&&!assistantItem){assistantItem={role:'assistant',text:'لم يصل نص في الرد.',activities:pendingActivities};pendingActivities=[];current.push(assistantItem)}
