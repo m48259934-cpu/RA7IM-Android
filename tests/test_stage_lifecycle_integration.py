@@ -187,6 +187,21 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(task["stage_progress"][0]["status"], "failed")
         self.assertFalse(task["execution_authorized"])
 
+    def test_stage_start_refreshes_payload_cache_for_same_worker(self):
+        self.controller.record_stage_started(self.task_id, "stage-1")
+
+        # The next mutation uses _persist_task and must compare against the
+        # payload written by record_stage_started in this same controller.
+        result = self.controller.record_stage_result(
+            self.task_id, "stage-1", {"ok": True, "summary": "stage finished"}
+        )
+        self.assertEqual(result["status"], "completed")
+
+        persisted = ExecutionController(self.controller._db_path)
+        stage = persisted.get_task(self.task_id)["stage_progress"][0]
+        self.assertEqual(stage["status"], "completed")
+        self.assertEqual(stage["result"]["summary"], "stage finished")
+
     def test_command_start_rejects_manifest_tampering(self):
         self.controller.record_stage_started(self.task_id, "stage-1")
         forged = dict(self.manifest[0])
