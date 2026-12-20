@@ -321,8 +321,8 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
                 "error": "انتهت مهلة تنفيذ الأمر",
                 "stdout": stdout,
                 "stderr": stderr,
-                "stdout_truncated": stdout_total >= MAX_OUTPUT,
-                "stderr_truncated": stderr_total >= MAX_OUTPUT,
+                "stdout_truncated": stdout_total > MAX_OUTPUT,
+                "stderr_truncated": stderr_total > MAX_OUTPUT,
             }
 
         return {
@@ -330,8 +330,8 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
             "returncode": process.returncode,
             "stdout": stdout,
             "stderr": stderr,
-            "stdout_truncated": stdout_total >= MAX_OUTPUT,
-            "stderr_truncated": stderr_total >= MAX_OUTPUT,
+            "stdout_truncated": stdout_total > MAX_OUTPUT,
+            "stderr_truncated": stderr_total > MAX_OUTPUT,
             "cwd": str(workdir.relative_to(workspace)),
             "command": argv,
             "stdout_path": stdout_path,
