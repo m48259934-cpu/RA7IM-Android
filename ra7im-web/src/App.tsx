@@ -60,6 +60,7 @@ type TaskCard = {
   approving?: boolean;
 };
 type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
+type ActivityStep = { id: string; label: string; status: 'running' | 'completed' | 'failed'; detail?: string; started_at: number; ended_at?: number };
 type DocumentPreview = { attachment_id: string; name: string; content: string; total_chars: number; next_offset: number; eof: boolean; loading: boolean; error: string };
 type ProjectChange = { draft_id: string; chat_id?: string; path: string; reason: string; status: 'awaiting_explicit_approval' | 'applying' | 'applied' | 'error'; error?: string; preview?: string; preview_loading?: boolean };
 
@@ -148,6 +149,8 @@ export default function App() {
   const [question, setQuestion] = useState<Question | null>(null);
   const [answer, setAnswer] = useState('');
   const [tasks, setTasks] = useState<TaskCard[]>([]);
+  const [activitySteps, setActivitySteps] = useState<ActivityStep[]>([]);
+  const [activitySummaryOpen, setActivitySummaryOpen] = useState(false);
   const [projectChanges, setProjectChanges] = useState<ProjectChange[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('ra7im_project_changes') || '[]');
@@ -271,6 +274,8 @@ export default function App() {
   useEffect(() => {
 
     setTasks([]);
+    setActivitySteps([]);
+    setActivitySummaryOpen(false);
     setQuestion(null);
     setAnswer('');
   }, [chatId]);
@@ -787,6 +792,8 @@ export default function App() {
     setNotice('');
 
     setBusy(true);
+    setActivitySummaryOpen(false);
+    setActivitySteps([{ id: 'request-' + Date.now(), label: pendingAttachments.some(item => item.type === 'skill') ? 'استلام المهارة وبدء تحليلها' : 'استلام الطلب وفهمه', status: 'completed', started_at: Date.now(), ended_at: Date.now() }]);
     setStatus('RA7IM يفكر...');
     const abort = new AbortController();
     controller.current = abort;
@@ -797,17 +804,17 @@ export default function App() {
     let visibleCharCount = 0;
     const assistantChars: string[] = [];
     const responseStartedAt = Date.now();
-    const minimumThinkingMs = 900;
+    const minimumThinkingMs = 180;
     const revealStep = () => {
       if (visibleCharCount >= assistantChars.length) return;
-      visibleCharCount = Math.min(assistantChars.length, visibleCharCount + 12);
+      visibleCharCount = Math.min(assistantChars.length, visibleCharCount + 28);
       const visibleText = assistantChars.slice(0, visibleCharCount).join('');
       updateMessages(id, [...history, { role: 'assistant', text: visibleText }]);
     };
     const runReveal = () => {
       revealTimer = null;
       revealStep();
-      if (visibleCharCount < assistantChars.length) revealTimer = window.setTimeout(runReveal, 40);
+      if (visibleCharCount < assistantChars.length) revealTimer = window.setTimeout(runReveal, 24);
     };
     const flushAssistantText = () => {
       if (revealTimer !== null) {
@@ -850,9 +857,19 @@ export default function App() {
         const label = toolLabels[toolName] || ('استخدام أداة: ' + toolName);
 
         setStatus(label + '...');
+        setActivitySteps(old => [...old, { id: String(event.name || 'tool') + '-' + Date.now(), label, status: 'running', started_at: Date.now() }].slice(-80));
       } else if (event.type === 'tool_end') {
-
         setStatus('يراجع نتيجة الأداة...');
+        setActivitySteps(old => {
+          const next = [...old];
+          for (let index = next.length - 1; index >= 0; index--) {
+            if (next[index].status === 'running') {
+              next[index] = { ...next[index], status: event.ok === false ? 'failed' : 'completed', ended_at: Date.now(), ...(event.ok === false ? { detail: 'الأداة أبلغت عن فشل' } : {}) };
+              break;
+            }
+          }
+          return next;
+        });
       } else if (event.type === 'question' || event.type === 'requirement_question') {
         if (event.question) {
           flushAssistantText();
@@ -885,6 +902,7 @@ export default function App() {
             ...(questionMessage.question_skill_id ? { skill_id: questionMessage.question_skill_id } : {})
           });
           setAnswer('');
+          setActivitySteps(old => [...old, { id: 'question-' + Date.now(), label: 'بانتظار إجابتك عن سؤال توضيحي', status: 'running', started_at: Date.now() }]);
           setStatus('ينتظر إجابتك');
         }
       } else if (event.type === 'project_change_review' && typeof event.draft_id === 'string') {
@@ -899,6 +917,7 @@ export default function App() {
           : [...old, event]);
       } else if (event.type === 'done') {
         gotDone = true;
+        setActivitySteps(old => old.map(step => step.status === 'running' ? { ...step, status: 'completed', ended_at: Date.now() } : step));
         setStatus(event.awaiting_user ? 'ينتظر إجابتك' : 'اكتمل الرد');
         if (Array.isArray(event.task_cards)) {
           setTasks(old => {
@@ -913,6 +932,7 @@ export default function App() {
       } else if (event.type === 'error') {
         flushAssistantText();
         streamError = String(event.error || 'خطأ غير معروف');
+        setActivitySteps(old => old.map(step => step.status === 'running' ? { ...step, status: 'failed', ended_at: Date.now(), detail: streamError } : step));
       }
     };
 
@@ -1003,7 +1023,7 @@ export default function App() {
         setStatus('تم إيقاف التوليد');
       }
     } finally {
-      const remainingThinkingTime = minimumThinkingMs - (Date.now() - responseStartedAt);
+      const remainingThinkingTime = 0;
       if (remainingThinkingTime > 0) await new Promise(resolve => window.setTimeout(resolve, remainingThinkingTime));
       if (revealTimer !== null) {
         window.clearTimeout(revealTimer);
@@ -1383,6 +1403,14 @@ export default function App() {
                     </div>}
                   </div>
                 </article>
+                {i === latestUserMessageIndex && activitySteps.length > 0 && <section className="claude-activity" aria-label="سجل تنفيذ RA7IM">
+                  <button type="button" className="claude-activity-trigger" onClick={() => setActivitySummaryOpen(true)} aria-expanded={activitySummaryOpen}>
+                    <span className="claude-activity-indicator">{busy ? <><i /><i /><i /></> : <span>✓</span>}</span>
+                    <span className="claude-activity-copy"><b>{busy ? (activitySteps.findLast(step => step.status === 'running')?.label || 'RA7IM يعمل على طلبك') : 'ملخص خطوات العمل'}</b><small>{activitySteps.filter(step => step.status === 'completed').length} خطوات مكتملة · {activitySteps.some(step => step.status === 'running') ? 'جارٍ التنفيذ' : busy ? 'يفكر في الخطوة التالية' : 'انتهى التنفيذ'}</small></span>
+                    <span className="claude-activity-chevron">›</span>
+                  </button>
+                  <div className="claude-activity-recent">{activitySteps.slice(-3).map(step => <div className={'claude-activity-mini ' + step.status} key={step.id}><span />{step.label}</div>)}</div>
+                </section>}
                 {i === latestUserMessageIndex && (
                   (tasks.length > 0 || projectChanges.some(change => change.chat_id === chatId)) && <section className="agent-activity" aria-label="مراجعة المهمة">
                     {tasks.slice(0, 1).map(task => {
@@ -1530,6 +1558,19 @@ export default function App() {
             <Settings size={20} /><span>الإعدادات</span>
           </button>
         </nav>
+        {activitySummaryOpen && <div className="activity-sheet-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setActivitySummaryOpen(false); }}>
+          <section className="activity-sheet" role="dialog" aria-modal="true" aria-label="ملخص خطوات التنفيذ">
+            <div className="activity-sheet-handle" />
+            <header className="activity-sheet-header"><button type="button" onClick={() => setActivitySummaryOpen(false)} aria-label="إغلاق الملخص">×</button><b>ملخص العمل</b><span /></header>
+            <div className="activity-sheet-scroll">
+              {activitySteps.map((step, index) => <div className={'activity-sheet-step ' + step.status} key={step.id}>
+                <span className="activity-sheet-node">{step.status === 'completed' ? '✓' : step.status === 'failed' ? '!' : <i />}</span>
+                <div><b>{step.label}</b>{step.detail && <small>{step.detail}</small>}</div>
+              </div>)}
+              {busy && <div className="activity-sheet-thinking"><i /><i /><i /> RA7IM يواصل العمل...</div>}
+            </div>
+          </section>
+        </div>}
       </main>
     </div>
   );
