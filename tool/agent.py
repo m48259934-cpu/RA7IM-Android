@@ -480,7 +480,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         if on_event:
             try:
                 on_event(event)
-            except Exception:
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 # A disconnected UI must not abort an active agent/tool workflow.
                 pass
 
