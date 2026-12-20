@@ -8,6 +8,7 @@ import shutil
 import signal
 import subprocess
 import threading
+import time
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
@@ -139,7 +140,7 @@ def _kill_ffprobe_process_group(process):
             pass
 
 
-def _drain_probe_stream(stream, limit, result):
+def _drain_probe_stream(stream, limit, result, errors):
     captured = bytearray()
     total = 0
     try:
@@ -150,9 +151,14 @@ def _drain_probe_stream(stream, limit, result):
             if len(captured) < limit:
                 captured.extend(chunk[:limit - len(captured)])
             total += len(chunk)
+        result.append((bytes(captured), total))
+    except Exception as exc:
+        errors.append(f"{type(exc).__name__}: {str(exc)[:500]}")
     finally:
-        stream.close()
-    result.append((bytes(captured), total))
+        try:
+            stream.close()
+        except Exception as exc:
+            errors.append(f"{type(exc).__name__}: {str(exc)[:500]}")
 
 
 def _run_ffprobe(command, timeout=20):
@@ -165,24 +171,35 @@ def _run_ffprobe(command, timeout=20):
         shell=False,
         start_new_session=(os.name == "posix"),
     )
-    stdout_result, stderr_result = [], []
+    stdout_result, stderr_result, drain_errors = [], [], []
     threads = [
         threading.Thread(target=_drain_probe_stream,
-                         args=(process.stdout, MAX_FFPROBE_STDOUT, stdout_result),
+                         args=(process.stdout, MAX_FFPROBE_STDOUT, stdout_result, drain_errors),
                          daemon=True),
         threading.Thread(target=_drain_probe_stream,
-                         args=(process.stderr, MAX_FFPROBE_STDERR, stderr_result),
+                         args=(process.stderr, MAX_FFPROBE_STDERR, stderr_result, drain_errors),
                          daemon=True),
     ]
     for thread in threads:
         thread.start()
     timed_out = False
-    try:
-        process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        _kill_ffprobe_process_group(process)
-        process.wait()
+    deadline = time.monotonic() + timeout
+    while True:
+        if drain_errors:
+            _kill_ffprobe_process_group(process)
+            process.wait()
+            break
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            timed_out = True
+            _kill_ffprobe_process_group(process)
+            process.wait()
+            break
+        try:
+            process.wait(timeout=min(0.05, remaining))
+            break
+        except subprocess.TimeoutExpired:
+            continue
 
     # A completed ffprobe can leave descendants holding inherited pipe
     # descriptors open. Never join reader threads indefinitely: allow normal
@@ -205,6 +222,8 @@ def _run_ffprobe(command, timeout=20):
         "stderr_truncated": stderr_total > MAX_FFPROBE_STDERR,
         "timed_out": timed_out,
         "drain_incomplete": drain_incomplete,
+        "drain_error": bool(drain_errors),
+        "drain_errors": drain_errors[:10],
     }
 
 
