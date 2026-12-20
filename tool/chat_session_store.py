@@ -215,7 +215,7 @@ def finish_session(request_id, state="completed", error=None, db_path=None):
         """, (state, error, now, request_id))
         if cursor.rowcount == 0:
             row = db.execute(
-                "SELECT state FROM chat_sessions WHERE request_id=?", (request_id,)
+                "SELECT state, error FROM chat_sessions WHERE request_id=?", (request_id,)
             ).fetchone()
             if row is None:
                 raise ValueError("Chat session does not exist")
