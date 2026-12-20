@@ -188,6 +188,10 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
     for index, checkpoint in enumerate(resume_completed):
         if not isinstance(checkpoint, dict) or not isinstance(checkpoint.get("name"), str):
             raise ValueError("Invalid resume checkpoint")
+        if "arguments" not in checkpoint or "mock_result" not in checkpoint:
+            raise ValueError("Incomplete resume checkpoint")
+        if not isinstance(checkpoint["arguments"], dict):
+            raise ValueError("Resume checkpoint arguments must be an object")
         declared_tools = {
             item.get("function", {}).get("name")
             for item in case.get("tools", [])
@@ -195,10 +199,6 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
         }
         if checkpoint["name"] not in declared_tools:
             raise ValueError("Unconfigured resume tool (not declared): " + checkpoint["name"])
-        if "arguments" not in checkpoint or "mock_result" not in checkpoint:
-            raise ValueError("Incomplete resume checkpoint")
-        if not isinstance(checkpoint["arguments"], dict):
-            raise ValueError("Resume checkpoint arguments must be an object")
         if not isinstance(checkpoint["mock_result"], dict):
             raise ValueError("Resume checkpoint mock_result must be an object")
         if _is_failed_tool_result(checkpoint["mock_result"]):
