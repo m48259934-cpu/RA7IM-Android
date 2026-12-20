@@ -221,6 +221,41 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
                 payload,
             )
 
+    def test_stdout_write_failure_fails_command_closed(self):
+        class FailingWriter:
+            def write(self, chunk):
+                raise OSError("disk full")
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            (workspace / "outputs").mkdir()
+            user_home = root / "user-home"
+            user_home.mkdir()
+            fake_process = SimpleNamespace(
+                stdout=io.BytesIO(b"rendered output"),
+                stderr=io.BytesIO(b""),
+                pid=12345,
+                returncode=0,
+                wait=lambda timeout=None: 0,
+            )
+            with (
+                patch("engine.runtime.execution_runner.get_workspace", return_value=workspace),
+                patch("engine.runtime.execution_runner.shutil.which", return_value="/usr/bin/python"),
+                patch("engine.runtime.execution_runner.Path.home", return_value=user_home),
+                patch("engine.runtime.execution_runner.subprocess.Popen", return_value=fake_process),
+                patch("pathlib.Path.open", return_value=FailingWriter()),
+            ):
+                result = run_skill_command(
+                    "task", ["python", "-c", "print('ignored')"],
+                    cwd="skill", stdout_path="outputs/render.log",
+                )
+
+            self.assertFalse(result["ok"])
+            self.assertTrue(result.get("drain_error"))
+            self.assertIn("disk full", result["error"])
+
     def test_bounded_drain_discards_excess_bytes_while_draining_stream(self):
         from engine.runtime.execution_runner import _drain_bounded
         payload = b"x" * (4 * 1024 * 1024)
