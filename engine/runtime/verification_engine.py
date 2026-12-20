@@ -122,6 +122,21 @@ AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 
 MAX_FFPROBE_STDOUT = 1024 * 1024
 MAX_FFPROBE_STDERR = 64 * 1024
+FFPROBE_DRAIN_GRACE_SECONDS = 1
+
+
+def _kill_ffprobe_process_group(process):
+    """Kill ffprobe and any descendants that may still hold inherited pipes."""
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    except (ProcessLookupError, OSError):
+        try:
+            process.kill()
+        except OSError:
+            pass
 
 
 def _drain_probe_stream(stream, limit, result):
@@ -166,21 +181,23 @@ def _run_ffprobe(command, timeout=20):
         process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         timed_out = True
-        try:
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGKILL)
-            else:
-                process.kill()
-        except (ProcessLookupError, OSError):
-            try:
-                process.kill()
-            except OSError:
-                pass
+        _kill_ffprobe_process_group(process)
         process.wait()
+
+    # A completed ffprobe can leave descendants holding inherited pipe
+    # descriptors open. Never join reader threads indefinitely: allow normal
+    # EOF briefly, then terminate the process group and bound the final join.
     for thread in threads:
-        thread.join()
-    stdout, stdout_total = stdout_result[0]
-    stderr, stderr_total = stderr_result[0]
+        thread.join(timeout=FFPROBE_DRAIN_GRACE_SECONDS)
+    drain_incomplete = any(thread.is_alive() for thread in threads)
+    if drain_incomplete:
+        _kill_ffprobe_process_group(process)
+        for thread in threads:
+            thread.join(timeout=FFPROBE_DRAIN_GRACE_SECONDS)
+
+    stdout, stdout_total = stdout_result[0] if stdout_result else (b"", 0)
+    stderr, stderr_total = stderr_result[0] if stderr_result else (b"", 0)
+    drain_incomplete = drain_incomplete or any(thread.is_alive() for thread in threads)
     return {
         "returncode": process.returncode,
         "stdout": stdout.decode("utf-8", errors="replace"),
@@ -188,6 +205,7 @@ def _run_ffprobe(command, timeout=20):
         "stdout_truncated": stdout_total > MAX_FFPROBE_STDOUT,
         "stderr_truncated": stderr_total > MAX_FFPROBE_STDERR,
         "timed_out": timed_out,
+        "drain_incomplete": drain_incomplete,
     }
 
 
@@ -210,6 +228,8 @@ def _validate_media_file(path):
         ])
         if result["timed_out"]:
             return False, "ffprobe timed out while verifying the media output"
+        if result.get("drain_incomplete"):
+            return False, "ffprobe output pipes did not close after process cleanup"
         if result["stdout_truncated"]:
             return False, "ffprobe output exceeded the 1 MiB safety limit"
         if result["returncode"] != 0:
@@ -282,6 +302,8 @@ def _probe_media_metadata(path):
         ])
         if result["timed_out"]:
             return False, "ffprobe timed out while verifying media synchronization"
+        if result.get("drain_incomplete"):
+            return False, "ffprobe output pipes did not close after process cleanup"
         if result["stdout_truncated"]:
             return False, "ffprobe output exceeded the 1 MiB safety limit"
         if result["returncode"] != 0:
