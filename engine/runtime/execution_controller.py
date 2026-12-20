@@ -877,8 +877,9 @@ class ExecutionController:
                     "UPDATE execution_tasks SET payload = ?, updated_at = ? WHERE task_id = ?",
                     (payload, task["updated_at"], str(task_id)),
                 )
-                self._tasks[str(task_id)] = task
-                return deepcopy(stage)
+            self._tasks[str(task_id)] = task
+            self._persisted_payloads[str(task_id)] = payload
+            return deepcopy(stage)
 
     def record_stage_result(self, task_id, stage_id, result):
         if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
