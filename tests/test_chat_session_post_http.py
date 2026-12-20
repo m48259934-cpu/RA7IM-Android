@@ -75,8 +75,25 @@ class ChatSessionPostHttpTests(unittest.TestCase):
             },
         )
         response = connection.getresponse()
-        result = response.read().decode("utf-8")
         status = response.status
+        if status == 200:
+            chunks = []
+            while True:
+                line = response.readline()
+                if not line:
+                    break
+                decoded = line.decode("utf-8").strip()
+                if decoded.startswith("data: "):
+                    chunks.append(decoded[6:])
+                    try:
+                        event = json.loads(decoded[6:])
+                    except json.JSONDecodeError:
+                        continue
+                    if event.get("type") in {"done", "error"}:
+                        break
+            result = "\\n".join(chunks)
+        else:
+            result = response.read().decode("utf-8")
         connection.close()
         return status, result
 
