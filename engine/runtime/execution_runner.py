@@ -12,6 +12,7 @@ from engine.runtime.skill_workspace import get_workspace
 
 MAX_TIMEOUT = 300
 MAX_OUTPUT = 1024 * 1024
+OUTPUT_DRAIN_GRACE_SECONDS = 1
 MAX_ARGS = 80
 BLOCKED_EXECUTABLES = {
     "sh", "bash", "dash", "zsh", "fish",
@@ -297,8 +298,17 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
             _terminate_process_group(process)
             process.wait()
 
-        stdout_thread.join()
-        stderr_thread.join()
+        # A completed command may leave descendants holding inherited pipe
+        # descriptors open. Bound the drain wait, then terminate the command
+        # process group and give the readers one final bounded chance to reach EOF.
+        stdout_thread.join(timeout=OUTPUT_DRAIN_GRACE_SECONDS)
+        stderr_thread.join(timeout=OUTPUT_DRAIN_GRACE_SECONDS)
+        if stdout_thread.is_alive() or stderr_thread.is_alive():
+            _terminate_process_group(process)
+            stdout_thread.join(timeout=OUTPUT_DRAIN_GRACE_SECONDS)
+            stderr_thread.join(timeout=OUTPUT_DRAIN_GRACE_SECONDS)
+
+        drain_incomplete = stdout_thread.is_alive() or stderr_thread.is_alive()
         if stdout_result:
             stdout_bytes, stdout_total = stdout_result[0]
             stdout_capture.extend(stdout_bytes)
@@ -313,6 +323,17 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
 
         stdout = _decode_output(stdout_capture)
         stderr = _decode_output(stderr_capture)
+        if drain_incomplete:
+            return {
+                "ok": False,
+                "returncode": process.returncode,
+                "error": "تعذر إغلاق منافذ إخراج الأمر بعد تنظيف العمليات الفرعية",
+                "stdout": stdout,
+                "stderr": stderr,
+                "stdout_truncated": stdout_total > MAX_OUTPUT,
+                "stderr_truncated": stderr_total > MAX_OUTPUT,
+                "drain_incomplete": True,
+            }
         if timed_out:
             return {
                 "ok": False,
