@@ -5,7 +5,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from benchmark.run import build_case_messages, evaluate, load_cases, run_benchmark, run_comparison, run_tool_cycle, sanitize_endpoint
+from benchmark.run import build_case_messages, evaluate, load_cases, run_benchmark, run_comparison, run_tool_cycle, sanitize_endpoint, write_report
 
 
 class FakeHandler(BaseHTTPRequestHandler):
@@ -156,6 +156,16 @@ class BenchmarkRunnerTests(unittest.TestCase):
         case = {"checks": {"ordered_substrings": ["stage one", "stage two"]}}
         self.assertTrue(evaluate(case, {"text": "stage one then stage two", "tool_names": []})["passed"])
         self.assertFalse(evaluate(case, {"text": "stage two then stage one", "tool_names": []})["passed"])
+
+    def test_report_is_atomically_written_with_private_permissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nested" / "report.json"
+            write_report({"private": "response"}, path)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"private": "response"})
+            if __import__("os").name == "posix":
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            write_report({"updated": True}, path)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"updated": True})
 
     def test_sanitizes_credentials_and_query(self):
         self.assertEqual(
