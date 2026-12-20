@@ -1,5 +1,6 @@
 import io
 import json
+import threading
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from engine.runtime.verification_engine import (
+    _run_ffprobe,
     _validate_media_file,
     snapshot_workspace,
     verify_workspace,
@@ -25,6 +27,39 @@ def _fake_probe_process(completed):
 
 
 class MediaOutputVerificationTests(unittest.TestCase):
+    def test_ffprobe_kills_descendants_holding_pipes_after_parent_exits(self):
+        release_pipes = threading.Event()
+
+        class DescendantHeldPipe:
+            def read(self, size):
+                release_pipes.wait(timeout=5)
+                return b""
+
+            def close(self):
+                pass
+
+        process = SimpleNamespace(
+            stdout=DescendantHeldPipe(),
+            stderr=DescendantHeldPipe(),
+            pid=54321,
+            returncode=0,
+            wait=lambda timeout=None: 0,
+            kill=lambda: release_pipes.set(),
+        )
+
+        with (
+            patch("engine.runtime.verification_engine.subprocess.Popen", return_value=process),
+            patch(
+                "engine.runtime.verification_engine.os.killpg",
+                side_effect=lambda pid, sig: release_pipes.set(),
+            ) as killpg,
+        ):
+            result = _run_ffprobe(["ffprobe", "-version"])
+
+        self.assertTrue(killpg.called)
+        self.assertFalse(result["drain_incomplete"])
+        self.assertFalse(result["timed_out"])
+
     def test_valid_video_stream_and_duration_pass(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "result.mp4"
