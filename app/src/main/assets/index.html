@@ -358,7 +358,7 @@ body{background:#212121!important}
 let chats=[],current=[],currentChatId=null,attached=null,selectedAudioAttachment=null,chatBusy=false,activeChatController=null;
 const API='http://127.0.0.1:8765';
 function makeId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
-function makeRequestId(){if(crypto&&crypto.randomUUID)return crypto.randomUUID().replace(/-/g,'');return 'xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
+function makeRequestId(){if(window.crypto&&window.crypto.randomUUID)return window.crypto.randomUUID().replace(/-/g,'');return 'xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
 function save(){try{localStorage.setItem('ra7im_chats',JSON.stringify(chats));localStorage.setItem('ra7im_current',JSON.stringify({id:currentChatId,messages:current}))}catch(e){}}
 function chatTitle(m){const x=m.find(v=>v.role==='user'&&v.text);return x?(x.text.slice(0,42)+(x.text.length>42?'…':'')):'محادثة جديدة'}
 function archiveCurrent(){if(!current.length)return;const i=chats.findIndex(c=>c.id===currentChatId);const item={id:currentChatId||makeId(),title:chatTitle(current),messages:current};if(i>=0)chats[i]=item;else chats.unshift(item)}
