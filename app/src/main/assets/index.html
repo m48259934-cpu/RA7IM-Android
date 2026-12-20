@@ -367,12 +367,13 @@ async function recoverSavedChatSession(){
  const pending=[...current].reverse().find(x=>x.role==='user'&&typeof x.request_id==='string'&&x.request_id);
  if(!pending)return;
  const requestId=pending.request_id;
- let sequence=0,answerText='',question=null,activities=[],taskCards=[],terminal=false;
+ let sequence=0,answerText='',question=null,activities=[],taskCards=[],terminal=false,lastSession=null;
  try{
   for(let attempt=0;attempt<600;attempt++){
    const response=await fetch(API+'/api/chat/sessions/'+encodeURIComponent(requestId)+'?after='+sequence);
    if(!response.ok)throw Error('تعذر العثور على سجل الجلسة');
    const data=await response.json();
+   lastSession=data.session||null;
    for(const item of (Array.isArray(data.events)?data.events:[])){
     if(item.sequence<=sequence)continue;
     sequence=item.sequence;
@@ -388,11 +389,11 @@ async function recoverSavedChatSession(){
    await new Promise(resolve=>setTimeout(resolve,700));
   }
   if(!terminal)return;
-  delete pending.request_id;pending.request_state=data.session?.state||'completed';
+  delete pending.request_id;pending.request_state=lastSession?.state||'completed';
   if(answerText||activities.length)current.push({role:'assistant',text:answerText||'انتهى الطلب بعد استعادة الجلسة.',activities});
   if(question)current.push(question);
   taskCards.forEach(t=>{if(t?.task_id)current.push({type:'execution_review',task_id:String(t.task_id),skill_id:String(t.skill_id||''),skill_name:String(t.skill_name||t.skill_id||'مهارة'),state:String(t.state||'unknown'),plan_status:String(t.plan_status||'unknown'),summary:String(t.summary||''),reasons:Array.isArray(t.reasons)?t.reasons:[],stages:Array.isArray(t.stages)?t.stages:[]})});
-  if(!answerText&&!question&&!taskCards.length)current.push({role:'assistant',text:'تمت استعادة حالة الطلب: '+String(data.session?.state||'غير معروف')});
+  if(!answerText&&!question&&!taskCards.length)current.push({role:'assistant',text:'تمت استعادة حالة الطلب: '+String(lastSession?.state||'غير معروف')});
   archiveCurrent();save();render();renderHistory();
  }catch(error){
   console.warn('[RA7IM] Chat session recovery deferred:',error);
@@ -753,7 +754,7 @@ async function sendMessage(){
   if(e.name!=='AbortError'){
    let recovered=false;
    if(requestMessage?.request_id){
-    try{await recoverSession();recovered=true}catch(recoveryError){e=recoveryError}
+    try{const recoveredState=await recoverSession();delete requestMessage.request_id;requestMessage.request_state=recoveredState;save();recovered=true}catch(recoveryError){e=recoveryError}
    }
    if(!recovered){
     const message='تعذر الاتصال بالمساعد: '+e.message+'\nيمكن استعادة هذا الطلب إذا كان الخادم قد حفظ جلسته.';
