@@ -6,7 +6,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -251,7 +251,7 @@ class ExecutionController:
             if not isinstance(conversation_id, str):
                 raise ValueError("A valid conversation_id is required.")
             try:
-                if uuid4 is None or __import__("uuid").UUID(conversation_id).hex != conversation_id:
+                if uuid4 is None or UUID(conversation_id).hex != conversation_id:
                     raise ValueError("A valid conversation_id is required.")
             except (ValueError, TypeError, AttributeError) as exc:
                 raise ValueError("A valid conversation_id is required.") from exc
