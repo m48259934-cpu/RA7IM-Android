@@ -107,7 +107,14 @@ class ChatSessionPostHttpTests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertIn(self.request_id, body)
         self.assertEqual(self.agent.call_count, 1)
+        # The SSE done frame is flushed just before the handler finalizes
+        # the durable session; wait for that final write rather than racing it.
+        import time
+        deadline = time.monotonic() + 2
         session = chat_session_store.get_session(self.request_id)
+        while session["state"] == "running" and time.monotonic() < deadline:
+            time.sleep(0.01)
+            session = chat_session_store.get_session(self.request_id)
         self.assertEqual(session["state"], "completed")
         events = chat_session_store.get_events(self.request_id)
         self.assertEqual([item["event"]["type"] for item in events], ["delta", "done"])
