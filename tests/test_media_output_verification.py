@@ -46,8 +46,8 @@ class MediaOutputVerificationTests(unittest.TestCase):
                 passed, evidence = _validate_media_file(path)
             self.assertTrue(passed, evidence)
             self.assertIn("1920x1080", evidence)
-            self.assertEqual(popen.call_args.kwargs["shell"], False)
-            self.assertIn("start_new_session", popen.call_args.kwargs)
+            self.assertEqual(run.call_args.kwargs["shell"], False)
+            self.assertIn("start_new_session", run.call_args.kwargs)
 
     def test_video_without_video_stream_fails(self):
         with TemporaryDirectory() as directory:
