@@ -851,6 +851,12 @@ export default function App() {
           list_project_files: 'استعراض ملفات المشروع',
           read_uploaded_document: 'قراءة المستند المرفق',
           assess_skill_for_task: 'تحليل المهارة ومتطلباتها',
+          read_skill_source_file: 'قراءة ملفات المهارة ومراجعها',
+          read_task_skill_file: 'قراءة تعليمات المهارة وملفاتها',
+          get_execution_task: 'استعادة خطة المهمة وسجلها',
+          list_task_outputs: 'فحص الملفات الناتجة',
+          read_task_output: 'مراجعة ملف من المخرجات',
+          ask_user_question: 'طرح سؤال توضيحي عليك',
           execute_skill_stage: 'تنفيذ مرحلة من المهارة',
           verify_skill_task: 'التحقق من جودة المخرجات',
           propose_project_file_change: 'إعداد تعديل ملف المشروع للموافقة'
@@ -1570,6 +1576,21 @@ export default function App() {
                 <span className="activity-sheet-node">{step.status === 'completed' ? '✓' : step.status === 'failed' ? '!' : <i />}</span>
                 <div><b>{step.label}</b>{step.detail && <small>{step.detail}</small>}</div>
               </div>)}
+              {tasks.filter(task => task.stages?.length).slice(0, 1).map(task => {
+                const progress = Array.isArray(task.stage_progress) ? task.stage_progress : [];
+                return <React.Fragment key={'stages-' + task.task_id}>
+                  <div className="activity-sheet-section-title">مراحل خطة المهارة</div>
+                  {task.stages!.map((stage: any, index: number) => {
+                    const status = String(progress[index]?.status || 'queued');
+                    const completed = ['verified', 'completed'].includes(status);
+                    const failed = status === 'failed';
+                    return <div className={'activity-sheet-step ' + (completed ? 'completed' : failed ? 'failed' : status === 'running' ? 'running' : 'queued')} key={String(stage?.stage_id || index)}>
+                      <span className="activity-sheet-node">{completed ? '✓' : failed ? '!' : status === 'running' ? <i /> : index + 1}</span>
+                      <div><b>{String(stage?.title || stage?.name || stage?.description || ('المرحلة ' + (index + 1)))}</b><small>{completed ? 'اكتملت وتم التحقق منها' : failed ? 'تحتاج إلى مراجعة' : status === 'running' ? 'قيد التنفيذ' : 'بانتظار التنفيذ'}</small></div>
+                    </div>;
+                  })}
+                </React.Fragment>;
+              })}
               {busy && <div className="activity-sheet-thinking"><i /><i /><i /> RA7IM يواصل العمل...</div>}
             </div>
           </section>
