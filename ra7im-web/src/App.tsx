@@ -1578,7 +1578,7 @@ export default function App() {
               </div>)}
               {tasks.filter(task => task.stages?.length).slice(0, 1).map(task => {
                 const progress = Array.isArray(task.stage_progress) ? task.stage_progress : [];
-                return <React.Fragment key={'stages-' + task.task_id}>
+                return <div className="activity-sheet-stage-group" key={'stages-' + task.task_id}>
                   <div className="activity-sheet-section-title">مراحل خطة المهارة</div>
                   {task.stages!.map((stage: any, index: number) => {
                     const status = String(progress[index]?.status || 'queued');
@@ -1589,7 +1589,7 @@ export default function App() {
                       <div><b>{String(stage?.title || stage?.name || stage?.description || ('المرحلة ' + (index + 1)))}</b><small>{completed ? 'اكتملت وتم التحقق منها' : failed ? 'تحتاج إلى مراجعة' : status === 'running' ? 'قيد التنفيذ' : 'بانتظار التنفيذ'}</small></div>
                     </div>;
                   })}
-                </React.Fragment>;
+                </div>;
               })}
               {busy && <div className="activity-sheet-thinking"><i /><i /><i /> RA7IM يواصل العمل...</div>}
             </div>
