@@ -893,3 +893,51 @@ html,body,#root,.app-shell,.main-panel{background:#1b1b1b!important;color:#e8e7e
   .ra7im-keyboard-active .composer-wrap{padding-bottom:8px!important}
   .ra7im-keyboard-active .conversation{scroll-padding-bottom:12px}
 }
+
+
+/* Claude-inspired skill execution timeline and bottom-sheet summary. */
+.claude-activity{width:min(860px,calc(100% - 60px));margin:8px auto 18px;border:1px solid #3c3c39;border-radius:15px;background:#242422;overflow:hidden}
+.claude-activity-trigger{width:100%;min-height:66px;display:flex;align-items:center;gap:12px;padding:11px 14px;border:0;background:transparent;color:#ecebe6;text-align:right;cursor:pointer}
+.claude-activity-trigger:active{background:#30302d}
+.claude-activity-indicator{width:34px;height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:center;gap:3px;border:1px solid #4a4944;border-radius:11px;background:#2d2d2a;color:#9fd9bd;font-size:15px}
+.claude-activity-indicator i,.activity-sheet-thinking i{width:5px;height:5px;border-radius:50%;background:#e38b6f;animation:claude-step-pulse .9s ease-in-out infinite}
+.claude-activity-indicator i:nth-child(2),.activity-sheet-thinking i:nth-child(2){animation-delay:.14s}
+.claude-activity-indicator i:nth-child(3),.activity-sheet-thinking i:nth-child(3){animation-delay:.28s}
+.claude-activity-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.claude-activity-copy b{font-size:13px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.claude-activity-copy small{color:#999891;font-size:11px}
+.claude-activity-chevron{font-size:25px;color:#aaa9a2;line-height:1}
+.claude-activity-recent{display:flex;flex-direction:column;gap:0;padding:0 18px 12px 60px}
+.claude-activity-mini{display:flex;align-items:center;gap:9px;min-height:25px;color:#c9c8c1;font-size:11px;line-height:1.5}
+.claude-activity-mini>span{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#55554f}
+.claude-activity-mini.completed>span{background:#7cba9b}
+.claude-activity-mini.running>span{background:#e38b6f;box-shadow:0 0 0 4px #e38b6f18}
+.claude-activity-mini.failed>span{background:#e17d7d}
+.activity-sheet-backdrop{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:#0009;backdrop-filter:blur(3px);animation:fade .16s ease}
+.activity-sheet{width:min(760px,100%);max-height:min(88dvh,900px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #3c3c39;border-bottom:0;border-radius:28px 28px 0 0;background:#20201e;color:#f0efe9;box-shadow:0 -16px 55px #0006;animation:claude-sheet-in .22s cubic-bezier(.2,.8,.2,1)}
+.activity-sheet-handle{width:58px;height:5px;flex:0 0 5px;margin:10px auto 4px;border-radius:8px;background:#55554f}
+.activity-sheet-header{height:61px;flex:0 0 61px;display:grid;grid-template-columns:48px 1fr 48px;align-items:center;padding:0 15px;border-bottom:1px solid #ffffff0c;text-align:center}
+.activity-sheet-header b{font-size:17px;font-weight:650}
+.activity-sheet-header button{width:40px;height:40px;border:0;background:transparent;color:#eee;font-size:29px;font-weight:300}
+.activity-sheet-scroll{overflow:auto;padding:18px 22px max(28px,env(safe-area-inset-bottom));overscroll-behavior:contain}
+.activity-sheet-step{position:relative;display:flex;gap:15px;min-height:76px;padding:0 0 22px;color:#d8d7d0}
+.activity-sheet-step:before{content:"";position:absolute;top:34px;bottom:0;right:16px;width:1px;background:#44443f}
+.activity-sheet-step:last-of-type:before{display:none}
+.activity-sheet-node{position:relative;z-index:1;width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border:1px solid #494943;border-radius:11px;background:#252522;color:#a6a59d;font-size:14px}
+.activity-sheet-step.completed .activity-sheet-node{color:#9bd0ae;border-color:#526858}
+.activity-sheet-step.failed .activity-sheet-node{color:#e78d8d;border-color:#754c4c}
+.activity-sheet-step.running .activity-sheet-node i{width:8px;height:8px;border-radius:50%;background:#e38b6f;box-shadow:0 0 0 5px #e38b6f20;animation:claude-step-pulse .9s infinite}
+.activity-sheet-step>div{flex:1;min-width:0;padding:2px 0 0;font-size:14px;line-height:1.7}
+.activity-sheet-step b{font-weight:560}
+.activity-sheet-step small{display:block;margin-top:4px;color:#aaa99f;font-size:11px}
+.activity-sheet-thinking{display:flex;align-items:center;gap:7px;padding:8px 0 12px 49px;color:#aaa99f;font-size:12px}
+.activity-sheet-thinking i{display:inline-block}
+@keyframes claude-step-pulse{0%,100%{opacity:.4;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+@keyframes claude-sheet-in{from{opacity:.5;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:760px){.claude-activity{width:calc(100% - 24px);margin:7px auto 14px}.claude-activity-trigger{min-height:62px;padding:9px 11px}.claude-activity-recent{padding-right:58px;padding-left:13px}.activity-sheet{max-height:88dvh}.activity-sheet-scroll{padding:16px 18px max(28px,env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){.claude-activity-indicator i,.activity-sheet-thinking i,.activity-sheet-step.running .activity-sheet-node i{animation:none}}
+
+.activity-sheet-section-title{margin:8px 0 16px;padding:13px 0 8px;border-top:1px solid #ffffff10;color:#aaa99f;font-size:12px;font-weight:650}
+.activity-sheet-stage-group{display:block}
+.activity-sheet-step.queued .activity-sheet-node{color:#85847d;border-style:dashed}
+.activity-sheet-step.queued>div small{color:#85847d}
