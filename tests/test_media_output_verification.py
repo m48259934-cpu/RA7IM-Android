@@ -1,3 +1,4 @@
+import io
 import json
 import unittest
 from pathlib import Path
@@ -10,6 +11,17 @@ from engine.runtime.verification_engine import (
     snapshot_workspace,
     verify_workspace,
 )
+
+
+def _fake_probe_process(completed):
+    return SimpleNamespace(
+        stdout=io.BytesIO(completed.stdout.encode("utf-8")),
+        stderr=io.BytesIO(completed.stderr.encode("utf-8")),
+        pid=12345,
+        returncode=completed.returncode,
+        wait=lambda timeout=None: completed.returncode,
+        kill=lambda: None,
+    )
 
 
 class MediaOutputVerificationTests(unittest.TestCase):
@@ -29,13 +41,13 @@ class MediaOutputVerificationTests(unittest.TestCase):
             )
             with (
                 patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
-                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed) as run,
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)) as run,
             ):
                 passed, evidence = _validate_media_file(path)
             self.assertTrue(passed, evidence)
             self.assertIn("1920x1080", evidence)
-            self.assertEqual(run.call_args.kwargs["shell"], False)
-            self.assertEqual(run.call_args.kwargs["timeout"], 20)
+            self.assertEqual(popen.call_args.kwargs["shell"], False)
+            self.assertIn("start_new_session", popen.call_args.kwargs)
 
     def test_video_without_video_stream_fails(self):
         with TemporaryDirectory() as directory:
@@ -51,7 +63,7 @@ class MediaOutputVerificationTests(unittest.TestCase):
             )
             with (
                 patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
-                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)),
             ):
                 passed, evidence = _validate_media_file(path)
             self.assertFalse(passed)
@@ -75,7 +87,7 @@ class MediaOutputVerificationTests(unittest.TestCase):
             )
             with (
                 patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
-                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)),
             ):
                 passed, evidence = _validate_media_file(path)
             self.assertFalse(passed)
@@ -92,7 +104,7 @@ class MediaOutputVerificationTests(unittest.TestCase):
             )
             with (
                 patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
-                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)),
             ):
                 report = verify_workspace(root, baseline)
             format_check = next(
@@ -120,11 +132,29 @@ class MediaOutputVerificationTests(unittest.TestCase):
             )
             with (
                 patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
-                patch("engine.runtime.verification_engine.subprocess.run", return_value=completed),
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)),
             ):
                 passed, evidence = _validate_media_file(path)
             self.assertTrue(passed, evidence)
             self.assertIn("48000 Hz", evidence)
+
+
+    def test_ffprobe_stdout_is_bounded_and_truncated_json_fails_closed(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "result.mp4"
+            path.write_bytes(b"synthetic media")
+            completed = SimpleNamespace(
+                returncode=0,
+                stdout='{"format":{"duration":"5"},"streams":[]}' + (" " * (1024 * 1024)),
+                stderr="",
+            )
+            with (
+                patch("engine.runtime.verification_engine.shutil.which", return_value="/usr/bin/ffprobe"),
+                patch("engine.runtime.verification_engine.subprocess.Popen", return_value=_fake_probe_process(completed)),
+            ):
+                passed, evidence = _validate_media_file(path)
+            self.assertFalse(passed)
+            self.assertIn("exceeded the 1 MiB", evidence)
 
 
 if __name__ == "__main__":
