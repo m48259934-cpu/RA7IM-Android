@@ -1,6 +1,8 @@
 """Enforce visual review of rendered scene previews before video rendering."""
 
 from pathlib import Path, PurePosixPath
+import hashlib
+import hmac
 
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -170,11 +172,29 @@ def require_visual_review(task_id, stage_id, plan, inspected_images, workspace=N
     expected = required_preview_for_video_stage(plan, stage_id, workspace=workspace)
     if expected is None:
         return {"required": False, "passed": True, "paths": []}
-    reviewed = inspected_images.get(task_id, set())
-    missing = [path for path in expected if path not in reviewed]
+    reviewed = inspected_images.get(task_id, {})
+    if not isinstance(reviewed, dict):
+        raise PermissionError("سجل مراجعة الصور غير صالح؛ أعد فحص المعاينة")
+    root = Path(workspace).resolve(strict=True) if workspace is not None else None
+    missing = []
+    for relative in expected:
+        expected_digest = reviewed.get(relative)
+        target = root / relative if root is not None else None
+        if (
+            not isinstance(expected_digest, str)
+            or len(expected_digest) != 64
+            or target is None
+            or target.is_symlink()
+            or not target.is_file()
+        ):
+            missing.append(relative)
+            continue
+        current_digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        if not hmac.compare_digest(current_digest, expected_digest):
+            missing.append(relative)
     if missing:
         raise PermissionError(
-            "يجب فحص جميع صور المعاينة باستخدام inspect_task_image قبل إنتاج الفيديو: "
+            "تغيرت صورة المعاينة أو لم تُفحص نسختها الحالية؛ أعد فحص الصور قبل إنتاج الفيديو: "
             + ", ".join(missing[:20])
         )
-    return {"required": True, "passed": True, "paths": expected}
+    return {"required": True, "passed": True, "paths": expected, "content_bound": True}
