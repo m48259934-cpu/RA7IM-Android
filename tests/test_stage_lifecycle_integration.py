@@ -163,6 +163,31 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(final_task["state"], "completed")
 
 
+    def test_verified_stage_cannot_be_replayed_after_lost_agent_response(self):
+        first = execute_single_stage(
+            self.task_id, self.plan, "stage-1", self.controller,
+            self.runner, self.workspace, snapshot_workspace,
+        )
+        self.assertTrue(first["ok"])
+
+        replay_calls = []
+
+        def replay_runner(*args, **kwargs):
+            replay_calls.append((args, kwargs))
+            return {"ok": True, "returncode": 0}
+
+        with self.assertRaisesRegex(ValueError, "Only a queued stage can start"):
+            execute_single_stage(
+                self.task_id, self.plan, "stage-1", self.controller,
+                replay_runner, self.workspace, snapshot_workspace,
+            )
+
+        self.assertEqual(replay_calls, [])
+        self.assertEqual(
+            self.controller.get_task(self.task_id)["stage_progress"][0]["status"],
+            "verified",
+        )
+
     def test_command_start_rejects_manifest_tampering(self):
         self.controller.record_stage_started(self.task_id, "stage-1")
         forged = dict(self.manifest[0])
