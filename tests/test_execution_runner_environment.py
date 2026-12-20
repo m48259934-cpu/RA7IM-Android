@@ -221,6 +221,61 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
                 payload,
             )
 
+    def test_stdout_write_failure_terminates_process_immediately(self):
+        class FailingWriter:
+            def write(self, chunk):
+                raise OSError("disk full")
+
+            def flush(self):
+                pass
+
+            def close(self):
+                pass
+
+        killed = threading.Event()
+
+        class RunningProcess:
+            stdout = io.BytesIO(b"output")
+            stderr = io.BytesIO(b"")
+            pid = 12345
+            returncode = -9
+
+            def wait(self, timeout=None):
+                if timeout is None:
+                    return self.returncode
+                if killed.wait(timeout=timeout):
+                    return self.returncode
+                raise subprocess.TimeoutExpired("python", timeout)
+
+        process = RunningProcess()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            (workspace / "skill").mkdir(parents=True)
+            (workspace / "outputs").mkdir()
+            user_home = root / "user-home"
+            user_home.mkdir()
+            with (
+                patch("engine.runtime.execution_runner.get_workspace", return_value=workspace),
+                patch("engine.runtime.execution_runner.shutil.which", return_value="/usr/bin/python"),
+                patch("engine.runtime.execution_runner.Path.home", return_value=user_home),
+                patch("engine.runtime.execution_runner.subprocess.Popen", return_value=process),
+                patch("pathlib.Path.open", return_value=FailingWriter()),
+                patch("engine.runtime.execution_runner._terminate_process_group",
+                      side_effect=lambda proc: killed.set()) as terminate,
+            ):
+                started = time.monotonic()
+                result = run_skill_command(
+                    "task", ["python", "-c", "pass"], cwd="skill",
+                    timeout=30, stdout_path="outputs/render.log",
+                )
+                elapsed = time.monotonic() - started
+
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("drain_error"))
+        self.assertTrue(terminate.called)
+        self.assertLess(elapsed, 1)
+
     def test_stdout_write_failure_fails_command_closed(self):
         class FailingWriter:
             def write(self, chunk):
