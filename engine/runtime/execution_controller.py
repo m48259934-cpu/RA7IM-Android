@@ -805,25 +805,44 @@ class ExecutionController:
                 )
 
     def record_stage_started(self, task_id, stage_id):
+        # Use the database row as the source of truth. The in-process RLock
+        # cannot coordinate two server/controller instances sharing SQLite.
+        # BEGIN IMMEDIATE serializes competing stage-start claims across them.
         with self._lock:
-            task = self._get_task(task_id)
-            if task.get("state") != "running":
-                raise ValueError("Task is not running")
+            with self._connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute(
+                    "SELECT payload FROM execution_tasks WHERE task_id = ?",
+                    (str(task_id),),
+                ).fetchone()
+                if row is None:
+                    raise KeyError("Execution task not found.")
+                task = json.loads(row["payload"])
+                if not isinstance(task, dict) or task.get("task_id") != str(task_id):
+                    raise ValueError("Persisted execution task is invalid")
+                if task.get("state") != "running":
+                    raise ValueError("Task is not running")
 
-            stage = self._get_stage_progress_entry(task, stage_id)
-            self._validate_stage_dependencies(task, stage_id)
+                stage = self._get_stage_progress_entry(task, stage_id)
+                self._validate_stage_dependencies(task, stage_id)
+                if stage.get("status") != "queued":
+                    raise ValueError("Only a queued stage can start")
 
-            if stage.get("status") != "queued":
-                raise ValueError("Only a queued stage can start")
-
-            stage["status"] = "running"
-            stage["started_at"] = _now()
-            self._event(task, "stage_started", {
-                "stage_id": stage_id,
-                "order": stage.get("order"),
-            })
-            self._persist_task(task)
-            return deepcopy(stage)
+                stage["status"] = "running"
+                stage["started_at"] = _now()
+                self._event(task, "stage_started", {
+                    "stage_id": stage_id,
+                    "order": stage.get("order"),
+                })
+                payload = json.dumps(
+                    task, ensure_ascii=False, separators=(",", ":")
+                )
+                db.execute(
+                    "UPDATE execution_tasks SET payload = ?, updated_at = ? WHERE task_id = ?",
+                    (payload, task["updated_at"], str(task_id)),
+                )
+                self._tasks[str(task_id)] = task
+                return deepcopy(stage)
 
     def record_stage_result(self, task_id, stage_id, result):
         if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
