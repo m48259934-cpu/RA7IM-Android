@@ -146,6 +146,14 @@ def _drain_bounded(stream, limit, destination=None):
     return bytes(captured), total
 
 
+def _drain_to_result(stream, limit, destination, result, errors):
+    """Run a drain in a thread while reporting failures to the caller."""
+    try:
+        result.append(_drain_bounded(stream, limit, destination))
+    except Exception as exc:
+        errors.append(f"{type(exc).__name__}: {str(exc)[:500]}")
+
+
 def _decode_output(data):
     return data.decode("utf-8", errors="replace")
 
@@ -276,16 +284,15 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
 
         stdout_result = []
         stderr_result = []
+        drain_errors = []
         stdout_thread = threading.Thread(
-            target=lambda: stdout_result.append(
-                _drain_bounded(process.stdout, MAX_OUTPUT, stdout_stream)
-            ),
+            target=_drain_to_result,
+            args=(process.stdout, MAX_OUTPUT, stdout_stream, stdout_result, drain_errors),
             daemon=True,
         )
         stderr_thread = threading.Thread(
-            target=lambda: stderr_result.append(
-                _drain_bounded(process.stderr, MAX_OUTPUT)
-            ),
+            target=_drain_to_result,
+            args=(process.stderr, MAX_OUTPUT, None, stderr_result, drain_errors),
             daemon=True,
         )
         stdout_thread.start()
@@ -323,6 +330,17 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
 
         stdout = _decode_output(stdout_capture)
         stderr = _decode_output(stderr_capture)
+        if drain_errors:
+            return {
+                "ok": False,
+                "returncode": process.returncode,
+                "error": "فشل تصريف مخرجات الأمر: " + "; ".join(drain_errors)[:1000],
+                "stdout": stdout,
+                "stderr": stderr,
+                "stdout_truncated": stdout_total > MAX_OUTPUT,
+                "stderr_truncated": stderr_total > MAX_OUTPUT,
+                "drain_error": True,
+            }
         if drain_incomplete:
             return {
                 "ok": False,
