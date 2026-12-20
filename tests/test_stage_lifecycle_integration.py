@@ -164,6 +164,29 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(final_task["state"], "completed")
 
 
+
+    def test_stage_start_claim_is_atomic_across_controller_instances(self):
+        # Simulate two server workers that loaded the same queued task before
+        # either worker attempted to start the stage.
+        second_controller = ExecutionController(self.controller._db_path)
+        self.assertEqual(
+            second_controller.get_task(self.task_id)["stage_progress"][0]["status"],
+            "queued",
+        )
+
+        first_claim = self.controller.record_stage_started(
+            self.task_id, "stage-1"
+        )
+        self.assertEqual(first_claim["status"], "running")
+
+        with self.assertRaisesRegex(ValueError, "Only a queued stage can start"):
+            second_controller.record_stage_started(self.task_id, "stage-1")
+
+        persisted = ExecutionController(self.controller._db_path)
+        task = persisted.get_task(self.task_id)
+        self.assertEqual(task["stage_progress"][0]["status"], "failed")
+        self.assertFalse(task["execution_authorized"])
+
     def test_command_start_rejects_manifest_tampering(self):
         self.controller.record_stage_started(self.task_id, "stage-1")
         forged = dict(self.manifest[0])
