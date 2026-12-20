@@ -248,6 +248,9 @@ def _validate_media_file(path):
             return False, "ffprobe timed out while verifying the media output"
         if result.get("drain_incomplete"):
             return False, "ffprobe output pipes did not close after process cleanup"
+        if result.get("drain_error"):
+            detail = "; ".join(result.get("drain_errors", []))
+            return False, f"ffprobe output could not be drained safely: {detail[:300]}"
         if result["stdout_truncated"]:
             return False, "ffprobe output exceeded the 1 MiB safety limit"
         if result["returncode"] != 0:
@@ -322,6 +325,9 @@ def _probe_media_metadata(path):
             return False, "ffprobe timed out while verifying media synchronization"
         if result.get("drain_incomplete"):
             return False, "ffprobe output pipes did not close after process cleanup"
+        if result.get("drain_error"):
+            detail = "; ".join(result.get("drain_errors", []))
+            return False, f"ffprobe output could not be drained safely: {detail[:300]}"
         if result["stdout_truncated"]:
             return False, "ffprobe output exceeded the 1 MiB safety limit"
         if result["returncode"] != 0:
