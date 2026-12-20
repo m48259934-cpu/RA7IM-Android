@@ -2621,12 +2621,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
 
                 def emit(event):
-                    if chat_session is not None:
-                        append_event(request_id, event)
-                    packet = ("data: " + json.dumps(
+                    sequence = append_event(request_id, event) if chat_session is not None else None
+                    packet_text = ""
+                    if sequence is not None:
+                        packet_text += "id: " + str(sequence) + "\n"
+                    packet_text += "data: " + json.dumps(
                         event, ensure_ascii=False, separators=(",", ":")
-                    ) + "\n\n").encode("utf-8")
-                    self.wfile.write(packet)
+                    ) + "\n\n"
+                    self.wfile.write(packet_text.encode("utf-8"))
                     self.wfile.flush()
 
                 try:
