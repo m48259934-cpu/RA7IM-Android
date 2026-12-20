@@ -176,6 +176,32 @@ def get_events(request_id, after_sequence=0, limit=500, db_path=None):
     } for row in rows]
 
 
+
+def recover_interrupted_sessions(db_path=None):
+    """Mark requests left running by a previous server process as interrupted."""
+    now = int(time() * 1000)
+    message = "انقطع الخادم قبل اكتمال الطلب؛ لا تعِد تنفيذ الأدوات تلقائيًا."
+    with _database(db_path) as db:
+        rows = db.execute(
+            "SELECT request_id, next_sequence FROM chat_sessions WHERE state='running'"
+        ).fetchall()
+        for row in rows:
+            event = json.dumps(
+                {"type": "error", "error": message},
+                ensure_ascii=False, separators=(",", ":"),
+            )
+            db.execute("""
+                INSERT INTO chat_session_events(request_id, sequence, event_json, created_at)
+                VALUES(?,?,?,?)
+            """, (row["request_id"], row["next_sequence"], event, now))
+            db.execute("""
+                UPDATE chat_sessions
+                SET state='failed', error=?, next_sequence=?, updated_at=?
+                WHERE request_id=? AND state='running'
+            """, (message, row["next_sequence"] + 1, now, row["request_id"]))
+    return len(rows)
+
+
 def finish_session(request_id, state="completed", error=None, db_path=None):
     if not _valid_id(request_id) or state not in TERMINAL_STATES:
         raise ValueError("Invalid terminal chat session state")
