@@ -4,6 +4,8 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
+import signal
 from pathlib import Path
 
 from engine.runtime.skill_workspace import get_workspace
@@ -122,6 +124,47 @@ def _add_termux_runtime_environment(env):
             pass
 
 
+
+def _drain_bounded(stream, limit, destination=None):
+    """Drain a child pipe fully while retaining/writing no more than limit bytes."""
+    captured = bytearray()
+    total = 0
+    try:
+        while True:
+            chunk = stream.read(64 * 1024)
+            if not chunk:
+                break
+            remaining = max(0, limit - total)
+            if remaining:
+                kept = chunk[:remaining]
+                captured.extend(kept)
+                if destination is not None:
+                    destination.write(kept)
+                total += len(kept)
+    finally:
+        stream.close()
+    return bytes(captured), total
+
+
+def _decode_output(data):
+    return data.decode("utf-8", errors="replace")
+
+
+def _terminate_process_group(process):
+    """Stop the complete command process group, not only its direct parent."""
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    except ProcessLookupError:
+        pass
+    except OSError:
+        try:
+            process.kill()
+        except OSError:
+            pass
+
 def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=None):
     workspace = get_workspace(task_id)
 
@@ -207,62 +250,103 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=Non
 
     command = [resolved_executable, *argv[1:]]
     stdout_stream = None
+    stdout_capture = bytearray()
+    stderr_capture = bytearray()
+    stdout_total = 0
+    stderr_total = 0
+    timed_out = False
+    stdout_thread = None
+    stderr_thread = None
 
     try:
         if stdout_path is not None:
             target = _safe_stdout_target(workspace, stdout_path)
-            stdout_stream = target.open("x", encoding="utf-8", newline="")
-        result = subprocess.run(
+            stdout_stream = target.open("xb")
+
+        process = subprocess.Popen(
             command,
             cwd=str(workdir),
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
             shell=False,
-            check=False,
+            start_new_session=(os.name == "posix"),
         )
 
-        stdout = result.stdout or ""
-        stderr = result.stderr or ""
+        stdout_result = []
+        stderr_result = []
+        stdout_thread = threading.Thread(
+            target=lambda: stdout_result.append(
+                _drain_bounded(process.stdout, MAX_OUTPUT, stdout_stream)
+            ),
+            daemon=True,
+        )
+        stderr_thread = threading.Thread(
+            target=lambda: stderr_result.append(
+                _drain_bounded(process.stderr, MAX_OUTPUT)
+            ),
+            daemon=True,
+        )
+        stdout_thread.start()
+        stderr_thread.start()
+
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            _terminate_process_group(process)
+            process.wait()
+
+        stdout_thread.join()
+        stderr_thread.join()
+        if stdout_result:
+            stdout_bytes, stdout_total = stdout_result[0]
+            stdout_capture.extend(stdout_bytes)
+        if stderr_result:
+            stderr_bytes, stderr_total = stderr_result[0]
+            stderr_capture.extend(stderr_bytes)
+
         if stdout_stream is not None:
-            stdout_stream.write(stdout)
             stdout_stream.flush()
             stdout_stream.close()
             stdout_stream = None
 
+        stdout = _decode_output(stdout_capture)
+        stderr = _decode_output(stderr_capture)
+        if timed_out:
+            return {
+                "ok": False,
+                "returncode": None,
+                "error": "انتهت مهلة تنفيذ الأمر",
+                "stdout": stdout,
+                "stderr": stderr,
+                "stdout_truncated": stdout_total >= MAX_OUTPUT,
+                "stderr_truncated": stderr_total >= MAX_OUTPUT,
+            }
+
         return {
-            "ok": result.returncode == 0,
-            "returncode": result.returncode,
-            "stdout": stdout[:MAX_OUTPUT],
-            "stderr": stderr[:MAX_OUTPUT],
-            "stdout_truncated": len(stdout) > MAX_OUTPUT,
-            "stderr_truncated": len(stderr) > MAX_OUTPUT,
+            "ok": process.returncode == 0,
+            "returncode": process.returncode,
+            "stdout": stdout,
+            "stderr": stderr,
+            "stdout_truncated": stdout_total >= MAX_OUTPUT,
+            "stderr_truncated": stderr_total >= MAX_OUTPUT,
             "cwd": str(workdir.relative_to(workspace)),
             "command": argv,
             "stdout_path": stdout_path,
         }
 
-    except subprocess.TimeoutExpired as exc:
-        partial = exc.stdout or ""
-        if isinstance(partial, bytes):
-            partial = partial.decode("utf-8", errors="replace")
+    except OSError as exc:
         if stdout_stream is not None:
-            stdout_stream.write(partial)
-            stdout_stream.flush()
             stdout_stream.close()
             stdout_stream = None
         return {
             "ok": False,
             "returncode": None,
-            "error": "انتهت مهلة تنفيذ الأمر",
-            "stdout": str(exc.stdout or "")[:MAX_OUTPUT],
-            "stderr": str(exc.stderr or "")[:MAX_OUTPUT],
+            "error": str(exc)[:2000],
         }
+
     except OSError as exc:
         if stdout_stream is not None:
             stdout_stream.close()
