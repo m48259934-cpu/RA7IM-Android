@@ -1452,7 +1452,11 @@ class Handler(BaseHTTPRequestHandler):
             )
 
             if existing_task is None:
-                task = controller.create_task(skill_id.strip(), conversation_id=conversation_id)
+                task = (
+                    controller.create_task(skill_id.strip())
+                    if conversation_id is None
+                    else controller.create_task(skill_id.strip(), conversation_id=conversation_id)
+                )
                 task_id = task["task_id"]
                 controller.transition(task_id, "analyzing")
                 controller.transition(task_id, "checking")
