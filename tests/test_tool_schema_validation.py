@@ -102,5 +102,30 @@ class ToolSchemaValidationTests(unittest.TestCase):
         self.assertEqual(result["skill_id"], "demo")
 
 
+    def test_accepts_verified_agent_stage_completion_arguments(self):
+        result = validate_tool_arguments(
+            "complete_agent_stage",
+            {
+                "task_id": "a" * 32,
+                "stage_id": "stage_001",
+                "summary": "Collected the user's required video settings.",
+                "artifacts": ["work/script.txt"],
+            },
+        )
+        self.assertEqual(result["stage_id"], "stage_001")
+        self.assertEqual(result["artifacts"], ["work/script.txt"])
+
+    def test_agent_stage_completion_rejects_unknown_arguments(self):
+        with self.assertRaises(ValueError):
+            validate_tool_arguments(
+                "complete_agent_stage",
+                {
+                    "task_id": "a" * 32,
+                    "stage_id": "stage_001",
+                    "summary": "Done",
+                    "run_shell": True,
+                },
+            )
+
 if __name__ == "__main__":
     unittest.main()

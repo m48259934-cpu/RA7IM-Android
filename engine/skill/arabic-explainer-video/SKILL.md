@@ -28,7 +28,7 @@ Make a folder `work/` next to the audio.
 
 ### 1. Transcribe
 ```
-python scripts/transcribe.py <audio> --out work/transcript.json --lang ar
+python scripts/transcribe.py voice.mp3 --out work/transcript.json --lang ar
 ```
 Produces `segments`, `words` (with timestamps) and `work/envelope.json` (narration loudness, used for lip-sync). Read the transcript fully and fix mishearings in the text, keeping timings.
 
@@ -59,13 +59,13 @@ Once: copy `assets/runtime.js`, `assets/components.js`, `assets/fx.js` into `wor
 
 ### 5. Preview, then fix
 ```
-python scripts/render.py work/scenes.json --audio <audio> --preview
+python scripts/render.py work/scenes.json --audio voice.mp3 --preview
 ```
 Writes `work/preview/<id>.png` per scene and `t_<a>_<b>_<type>.png` showing each transition at its midpoint. View them all. Check against the quality bar and style guide, fix, re-preview. Do not run the full render before this passes.
 
 ### 6. Render
 ```
-python scripts/render.py work/scenes.json --audio <audio> --out <name>.mp4 [--quality lite] [--music bg.mp3 --music-vol 0.12]
+python scripts/render.py work/scenes.json --audio voice.mp3 --out video.mp4
 ```
 Frames are captured by seeking, transitions are composed in the master page, sound effects are synthesized and mixed under the narration, and music (if given) ducks automatically when the narrator speaks. Rendering is slow; tell the user and print progress. Use only music the user supplied or royalty-free tracks they confirm; never include copyrighted music.
 

@@ -287,6 +287,20 @@ def _extract_skill_document_references(content, source_path):
     )
     candidates.extend(match.group(1) for match in path_pattern.finditer(content))
 
+    # Resolve common local example/template files relative to the document
+    # that mentions them, even when the author omits the directory.
+    bare_example_pattern = re.compile(
+        r"(?<![A-Za-z0-9_./-])"
+        r"((?:example|sample|template)(?:[-_][A-Za-z0-9_-]+)?"
+        r"\.(?:json|yaml|yml|toml|md|txt))"
+        r"(?![A-Za-z0-9_.-])",
+        re.IGNORECASE,
+    )
+    candidates.extend(
+        match.group(1)
+        for match in bare_example_pattern.finditer(content)
+    )
+
     references = []
     seen = set()
     for target in candidates:
@@ -557,7 +571,8 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         # plus final verification) and the agent would execute them before it
         # has reviewed the previous tool result.
         control_tool_names = {
-            "execute_skill_stage", "verify_skill_task", "ask_user_question"
+            "execute_skill_stage", "complete_agent_stage", "revise_task_file",
+            "verify_skill_task", "ask_user_question"
         }
         control_calls = [
             call for call in calls
@@ -573,9 +588,10 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     "ok": False,
                     "error": (
                         "يجب استدعاء أدوات التحكم ask_user_question و"
-                        "execute_skill_stage وverify_skill_task كلٌّ بمفرده "
-                        "في رسالة أدوات مستقلة. لا تخلط سؤال المستخدم أو "
-                        "تنفيذ مرحلة مع استدعاءات أدوات أخرى."
+                        "execute_skill_stage وcomplete_agent_stage وrevise_task_file و"
+                        "verify_skill_task كلٌّ بمفرده في رسالة أدوات مستقلة. "
+                        "لا تخلط سؤال المستخدم أو تنفيذ مرحلة أو مراجعة ملف "
+                        "مع استدعاءات أدوات أخرى."
                     )
                 }
                 emit({"type": "tool_start", "name": name or "tool"})
@@ -600,6 +616,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
             raw_arguments = function.get("arguments", "{}")
             emit({"type": "tool_start", "name": name or "tool"})
 
+            tool_vision_content = None
             try:
                 if not isinstance(call_id, str) or not call_id:
                     raise ValueError("Missing tool call ID")
@@ -676,6 +693,18 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                         ):
                             task_cards.append(card)
 
+                if name == "inspect_task_image" and isinstance(result, dict):
+                    image_url = result.pop("_vision_image_url", None)
+                    if not isinstance(image_url, str) or not image_url.startswith("data:image/"):
+                        raise ValueError("Task image inspection did not return a valid image")
+                    tool_vision_content = [
+                        {"type": "text", "text": json.dumps(
+                            {"ok": True, "result": result,
+                             "instruction": "Inspect the attached task preview image visually. Report concrete visual issues and compare them with the skill requirements."},
+                            ensure_ascii=False
+                        )},
+                        {"type": "image_url", "image_url": {"url": image_url}},
+                    ]
                 output = {"ok": True, "result": result}
 
             except Exception as exc:
@@ -693,7 +722,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
             history.append({
                 "role": "tool",
                 "tool_call_id": call_id,
-                "content": serialized
+                "content": tool_vision_content if output.get("ok") and tool_vision_content else serialized
             })
 
         # Add untrusted skill documents only after every tool result in this batch.

@@ -51,14 +51,15 @@ def _now():
 class ExecutionController:
     """Persistent task tracking and approvals without code execution."""
 
-    def __init__(self, db_path=None):
+    def __init__(self, db_path=None, recover_interrupted=False):
         self._tasks = {}
+        self._persisted_payloads = {}
         self._lock = RLock()
         self._db_path = Path(db_path) if db_path else DB_PATH
 
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize_database()
-        self._restore_tasks()
+        self._restore_tasks(recover_interrupted=recover_interrupted)
 
     def _connect(self):
         connection = sqlite3.connect(
@@ -84,29 +85,63 @@ class ExecutionController:
             """)
 
     def _persist_task(self, task):
+        """Persist with compare-and-swap so stale workers cannot overwrite newer state."""
+        task_id = task["task_id"]
         payload = json.dumps(
             task,
             ensure_ascii=False,
             separators=(",", ":"),
         )
+        expected_payload = self._persisted_payloads.get(task_id)
 
         with self._connect() as db:
-            db.execute(
-                """
-                INSERT INTO execution_tasks(task_id, payload, updated_at)
-                VALUES (?, ?, ?)
-                ON CONFLICT(task_id) DO UPDATE SET
-                    payload = excluded.payload,
-                    updated_at = excluded.updated_at
-                """,
-                (
-                    task["task_id"],
-                    payload,
-                    task["updated_at"],
-                ),
-            )
+            db.execute("BEGIN IMMEDIATE")
+            if expected_payload is None:
+                try:
+                    db.execute(
+                        """
+                        INSERT INTO execution_tasks(task_id, payload, updated_at)
+                        VALUES (?, ?, ?)
+                        """,
+                        (task_id, payload, task["updated_at"]),
+                    )
+                except sqlite3.IntegrityError:
+                    row = db.execute(
+                        "SELECT payload FROM execution_tasks WHERE task_id = ?",
+                        (task_id,),
+                    ).fetchone()
+                    if row is not None:
+                        latest = json.loads(row["payload"])
+                        self._tasks[task_id] = latest
+                        self._persisted_payloads[task_id] = row["payload"]
+                    raise RuntimeError(
+                        "Task changed in another worker; reload before retrying."
+                    )
+            else:
+                cursor = db.execute(
+                    """
+                    UPDATE execution_tasks
+                    SET payload = ?, updated_at = ?
+                    WHERE task_id = ? AND payload = ?
+                    """,
+                    (payload, task["updated_at"], task_id, expected_payload),
+                )
+                if cursor.rowcount != 1:
+                    row = db.execute(
+                        "SELECT payload FROM execution_tasks WHERE task_id = ?",
+                        (task_id,),
+                    ).fetchone()
+                    if row is not None:
+                        latest = json.loads(row["payload"])
+                        self._tasks[task_id] = latest
+                        self._persisted_payloads[task_id] = row["payload"]
+                    raise RuntimeError(
+                        "Task changed in another worker; reload before retrying."
+                    )
 
-    def _restore_tasks(self):
+        self._persisted_payloads[task_id] = payload
+
+    def _restore_tasks(self, recover_interrupted=False):
         with self._lock:
             with self._connect() as db:
                 rows = db.execute(
@@ -143,9 +178,14 @@ class ExecutionController:
                     if task.get("approval") is not None and not isinstance(task["approval"], dict):
                         continue
 
+                    self._persisted_payloads[task_id] = row["payload"]
                     previous = state
                     changed = False
                     events_to_add = []
+
+                    if not recover_interrupted:
+                        self._tasks[task_id] = task
+                        continue
 
                     if state in INTERRUPTED_STATES:
                         progress = task.get("execution_progress", [])
@@ -307,7 +347,24 @@ class ExecutionController:
                 execution = task.get("execution_result")
                 verification = task.get("verification_result")
 
-                execution_ok = (
+                manifest = (
+                    task.get("plan", {}).get("execution_preparation", {}).get("execution_manifest")
+                    if isinstance(task.get("plan"), dict) else None
+                )
+                stages = task.get("stage_progress")
+                all_stages_verified = (
+                    isinstance(stages, list) and bool(stages)
+                    and all(
+                        isinstance(stage, dict)
+                        and stage.get("status") == "verified"
+                        and isinstance(stage.get("result"), dict)
+                        and stage["result"].get("ok") is True
+                        and isinstance(stage.get("verification"), dict)
+                        and stage["verification"].get("passed") is True
+                        for stage in stages
+                    )
+                )
+                command_execution_ok = (
                     isinstance(execution, dict)
                     and execution.get("ok") is True
                     and execution.get("commands_executed") is True
@@ -318,6 +375,17 @@ class ExecutionController:
                     and not isinstance(execution.get("commands_run"), bool)
                     and execution["commands_run"] == execution["commands_total"]
                 )
+                agent_only_execution_ok = (
+                    isinstance(execution, dict)
+                    and execution.get("ok") is True
+                    and execution.get("commands_executed") is False
+                    and execution.get("commands_total") == 0
+                    and execution.get("commands_run") == 0
+                    and execution.get("agent_stages_completed") == len(stages or [])
+                    and manifest == []
+                    and all_stages_verified
+                )
+                execution_ok = command_execution_ok or agent_only_execution_ok
 
                 checks = (
                     verification.get("checks")
@@ -359,7 +427,13 @@ class ExecutionController:
                     and approval.get("approved") is True
                     and isinstance(preparation, dict)
                     and preparation.get("execution_ready") is True
-                    and preparation.get("commands_executable") is True
+                    and (
+                        preparation.get("commands_executable") is True
+                        or (
+                            preparation.get("agent_actions_supported") is True
+                            and preparation.get("execution_manifest") == []
+                        )
+                    )
                 )
 
                 if not authorized:
@@ -392,7 +466,13 @@ class ExecutionController:
             execution_ready = (
                 isinstance(preparation, dict)
                 and preparation.get("execution_ready") is True
-                and preparation.get("commands_executable") is True
+                and (
+                    preparation.get("commands_executable") is True
+                    or (
+                        preparation.get("agent_actions_supported") is True
+                        and preparation.get("execution_manifest") == []
+                    )
+                )
             )
 
             if status == "not_ready":
@@ -574,7 +654,13 @@ class ExecutionController:
             if not (
                 isinstance(preparation, dict)
                 and preparation.get("execution_ready") is True
-                and preparation.get("commands_executable") is True
+                and (
+                    preparation.get("commands_executable") is True
+                    or (
+                        preparation.get("agent_actions_supported") is True
+                        and preparation.get("execution_manifest") == []
+                    )
+                )
             ):
                 raise PermissionError(
                     "The execution engine is not ready to execute this task."
@@ -612,6 +698,98 @@ class ExecutionController:
         if len(matches) != 1:
             raise ValueError("Stage not found or identity is ambiguous")
         return matches[0]
+
+
+    def invalidate_stage_and_dependents(self, task_id, stage_id, reason):
+        """Reopen a verified or verification-failed stage and its dependents after revision."""
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
+            raise ValueError("A revision reason is required")
+        with self._lock:
+            task = self._get_task(task_id)
+            if task.get("state") != "running" or task.get("execution_authorized") is not True:
+                raise PermissionError("An approved running task is required for revision")
+            target = self._get_stage_progress_entry(task, stage_id)
+            if target.get("status") not in {"verified", "verification_failed"}:
+                raise PermissionError(
+                    "Only a verified or verification-failed agent stage can be revised"
+                )
+            plan = task.get("plan")
+            mapping = plan.get("stage_dependency_mapping") if isinstance(plan, dict) else None
+            mapped_stages = mapping.get("stages") if isinstance(mapping, dict) else None
+            if not isinstance(mapped_stages, list):
+                raise ValueError("Stage dependency mapping is missing")
+            cycles = mapping.get("cycles")
+            if not isinstance(cycles, list) or cycles:
+                raise ValueError("Stage dependency graph is invalid or cyclic")
+            dependencies = {}
+            for item in mapped_stages:
+                if not isinstance(item, dict):
+                    raise ValueError("Invalid stage dependency entry")
+                current_id = item.get("stage_id")
+                required = item.get("depends_on")
+                if (
+                    not isinstance(current_id, str) or not current_id
+                    or current_id in dependencies
+                    or not isinstance(required, list)
+                    or any(not isinstance(value, str) or not value for value in required)
+                    or len(required) != len(set(required))
+                ):
+                    raise ValueError("Invalid or duplicate stage dependency definition")
+                dependencies[current_id] = required
+            progress = task.get("stage_progress")
+            progress_ids = {
+                item.get("stage_id") for item in progress if isinstance(item, dict)
+            } if isinstance(progress, list) else set()
+            if not isinstance(progress, list) or set(dependencies) != progress_ids:
+                raise ValueError("Stage dependency mapping does not match task progress")
+            if any(
+                dependency not in progress_ids
+                for required in dependencies.values()
+                for dependency in required
+            ):
+                raise ValueError("Stage dependency references an unknown stage")
+            invalidated = {stage_id}
+            changed = True
+            while changed:
+                changed = False
+                for current_id, required in dependencies.items():
+                    if current_id not in invalidated and any(
+                        dependency in invalidated for dependency in required
+                    ):
+                        invalidated.add(current_id)
+                        changed = True
+            affected = [
+                item for item in progress
+                if isinstance(item, dict) and item.get("stage_id") in invalidated
+            ]
+            if any(item.get("status") == "running" for item in affected):
+                raise PermissionError("A running stage cannot be invalidated")
+            execution_progress = task.get("execution_progress", [])
+            if not isinstance(execution_progress, list):
+                raise ValueError("Execution progress is invalid")
+            task["execution_progress"] = [
+                item for item in execution_progress
+                if not isinstance(item, dict) or item.get("stage_id") not in invalidated
+            ]
+            for item in affected:
+                item["status"] = "queued"
+                item["result"] = None
+                item["verification"] = None
+                for key in ("started_at", "interrupted_at", "unknown_reason"):
+                    item.pop(key, None)
+            task["execution_result"] = None
+            task["verification_result"] = None
+            ordered = [
+                item.get("stage_id") for item in progress
+                if isinstance(item, dict) and item.get("stage_id") in invalidated
+            ]
+            self._event(task, "stage_revision_requested", {
+                "stage_id": stage_id,
+                "invalidated_stages": ordered,
+                "reason": reason.strip(),
+            })
+            self._persist_task(task)
+            return {"ok": True, "invalidated_stages": ordered}
 
     def _validate_stage_dependencies(self, task, stage_id):
         plan = task.get("plan")
@@ -667,24 +845,43 @@ class ExecutionController:
                 )
 
     def record_stage_started(self, task_id, stage_id):
+        # Use the database row as the source of truth. The in-process RLock
+        # cannot coordinate two server/controller instances sharing SQLite.
+        # BEGIN IMMEDIATE serializes competing stage-start claims across them.
         with self._lock:
-            task = self._get_task(task_id)
-            if task.get("state") != "running":
-                raise ValueError("Task is not running")
+            with self._connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute(
+                    "SELECT payload FROM execution_tasks WHERE task_id = ?",
+                    (str(task_id),),
+                ).fetchone()
+                if row is None:
+                    raise KeyError("Execution task not found.")
+                task = json.loads(row["payload"])
+                if not isinstance(task, dict) or task.get("task_id") != str(task_id):
+                    raise ValueError("Persisted execution task is invalid")
+                stage = self._get_stage_progress_entry(task, stage_id)
+                if stage.get("status") != "queued":
+                    raise ValueError("Only a queued stage can start")
+                if task.get("state") != "running":
+                    raise ValueError("Task is not running")
+                self._validate_stage_dependencies(task, stage_id)
 
-            stage = self._get_stage_progress_entry(task, stage_id)
-            self._validate_stage_dependencies(task, stage_id)
-
-            if stage.get("status") != "queued":
-                raise ValueError("Only a queued stage can start")
-
-            stage["status"] = "running"
-            stage["started_at"] = _now()
-            self._event(task, "stage_started", {
-                "stage_id": stage_id,
-                "order": stage.get("order"),
-            })
-            self._persist_task(task)
+                stage["status"] = "running"
+                stage["started_at"] = _now()
+                self._event(task, "stage_started", {
+                    "stage_id": stage_id,
+                    "order": stage.get("order"),
+                })
+                payload = json.dumps(
+                    task, ensure_ascii=False, separators=(",", ":")
+                )
+                db.execute(
+                    "UPDATE execution_tasks SET payload = ?, updated_at = ? WHERE task_id = ?",
+                    (payload, task["updated_at"], str(task_id)),
+                )
+            self._tasks[str(task_id)] = task
+            self._persisted_payloads[str(task_id)] = payload
             return deepcopy(stage)
 
     def record_stage_result(self, task_id, stage_id, result):
@@ -774,7 +971,7 @@ class ExecutionController:
             if not isinstance(approved_item, dict) or approved_item.get("order") != order:
                 raise ValueError("Approved manifest order is invalid")
 
-            for key in ("command", "stage_id", "argv", "cwd", "timeout"):
+            for key in ("command", "stage_id", "argv", "cwd", "timeout", "stdout_path"):
                 if key in approved_item and item.get(key) != approved_item.get(key):
                     raise PermissionError("Command differs from the approved manifest")
             if item.get("command") != approved_item.get("command"):
@@ -795,6 +992,7 @@ class ExecutionController:
                 "command": str(approved_item.get("command", ""))[:2000],
                 "source": approved_item.get("source"),
                 "line": approved_item.get("line"),
+                "stdout_path": approved_item.get("stdout_path"),
                 "status": "running",
                 "started_at": _now(),
             }
@@ -882,17 +1080,19 @@ class ExecutionController:
                 raise ValueError(f"Execution result requires boolean {field}")
         total = result.get("commands_total")
         ran = result.get("commands_run")
+        executed = result.get("commands_executed")
         if (
-            not isinstance(total, int) or isinstance(total, bool) or total < 1
-            or not isinstance(ran, int) or isinstance(ran, bool) or ran < 0
-            or ran > total
+            not isinstance(total, int) or isinstance(total, bool) or total < 0
+            or not isinstance(ran, int) or isinstance(ran, bool)
+            or ran < 0 or ran > total
+            or not isinstance(executed, bool)
         ):
             raise ValueError("Execution command totals are invalid")
-        if result.get("ok") is not True or ran != total or result.get("commands_executed") is not True:
-            raise PermissionError("Only a fully successful execution can be finalized")
         results = result.get("results")
         if not isinstance(results, list) or len(results) != total:
             raise ValueError("Execution result details do not match command totals")
+        if result.get("ok") is not True or ran != total:
+            raise PermissionError("Only a fully successful execution can be finalized")
         with self._lock:
             task = self._get_task(task_id)
             if task.get("state") != "verifying" or task.get("execution_authorized") is not True:
@@ -903,6 +1103,35 @@ class ExecutionController:
             progress = task.get("execution_progress")
             if not isinstance(manifest, list) or len(manifest) != total:
                 raise ValueError("Execution totals differ from the approved manifest")
+            if total == 0:
+                stage_progress = task.get("stage_progress")
+                if (
+                    executed is not False or manifest != [] or progress not in (None, [])
+                    or not isinstance(stage_progress, list) or not stage_progress
+                    or result.get("agent_stages_completed") != len(stage_progress)
+                    or any(
+                        not isinstance(stage, dict)
+                        or stage.get("status") != "verified"
+                        or not isinstance(stage.get("result"), dict)
+                        or stage["result"].get("ok") is not True
+                        or not isinstance(stage.get("verification"), dict)
+                        or stage["verification"].get("passed") is not True
+                        for stage in stage_progress
+                    )
+                ):
+                    raise PermissionError(
+                        "A zero-command task requires every agent stage to be verified."
+                    )
+                task["execution_result"] = deepcopy(result)
+                task["executed_skill_code"] = False
+                self._event(task, "execution_result_recorded", {
+                    "commands_executed": False, "success": True,
+                    "agent_stages_completed": len(stage_progress),
+                })
+                self._persist_task(task)
+                return deepcopy(task)
+            if executed is not True:
+                raise PermissionError("A command manifest requires successful command execution")
             if not isinstance(progress, list) or len(progress) != total:
                 raise ValueError("Recorded command progress is incomplete")
             recorded = {item.get("order"): item for item in progress if isinstance(item, dict)}
@@ -915,6 +1144,7 @@ class ExecutionController:
                     or item.get("status") != "completed" or item.get("ok") is not True
                     or item.get("command") != approved.get("command")
                     or item.get("stage_id") != approved.get("stage_id")
+                    or item.get("stdout_path") != approved.get("stdout_path")
                 ):
                     raise PermissionError("Recorded commands do not match successful approved execution")
             task["execution_result"] = deepcopy(result)
@@ -994,6 +1224,33 @@ class ExecutionController:
             if task.get("state") != "verifying":
                 raise ValueError("Task is not in the verification phase")
 
+            # Final verification is not allowed to bypass the per-stage
+            # verification loop. Every documented stage must have a successful
+            # execution result and an explicit passing verification record.
+            stage_progress = task.get("stage_progress")
+            if not isinstance(stage_progress, list) or not stage_progress:
+                raise PermissionError(
+                    "Final verification requires recorded stage progress."
+                )
+            for stage in stage_progress:
+                if not isinstance(stage, dict):
+                    raise PermissionError("Stage progress contains an invalid entry.")
+                if stage.get("status") != "verified":
+                    raise PermissionError(
+                        "Final verification requires every stage to be verified."
+                    )
+                stage_result = stage.get("result")
+                stage_verification = stage.get("verification")
+                if not (
+                    isinstance(stage_result, dict)
+                    and stage_result.get("ok") is True
+                    and isinstance(stage_verification, dict)
+                    and stage_verification.get("passed") is True
+                ):
+                    raise PermissionError(
+                        "A stage is missing successful execution or verification evidence."
+                    )
+
             task["verification_result"] = deepcopy(result)
             self._event(task, "verification_result_recorded", {
                 "success": result["ok"],
@@ -1036,7 +1293,13 @@ class ExecutionController:
                 and plan.get("status") == "ready_for_review"
                 and isinstance(preparation, dict)
                 and preparation.get("execution_ready") is True
-                and preparation.get("commands_executable") is True
+                and (
+                    preparation.get("commands_executable") is True
+                    or (
+                        preparation.get("agent_actions_supported") is True
+                        and preparation.get("execution_manifest") == []
+                    )
+                )
             ):
                 raise PermissionError("The original approved plan is not recoverable")
 
@@ -1050,8 +1313,15 @@ class ExecutionController:
             if (
                 not isinstance(prepared_stages, list)
                 or not isinstance(manifest, list)
-                or not manifest
                 or len(manifest) > 500
+                or (
+                    not manifest
+                    and preparation.get("agent_actions_supported") is not True
+                )
+                or (
+                    manifest
+                    and preparation.get("commands_executable") is not True
+                )
                 or not isinstance(stages, list)
                 or not stages
                 or not isinstance(commands, list)
@@ -1113,6 +1383,7 @@ class ExecutionController:
                     or item.get("ok") is not True
                     or item.get("stage_id") != expected.get("stage_id")
                     or item.get("command") != expected.get("command")
+                    or item.get("stdout_path") != expected.get("stdout_path")
                     or item.get("returncode") not in (None, 0)
                     or stage_status.get(expected.get("stage_id")) != "verified"
                 ):
@@ -1163,4 +1434,4 @@ class ExecutionController:
             return deepcopy(list(self._tasks.values()))
 
 
-controller = ExecutionController()
+controller = ExecutionController(recover_interrupted=True)

@@ -113,5 +113,44 @@ class CommandClassificationTests(unittest.TestCase):
         self.assertFalse(result["execution_ready"])
 
 
+    def test_transcription_stdout_redirection_remains_a_mapped_production_command(self):
+        command = (
+            "python scripts/transcribe.py ../inputs/voice.mp3 "
+            "../work/script.txt > ../work/words.json"
+        )
+        analysis = self.analysis(command)
+        mapped = classify_and_map_commands(analysis)
+        self.assertEqual(mapped[0]["category"], "production_candidate")
+        self.assertEqual(mapped[0]["stage_id"], "stage_001")
+
+        preparation = prepare_execution({
+            "ok": True,
+            "status": "ready_for_review",
+            "stages": analysis["stages"],
+            "commands": mapped,
+        })
+        self.assertTrue(preparation["execution_ready"], preparation)
+        self.assertEqual(
+            preparation["execution_manifest"][0]["stdout_path"],
+            "work/words.json",
+        )
+        self.assertEqual(
+            preparation["execution_manifest"][0]["argv"],
+            [
+                "python", "scripts/transcribe.py",
+                "../inputs/voice.mp3", "../work/script.txt",
+            ],
+        )
+
+    def test_render_preview_flag_is_a_production_stage_not_validation(self):
+        command = (
+            "python scripts/render.py ../work/scenes.json "
+            "--audio ../inputs/voice.mp3 --preview"
+        )
+        result = classify_and_map_commands(self.analysis(command))
+        self.assertEqual(result[0]["category"], "production_candidate")
+        self.assertTrue(result[0]["eligible_for_execution"])
+
+
 if __name__ == "__main__":
     unittest.main()

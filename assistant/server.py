@@ -18,6 +18,7 @@ from tool.local_model_files import resolve_model_file
 from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
+from tool.task_filesystem import write_task_file, read_task_file, list_task_files, inspect_task_image, revise_task_file
 from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, propose_project_file_change, apply_engine_change
 from urllib.parse import urlsplit, unquote
 
@@ -26,7 +27,7 @@ from engine.runtime.skill_analyzer import analyze_skill_data
 from engine.runtime.environment_checker import check_skill_environment
 from engine.runtime.compatibility_evaluator import evaluate_compatibility
 from engine.runtime.execution_planner import build_execution_plan
-from engine.runtime.execution_engine import prepare_execution
+from engine.runtime.execution_engine import prepare_execution, map_workspace_command_paths
 from engine.runtime.execution_controller import controller
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
@@ -287,6 +288,7 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - write_project_file: إنشاء ملف جديد داخل مساحة المشاريع، دون استبدال ملف موجود.
 - propose_project_file_change: اقتراح تعديل ملف موجود داخل مساحة المشاريع، مع عرض بطاقة موافقة للمستخدم قبل تطبيقه.
 - list_task_outputs: عرض المخرجات الفعلية لمهمة محددة مع روابط تنزيلها وبصماتها.
+- get_execution_task: قراءة حالة مهمة محفوظة وخطتها ومراحلها وسجل التنفيذ قبل استئنافها بعد الموافقة.
 - read_task_output: قراءة أجزاء الملفات النصية التي أنتجتها المهمة من مجلد outputs فقط.
 - read_uploaded_document: قراءة مستندات أرفقها المستخدم في الطلب الحالي على أجزاء متتابعة حتى نهاية الملف.
 - read_skill_source_file: قراءة ملفات المهارة المرفقة في رسالة المحادثة الحالية فقط، قراءة فقط.
@@ -297,7 +299,11 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - propose_engine_file_change: اقتراح تعديل ملف مصدر وإنشاء مسودة تنتظر موافقة المستخدم.
 - search_web: البحث في الويب العام وإرجاع عناوين المصادر وروابطها ومقتطفاتها.
 - open_web_page: جلب النص المقروء من صفحة HTTPS عامة واحدة.
-- execute_skill_stage: تنفيذ مرحلة واحدة محددة من مهمة مهارة بعد موافقة المستخدم الصريحة. يجب تمرير task_id وstage_id.
+- execute_skill_stage: تنفيذ مرحلة واحدة محددة تحتوي أوامر معتمدة بعد موافقة المستخدم الصريحة. يجب تمرير task_id وstage_id.
+- complete_agent_stage: تسجيل والتحقق من مرحلة موثقة لا تحتوي أوامر تنفيذية، مثل جمع المتطلبات أو كتابة نص. لا تشغّل كودًا؛ أرسل ملخصًا ومسارات الملفات الناتجة إن وجدت.
+- write_task_file وread_task_file وlist_task_files: إنشاء الملفات النصية الجديدة وقراءتها واستعراضها داخل مساحة المهمة.
+- revise_task_file: تعديل ملف نصي سبق أن أنشأته مرحلة agent-only متحققة أو فشل تحققها؛ يتطلب بصمة SHA-256 ويعيد فتح المرحلة وكل المراحل التابعة لإعادة التنفيذ والتحقق.
+- inspect_task_image: عرض صورة معاينة من مساحة المهمة للفحص البصري.
 - verify_skill_task: إجراء التحقق النهائي للمهمة بعد أن تصبح جميع مراحلها verified.
 قواعد تعديل ملفات المشاريع:
 1. عند طلب تعديل ملف موجود داخل storage/projects، اقرأ الملف أولًا باستخدام read_project_file.
@@ -347,9 +353,18 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - لا تستخدم المهارات المثبتة أو المدمجة. يجب أن تأتي كل مهارة من ملف ZIP أرفقه المستخدم في المحادثة الحالية. قبل إنشاء المهمة اقرأ SKILL.md كاملًا من ذلك المرفق.
 - إذا كانت النتيجة eof=false، تابع باستخدام next_offset حتى eof=true.
 - بعد إنشاء المهمة استخدم read_task_skill_file لقراءة أي ملفات إضافية من نسخة مساحة المهمة.
+- أنشئ ملفات العمل الوسيطة التي تتطلبها المهارة داخل مساحة المهمة باستخدام write_task_file، وبمسارات تبدأ بـ work/ أو outputs/ فقط. استخدم read_task_file وlist_task_files لمراجعتها واستعراضها.
+- revise_task_file: راجع ملفًا نصيًا أنشأه الوكيل في مرحلة agent-only متحققة أو فشل تحققها باستخدام بصمة sha256 من read_task_file؛ تعيد فتح مرحلته وكل المراحل التابعة لها لإعادة التنفيذ والتحقق.
+- عندما تنتج المهارة صورة معاينة أو لوحة مشاهد، استخدم inspect_task_image على مسار الصورة داخل work/ أو outputs/ كي يراها النموذج ويفحصها بصريًا فعلًا؛ لا تعتبر فحص سلامة الملفات بديلًا عن الفحص البصري.
+- أدوات ملفات المهمة تتعامل مع النصوص فقط، ولا تشغّل الكود أو تثبّت التبعيات. إنشاء ملف لا يعني تنفيذ محتواه.
+- write_task_file ينشئ ملفات جديدة فقط ولا يستبدل ملفًا موجودًا. اختر اسمًا جديدًا عند الحاجة بدل محاولة تجاوز حماية الاستبدال.
+- احتفظ بالملفات المؤقتة في work/ وبالملفات المرشحة للتسليم في outputs/.
+- عند إعداد أوامر المهارة التي تنتج ملفات، وجّه المسارات إلى مساحة المهمة: استخدم ../inputs/ للمدخلات، و../work/ للملفات الوسيطة، و../outputs/ للمخرجات النهائية. لا تكتب داخل مجلد skill/ أو inputs/.
+- يدعم منفّذ الأوامر إعادة توجيه stdout واحدة فقط بصيغة > ../work/name أو > ../outputs/name؛ تُحفظ الوجهة كحقل مستقل وتُنشأ دون استبدال. لا تستخدم >> أو 2> أو الأنابيب أو أي معاملات shell أخرى.
+- مثال التفريغ: python scripts/transcribe.py ../inputs/voice.mp3 ../work/script.txt > ../work/words.json. مثال المعاينة: python scripts/render.py ../work/story.json --stills ../work/sheet.jpg. مثال الفيديو: python scripts/render.py ../work/story.json --audio ../inputs/voice.mp3 --words ../work/words.json --out ../outputs/video.mp4. لا تدّعِ أن ملفًا أُنتج إلا بعد التحقق من وجوده وقراءته عند كونه نصيًا.
 - مرّر skill_id في الطلب الحالي، أو task_id عند متابعة مهمة محفوظة في رسالة لاحقة.
 - بعد موافقة المستخدم، ابدأ باستدعاء get_execution_task لقراءة الخطة وسجل التنفيذ، ثم اقرأ تعليمات المرحلة المطلوبة باستخدام read_task_skill_file مع task_id نفسه.
-- لا تستدعِ execute_skill_stage قبل قراءة ملف مصدر المرحلة كاملًا باستخدام read_task_skill_file حتى eof=true في الطلب الحالي؛ لا يكفي أنك قرأته قبل الموافقة.
+- لا تستدعِ execute_skill_stage أو complete_agent_stage قبل قراءة ملف مصدر المرحلة كاملًا باستخدام read_task_skill_file حتى eof=true في الطلب الحالي؛ لا يكفي أنك قرأته قبل الموافقة.
 - إذا كانت النتيجة eof=false، استدعِ الأداة مجددًا باستخدام next_offset الذي أعادته النتيجة، وواصل القراءة حتى eof=true.
 - لا تعتبر الجزء الأول أو أي جزء منفرد ملفًا كاملًا، ولا تلخّص تعليمات المهارة أو تتخذ قرارات اعتمادًا على قراءة جزئية.
 - اجمع الأجزاء بالترتيب، ولا تتجاوز أي جزء أو تكرر جزءًا سبق قراءته.
@@ -359,11 +374,15 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - لا تفترض محتوى أي ملف لم تقرأه فعليًا، ولا تدّعِ اكتمال القراءة إذا تعذر الوصول إلى eof=true.
 - بعد اكتمال قراءة التعليمات والمراجع المطلوبة، اتبع سير العمل الذي تحدده المهارة ضمن صلاحيات النظام والأدوات.
 - إذا أنشأت بطاقة مهمة، استخدم task_id الموجود فيها مرجعًا ثابتًا لكل استدعاءات التنفيذ اللاحقة.
-- لا تستدعِ execute_skill_stage قبل موافقة المستخدم الصريحة على بطاقة/خطة التنفيذ. إنشاء البطاقة أو تقييم المهارة ليس موافقة.
-- بعد تسجيل الموافقة، اختر المرحلة التالية المؤهلة وفق ترتيب واعتماديات خطة المهارة، واستدعِ execute_skill_stage لمرحلة واحدة فقط.
+- لا تستدعِ execute_skill_stage أو complete_agent_stage قبل موافقة المستخدم الصريحة على بطاقة/خطة التنفيذ. إنشاء البطاقة أو تقييم المهارة ليس موافقة.
+- بعد تسجيل الموافقة، اختر المرحلة التالية المؤهلة وفق ترتيب واعتماديات خطة المهارة. إذا احتوت المرحلة أوامر في execution_manifest، استدعِ execute_skill_stage لمرحلة واحدة فقط. إذا لم تحتوِ أي أوامر وكانت تعتمد على عمل حواري أو إنشاء ملفات بواسطة أدوات RA7IM، نفّذ ذلك العمل ثم استدعِ complete_agent_stage مع ملخص صادق ومسارات الملفات الناتجة إن وجدت. لا تستخدم complete_agent_stage لتجاوز أي أمر تنفيذي معتمد.
 - لا تطلب من الأداة تنفيذ قائمة مراحل، ولا تستدعِ مراحل متعددة في استدعاء واحد. انتظر نتيجة المرحلة الحالية.
-- افحص نتيجة المرحلة وسجل التحقق فيها. لا تنتقل إلى مرحلة تعتمد عليها إلا إذا كانت حالتها verified. إذا فشلت المرحلة أو لم ينجح التحقق، توقف واشرح العائق ولا تحاول تجاوز الفشل.
+- افحص نتيجة المرحلة وسجل التحقق فيها. لا تنتقل إلى مرحلة تعتمد عليها إلا إذا كانت حالتها verified. إذا فشل تحقق مرحلة agent-only وكانت قد سجلت مخرجات نصية، افحص تقرير التحقق والملفات الفعلية، ثم أصلح المخرج المسجل فقط باستخدام revise_task_file وبصمة SHA-256 حديثة. أعد قراءة تعليمات المرحلة كاملة، ثم أعد تنفيذها وتحقق منها، وأعد المراحل التابعة بالترتيب. لا تعدّل manifest أو أوامر مرحلة تنفيذية ولا تعِد تشغيل أمر فاشل تلقائيًا؛ إذا فشلت مرحلة command-backed أو كانت نتيجة التنفيذ مجهولة أو تعذر إثبات سبب الإصلاح، توقف واشرح العائق.
 - كرر اختيار مرحلة واحدة واستدعاءها بعد مراجعة نتيجة المرحلة السابقة، إلى أن تصبح جميع المراحل verified.
+- قبل التحقق النهائي، افحص المخرجات النصية التي أنشأتها بقراءتها كاملة عبر read_task_file أو read_task_output، وقارن محتواها بمتطلبات المهارة. افحص الصور بصريًا عبر inspect_task_image والوسائط بأدوات التحقق المناسبة عند توفرها.
+- إذا اكتشفت خطأ في ملف نصي أنشأته مرحلة agent-only متحققة أو فشل تحققها، صححه باستخدام revise_task_file مع sha256 حديث أعادته read_task_file. تعيد هذه الأداة المرحلة وكل المراحل التابعة إلى queued؛ أعد قراءة تعليماتها، ثم نفّذها وتحقق منها وأعد المراحل التابعة بالترتيب.
+- لا تستخدم revise_task_file لملفات مراحل الأوامر المعتمدة؛ أصلحها بإعادة تشغيل المرحلة وأوامرها المعتمدة.
+- لا تدّعِ أن التحقق الشكلي يثبت الجودة الدلالية؛ راجع المحتوى فعليًا، وإذا تعذر إثبات مطلب فتوقف واذكره.
 - بعد تحقق جميع المراحل فقط، استدعِ verify_skill_task مرة واحدة. لا تعلن نجاح المهمة أو تسليم مخرجاتها إلا إذا أعادت الأداة ok=true وtask_state="completed".
 - بعد نجاح التحقق النهائي فقط، استدعِ list_task_outputs باستخدام task_id نفسه، واعرض للمستخدم أسماء الملفات وروابط التنزيل التي أعادها الخادم حرفيًا. لا تخترع مخرجات أو روابط.
 - إذا احتجت إلى فحص ملف نصي ناتج، استخدم read_task_output مع offset وlimit، وتابع next_offset حتى eof=true. لا تستخدمها للملفات الثنائية؛ اعرض رابط تنزيلها بدلًا من ذلك.
@@ -753,8 +772,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": "لم يتم العثور على الملف"})
 
             filename = Path(uploaded.get_filename() or "skill.zip").name
-            if not filename.lower().endswith(".zip"):
-                return self.send_json(400, {"ok": False, "error": "أرسل ملف مهارة بصيغة ZIP"})
+            if Path(filename).suffix.lower() not in {".zip", ".skill"}:
+                return self.send_json(400, {"ok": False, "error": "أرسل ملف مهارة بصيغة ZIP أو SKILL"})
 
             data = uploaded.get_payload(decode=True)
             if not data or len(data) > 25 * 1024 * 1024:
@@ -1539,6 +1558,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("تعذر إنشاء لقطة آمنة لمساحة العمل")
             plan["verification_baseline"] = workspace_baseline
 
+            path_mapping_report = map_workspace_command_paths(plan, workspace_root)
+            plan["workspace_path_mapping"] = path_mapping_report
+
             execution_preparation = prepare_execution(plan)
             plan["execution_preparation"] = execution_preparation
 
@@ -2115,20 +2137,35 @@ class Handler(BaseHTTPRequestHandler):
 
             for skill_item in skill_attachments:
                 skill_root = Path(skill_item["skill_root"]).resolve()
-                refs_root = (skill_root / "references" / "original_images").resolve()
-
-                if not refs_root.is_dir():
+                allowed_image_roots = [
+                    (skill_root / "references" / "original_images"),
+                    (skill_root / "assets" / "style"),
+                ]
+                allowed_image_roots = [
+                    (root, root.resolve(strict=True))
+                    for root in allowed_image_roots if root.is_dir()
+                ]
+                if not allowed_image_roots:
                     continue
 
                 for file_item in skill_item["data"].get("files", []):
                     rel = Path(str(file_item.get("path", "")))
                     if file_item.get("kind") != "binary":
                         continue
-                    if not rel.parts or rel.parts[0:2] != ("references", "original_images"):
+                    if (
+                        rel.is_absolute() or not rel.parts or ".." in rel.parts
+                        or rel.suffix.lower() not in image_mimes
+                    ):
                         continue
-                    if rel.is_absolute() or ".." in rel.parts:
-                        continue
-                    if rel.suffix.lower() not in image_mimes:
+                    matching_root = next(
+                        (
+                            resolved_root for raw_root, resolved_root in allowed_image_roots
+                            if rel.parts[:len(raw_root.relative_to(skill_root).parts)]
+                            == raw_root.relative_to(skill_root).parts
+                        ),
+                        None,
+                    )
+                    if matching_root is None:
                         continue
 
                     candidate = skill_root / rel
@@ -2138,7 +2175,7 @@ class Handler(BaseHTTPRequestHandler):
 
                     try:
                         resolved = candidate.resolve(strict=True)
-                        resolved.relative_to(refs_root)
+                        resolved.relative_to(matching_root)
                     except (OSError, ValueError):
                         continue
 
@@ -2318,6 +2355,7 @@ class Handler(BaseHTTPRequestHandler):
                 "tasks_by_skill_id": {},
                 "source_skill_reads": {},
                 "task_skill_reads": {},
+                "inspected_task_images": {},
             }
 
             def assess_skill_handler(
@@ -2409,6 +2447,46 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return result
 
+            def complete_agent_stage_handler(task_id, stage_id, summary, artifacts=None):
+                task = controller.get_task(task_id)
+                if task.get("execution_authorized") is not True:
+                    raise PermissionError("Explicit user approval is required")
+                plan = task.get("plan") or {}
+                preparation = plan.get("execution_preparation") or {}
+                prepared_stages = preparation.get("stages") or []
+                stage_matches = [
+                    item for item in prepared_stages
+                    if isinstance(item, dict) and item.get("stage_id") == stage_id
+                ]
+                if len(stage_matches) != 1:
+                    raise ValueError("تعريف المرحلة غير موجود أو ملتبس")
+                stage_source = stage_matches[0].get("source")
+                if not isinstance(stage_source, str) or not stage_source.strip():
+                    raise PermissionError("لا يوجد ملف تعليمات موثق لهذه المرحلة")
+                _require_complete_task_skill_read(
+                    request_state["task_skill_reads"], task_id, stage_source
+                )
+                from engine.runtime.skill_workspace import get_workspace
+                from engine.runtime.verification_engine import snapshot_workspace
+                from engine.runtime.stage_execution import complete_agent_stage
+                return complete_agent_stage(
+                    task_id=task_id, plan=plan, stage_id=stage_id,
+                    summary=summary, artifacts=artifacts,
+                    controller=controller, workspace=get_workspace(task_id),
+                    snapshotter=snapshot_workspace,
+                )
+
+            def inspect_task_image_handler(task_id, path):
+                result = inspect_task_image(task_id, path)
+                if isinstance(result, dict) and result.get("ok") is True:
+                    path = result.get("path")
+                    digest = result.get("sha256")
+                    if isinstance(path, str) and isinstance(digest, str):
+                        request_state["inspected_task_images"].setdefault(
+                            task_id, {}
+                        )[path] = digest
+                return result
+
             def execute_skill_stage_handler(task_id, stage_id):
                 task = controller.get_task(task_id)
                 if task.get("execution_authorized") is not True:
@@ -2427,6 +2505,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise PermissionError("لا يوجد ملف تعليمات موثق لهذه المرحلة")
                 _require_complete_task_skill_read(
                     request_state["task_skill_reads"], task_id, stage_source
+                )
+                from engine.runtime.skill_workspace import get_workspace
+                from engine.runtime.visual_review_gate import require_visual_review
+                require_visual_review(
+                    task_id, stage_id, plan,
+                    request_state["inspected_task_images"],
+                    workspace=get_workspace(task_id),
                 )
                 state = task.get("state")
                 if state == "approved":
@@ -2470,7 +2555,9 @@ class Handler(BaseHTTPRequestHandler):
                 manifest = prep.get("execution_manifest")
                 progress = task.get("stage_progress")
                 commands = task.get("execution_progress")
-                if not isinstance(stages, list) or not stages or not isinstance(manifest, list) or not manifest:
+                if manifest == [] and commands is None:
+                    commands = []
+                if not isinstance(stages, list) or not stages or not isinstance(manifest, list):
                     raise ValueError("Task stages or execution manifest are missing")
                 if not isinstance(progress, list) or len(progress) != len(stages) or any(
                     not isinstance(item, dict) or item.get("status") != "verified" for item in progress
@@ -2487,11 +2574,15 @@ class Handler(BaseHTTPRequestHandler):
                 from engine.runtime.verification_engine import (
                     verify_workspace, verify_execution_result, verify_declared_outputs
                 )
+                agent_only = len(manifest) == 0
                 execution_result = {
                     "ok": True, "commands_total": len(manifest),
-                    "commands_run": len(successful), "commands_executed": True,
+                    "commands_run": len(successful),
+                    "commands_executed": not agent_only,
                     "results": successful,
                 }
+                if agent_only:
+                    execution_result["agent_stages_completed"] = len(stages)
                 controller.transition(task_id, "verifying")
                 try:
                     controller.record_execution_result(task_id, execution_result)
@@ -2499,7 +2590,22 @@ class Handler(BaseHTTPRequestHandler):
                     report = verify_workspace(workspace, plan.get("verification_baseline"))
                     if not isinstance(report, dict) or not isinstance(report.get("checks"), list):
                         raise ValueError("Workspace verification returned an invalid report")
-                    report["checks"].append(verify_execution_result(execution_result))
+                    if agent_only:
+                        report["checks"].append({
+                            "id": "agent_stages_completed",
+                            "passed": all(
+                                isinstance(item, dict)
+                                and item.get("status") == "verified"
+                                and isinstance(item.get("result"), dict)
+                                and item["result"].get("ok") is True
+                                and isinstance(item.get("verification"), dict)
+                                and item["verification"].get("passed") is True
+                                for item in progress
+                            ),
+                            "evidence": f"{len(progress)} of {len(stages)} agent stages have verified results",
+                        })
+                    else:
+                        report["checks"].append(verify_execution_result(execution_result))
                     evidence = report.get("evidence") or {}
                     output_check = verify_declared_outputs(
                         workspace, plan.get("outputs", []), evidence.get("changed_files", [])
@@ -2548,6 +2654,13 @@ class Handler(BaseHTTPRequestHandler):
 
             extra_handlers = {
                 "get_execution_task": controller.get_task,
+                "write_task_file": write_task_file,
+                "read_task_file": read_task_file,
+                "revise_task_file": lambda task_id, stage_id, path, expected_sha256, content: revise_task_file(
+                    task_id, stage_id, path, expected_sha256, content, controller
+                ),
+                "list_task_files": list_task_files,
+                "inspect_task_image": inspect_task_image_handler,
                 "list_task_outputs": list_task_outputs,
                 "read_uploaded_document": read_attached_document_handler,
                 "read_task_output": read_task_output,
@@ -2555,6 +2668,7 @@ class Handler(BaseHTTPRequestHandler):
                 "read_skill_source_file": read_skill_source_handler,
                 "read_task_skill_file": read_skill_handler,
                 "execute_skill_stage": execute_skill_stage_handler,
+                "complete_agent_stage": complete_agent_stage_handler,
                 "verify_skill_task": verify_skill_task_handler,
                 "list_engine_files": list_engine_files,
                 "read_engine_file": read_engine_file,

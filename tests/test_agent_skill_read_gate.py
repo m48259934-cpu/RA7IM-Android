@@ -1,6 +1,7 @@
 import unittest
 
 from assistant.server import (
+    SYSTEM_PROMPT,
     _record_skill_source_read,
     _require_complete_skill_source_read,
     _require_complete_task_skill_read,
@@ -19,6 +20,17 @@ def chunk(offset, content, total, eof):
 
 
 class AgentSkillReadGateTests(unittest.TestCase):
+    def test_prompt_documents_safe_repair_after_agent_stage_verification_failure(self):
+        self.assertIn("فشل تحقق مرحلة agent-only", SYSTEM_PROMPT)
+        self.assertIn("لا تعدّل manifest أو أوامر مرحلة تنفيذية", SYSTEM_PROMPT)
+        self.assertIn("فشل تحققها", SYSTEM_PROMPT)
+
+    def test_resume_tool_is_documented_in_the_agent_tool_inventory(self):
+        self.assertIn(
+            "- get_execution_task: قراءة حالة مهمة محفوظة وخطتها ومراحلها وسجل التنفيذ قبل استئنافها بعد الموافقة.",
+            SYSTEM_PROMPT,
+        )
+
     def test_stage_execution_requires_complete_current_turn_task_document(self):
         reads = {}
         _record_skill_source_read(

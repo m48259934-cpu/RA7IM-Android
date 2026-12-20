@@ -46,6 +46,13 @@ class DynamicQuestionUiTests(unittest.TestCase):
         self.assertIn("question.options.map", self.source)
         self.assertIn("setAnswer(o)", self.source)
 
+    def test_skill_zip_is_attached_to_chat_without_installing_or_running(self):
+        self.assertIn("skill_attachment_id?: string", self.source)
+        self.assertIn("skill_attachment_id: d.scan_id", self.source)
+        self.assertIn("أُرفقت المهارة للمحادثة. لم يتم تثبيتها أو تشغيل كودها.", self.source)
+        self.assertIn("...(m.skill_attachment_id ? {", self.source)
+        self.assertIn("attachment_type: 'skill'", self.source)
+
 
 if __name__ == "__main__":
     unittest.main()

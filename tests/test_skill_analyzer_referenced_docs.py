@@ -135,5 +135,73 @@ class ReferencedSkillAnalysisTests(unittest.TestCase):
         )
 
 
+    def test_arabic_approval_gates_and_visual_quality_checks_are_detected(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "arabic-story-skill",
+            "skill_md": "# مهارة",
+            "files": [{
+                "path": "SKILL.md",
+                "kind": "text",
+                "content": (
+                    "# مهارة\n"
+                    "انتظر اختياره قبل الانتقال للمرحلة التالية.\n"
+                    "انتظر الموافقة على السكريبت.\n"
+                    "لا تكمل بدونه؛ اطلب تسجيل الراوي.\n"
+                    "افتح الصورة وانظر إليها قبل الإخراج.\n"
+                ),
+            }],
+        })
+
+        gate_text = [item["instruction"] for item in result["user_gates"]]
+        quality_text = [item["check"] for item in result["quality_checks"]]
+        self.assertTrue(any("انتظر اختياره" in item for item in gate_text))
+        self.assertTrue(any("انتظر الموافقة" in item for item in gate_text))
+        self.assertTrue(any("لا تكمل بدونه" in item for item in gate_text))
+        self.assertTrue(any("افتح الصورة" in item for item in quality_text))
+
+
+    def test_requirement_manifest_can_document_a_fallback_dependency_as_optional(self):
+        result = analyze_skill_data({
+            "ok": True,
+            "skill_id": "optional-transcriber",
+            "skill_md": (
+                "# Optional transcription backend\n"
+                "faster-whisper is optional; when unavailable, use the "
+                "FFmpeg and NumPy fallback.\n"
+            ),
+            "files": [
+                {
+                    "path": "SKILL.md",
+                    "kind": "text",
+                    "content": (
+                        "# Optional transcription backend\n"
+                        "faster-whisper is optional; when unavailable, use the "
+                        "FFmpeg and NumPy fallback.\n"
+                    ),
+                },
+                {
+                    "path": "requirements.txt",
+                    "kind": "text",
+                    "content": "numpy\nplaywright\n",
+                },
+                {
+                    "path": "requirements-optional.txt",
+                    "kind": "text",
+                    "content": "faster-whisper\n",
+                },
+            ],
+        })
+
+        dependencies = {item["name"]: item for item in result["dependencies"]}
+        self.assertEqual(
+            dependencies["faster-whisper"]["requirement"], "optional"
+        )
+        self.assertNotIn(
+            "faster-whisper",
+            {item["name"] for item in result["dependency_assessment"]["explicit"]},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

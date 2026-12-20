@@ -7,7 +7,7 @@ eligible for production execution.
 import re
 
 VALIDATION = re.compile(
-    r"(?i)(?:^|[\s/_-])(?:test|tests|unittest|pytest|validate|validation|"
+    r"(?i)(?:^|[\s/_])(?:test|tests|unittest|pytest|validate|validation|"
     r"verify|verification|check|lint|preview|dry[-_ ]?run)(?:$|[\s./_-])"
 )
 INSTALL = re.compile(

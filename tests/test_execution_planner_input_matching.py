@@ -56,5 +56,32 @@ class ExecutionPlannerInputMatchingTests(unittest.TestCase):
         self.assertEqual(unrelated["status"], "partially_ready")
 
 
+    def test_partially_compatible_environment_remains_available_for_explicit_approval(self):
+        analysis = {
+            "ok": True,
+            "metadata": {"name": "Platform-sensitive skill"},
+            "description": "",
+            "inputs": [],
+            "outputs": [],
+            "dependencies": [],
+            "stages": [{"title": "Render output", "source": "SKILL.md", "line": 1}],
+            "stage_documentation": [],
+            "user_gates": [],
+            "quality_checks": [],
+            "warnings": [],
+        }
+        plan = build_execution_plan(
+            analysis,
+            {"dependencies": []},
+            compatibility={"status": "partially_compatible"},
+        )
+
+        self.assertEqual(plan["status"], "ready_for_review")
+        self.assertIn(
+            "Some platform or optional execution paths require verification.",
+            plan["reasons"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

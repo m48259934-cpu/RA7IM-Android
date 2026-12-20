@@ -23,12 +23,16 @@ except ImportError:
 
 DEPENDENCY_PATTERNS = [
     ("ffmpeg", r"\bffmpeg\b"),
+    ("ffprobe", r"\bffprobe\b"),
+    ("cairosvg", r"\bcairosvg\b"),
+    ("pillow", r"\bpillow\b"),
     ("python", r"\bpython(?:3)?\b"),
     ("pip", r"\bpip(?:3)?\s+install\b"),
     ("numpy", r"\bnumpy\b"),
     ("playwright", r"\bplaywright\b"),
     ("chromium", r"\bchromium\b"),
     ("faster-whisper", r"\bfaster[-_]whisper\b"),
+    ("fonts-noto-core", r"\bfonts-noto-core\b"),
     ("node.js", r"\bnode(?:\.js)?\b"),
     ("npm", r"\bnpm\b"),
     ("git", r"\bgit\b"),
@@ -56,8 +60,8 @@ GATE_PATTERN = re.compile(
     r"the user must approve|"
     r"do not proceed until the user|"
     r"unless the user confirms)\b"
-    r"|(?:اسأل المستخدم|انتظر تأكيد المستخدم|"
-    r"انتظر موافقة المستخدم|بموافقة المستخدم)",
+    r"|(?:اسأل المستخدم|انتظر تأكيد المستخدم|انتظر موافقة المستخدم|"
+    r"انتظر الموافقة|انتظر اختياره|انتظر اختيار المستخدم|لا تكمل بدونه|بموافقة المستخدم)",
     re.I,
 )
 
@@ -68,7 +72,7 @@ QUALITY_PATTERN = re.compile(
     r"do not proceed unless|"
     r"quality bar|acceptance criteria)\b"
     r"|(?:يجب اجتياز|يجب التحقق|"
-    r"معايير القبول|لا تنتقل قبل)",
+    r"معايير القبول|لا تنتقل قبل|افتح الصورة|انظر إليها|تأكد من)",
     re.I,
 )
 
@@ -606,27 +610,44 @@ def _extract_stages(skill_lines):
 
 def _extract_commands(skill_lines):
     commands = []
+    seen_commands = set()
     prompt_pattern = re.compile(r"^(?:\$|>|PS>)\s+(.+)$", re.I)
+
     for item in skill_lines:
         text = item["text"]
+        candidates = []
+
+        # Skill authors commonly put commands inline after a stage description.
+        # Read only inline-code spans that begin with a recognized executable;
+        # prose examples and ordinary file paths remain documentation.
+        for match in re.finditer(r"`([^`]+)`", text):
+            candidate = match.group(1).strip()
+            if COMMAND_PATTERN.match(candidate):
+                candidates.append(candidate)
+
         prompted = prompt_pattern.match(text)
         if prompted:
             candidate = prompted.group(1).strip().strip("`")
+            if candidate:
+                candidates.append(candidate)
         elif COMMAND_PATTERN.match(text):
             candidate = text.strip().strip("`")
-        else:
-            continue
-        if not candidate:
-            continue
-        record = {
-            "command": candidate,
-            "source": item["source"],
-            "line": item["line"],
-            "executed": False,
-            "requires_review": True,
-        }
-        if record not in commands:
-            commands.append(record)
+            if candidate:
+                candidates.append(candidate)
+
+        for candidate in candidates:
+            normalized = candidate.strip()
+            if not normalized or normalized in seen_commands:
+                continue
+            seen_commands.add(normalized)
+            commands.append({
+                "command": normalized,
+                "source": item["source"],
+                "line": item["line"],
+                "executed": False,
+                "requires_review": True,
+            })
+
     return commands
 
 
@@ -710,9 +731,29 @@ def analyze_skill_data(data):
             item["text"] for item in dependency.get("evidence", [])
         )
 
-        if optional_pattern.search(evidence_text):
+        declared_in_requirements = any(
+            source.replace("\\", "/").rsplit("/", 1)[-1].lower()
+            in {"requirements.txt", "requirements-dev.txt"}
+            for source in dependency.get("sources", [])
+        )
+        runtime_evidence = (
+            name == "ffmpeg"
+            and re.search(
+                r"(?i)(?:with|using|requires?)\s+ffmpeg\b|"
+                r"ffmpeg\s+(?:only|required)|مع\s*ffmpeg|ffmpeg\s+فقط",
+                evidence_text,
+            )
+        ) or (
+            name == "chromium"
+            and re.search(
+                r"(?i)playwright.{0,40}chromium|chromium.{0,40}(?:launch|browser)",
+                evidence_text,
+            )
+        )
+
+        if optional_pattern.search(evidence_text) or name == "fonts-noto-core":
             requirement = "optional"
-        elif required_pattern.search(evidence_text):
+        elif required_pattern.search(evidence_text) or declared_in_requirements or runtime_evidence:
             requirement = "explicitly_required"
         elif (
             name == "python"

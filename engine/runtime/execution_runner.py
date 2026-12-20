@@ -64,7 +64,65 @@ def _safe_directory(workspace, relative):
     return resolved
 
 
-def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
+def _safe_stdout_target(workspace, relative):
+    if not isinstance(relative, str) or not relative:
+        raise ValueError("مسار stdout غير صالح")
+    parts = Path(relative).parts
+    if (len(parts) != 2 or parts[0] not in {"work", "outputs"}
+            or parts[1] in {"", ".", ".."} or parts[1].startswith(".")
+            or "/" in parts[1] or "\\" in parts[1]):
+        raise ValueError("يُسمح بملف مباشر داخل work أو outputs فقط")
+    parent = _safe_directory(workspace, parts[0])
+    target = parent / parts[1]
+    if target.is_symlink() or target.exists():
+        raise ValueError("ملف stdout موجود مسبقًا أو غير آمن")
+    try:
+        target.resolve(strict=False).relative_to(workspace)
+    except ValueError as exc:
+        raise ValueError("مسار stdout خارج مساحة المهمة") from exc
+    return target
+
+
+def _add_termux_runtime_environment(env):
+    """Expose only trusted Termux runtime library/font paths to task processes."""
+    prefix_value = os.environ.get("PREFIX")
+    if not prefix_value:
+        return
+
+    prefix = Path(prefix_value)
+    try:
+        if not prefix.is_absolute() or prefix.is_symlink() or not prefix.is_dir():
+            return
+        resolved_prefix = prefix.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return
+
+    env["PREFIX"] = str(resolved_prefix)
+
+    # Termux native executables and Python extensions commonly depend on
+    # shared libraries under $PREFIX/lib. Do not inherit arbitrary
+    # LD_LIBRARY_PATH entries from the parent process.
+    library_dir = resolved_prefix / "lib"
+    if library_dir.is_dir() and not library_dir.is_symlink():
+        try:
+            env["LD_LIBRARY_PATH"] = str(library_dir.resolve(strict=True))
+        except (OSError, RuntimeError):
+            pass
+
+    # Fontconfig in Termux uses its own configuration tree. Preserve the
+    # trusted prefix paths so Chromium can render Arabic with installed fonts.
+    font_dir = resolved_prefix / "etc" / "fonts"
+    if font_dir.is_dir() and not font_dir.is_symlink():
+        try:
+            env["FONTCONFIG_PATH"] = str(font_dir.resolve(strict=True))
+            font_config = font_dir / "fonts.conf"
+            if font_config.is_file() and not font_config.is_symlink():
+                env["FONTCONFIG_FILE"] = str(font_config.resolve(strict=True))
+        except (OSError, RuntimeError):
+            pass
+
+
+def run_skill_command(task_id, argv, cwd="outputs", timeout=120, stdout_path=None):
     workspace = get_workspace(task_id)
 
     if not isinstance(argv, list) or not argv or len(argv) > MAX_ARGS:
@@ -107,9 +165,51 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
         "LC_ALL": "C.UTF-8",
     }
 
+    _add_termux_runtime_environment(env)
+
+    # A configured system Chromium may live outside PATH. Preserve only an
+    # existing executable explicitly selected by the local environment.
+    for variable in ("RA7IM_CHROMIUM_EXECUTABLE", "CHROMIUM_EXECUTABLE_PATH"):
+        configured = os.environ.get(variable)
+        if not configured:
+            continue
+        candidate = Path(configured)
+        try:
+            if (
+                candidate.is_absolute()
+                and candidate.is_file()
+                and not candidate.is_symlink()
+                and os.access(candidate, os.X_OK)
+            ):
+                env[variable] = str(candidate.resolve(strict=True))
+        except (OSError, RuntimeError):
+            continue
+
+    # HOME is isolated per task, but Playwright may already have been installed
+    # by the user or by an earlier approved setup step. Preserve only an
+    # existing browser-cache directory so rendering can reuse that installation.
+    browser_cache_candidates = []
+    configured_browser_cache = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    if configured_browser_cache and configured_browser_cache != "0":
+        browser_cache_candidates.append(Path(configured_browser_cache))
+    browser_cache_candidates.extend([
+        home / ".cache" / "ms-playwright",
+        Path.home() / ".cache" / "ms-playwright",
+    ])
+    for browser_cache in browser_cache_candidates:
+        if browser_cache.is_dir() and not browser_cache.is_symlink():
+            env["PLAYWRIGHT_BROWSERS_PATH"] = str(
+                browser_cache.resolve(strict=True)
+            )
+            break
+
     command = [resolved_executable, *argv[1:]]
+    stdout_stream = None
 
     try:
+        if stdout_path is not None:
+            target = _safe_stdout_target(workspace, stdout_path)
+            stdout_stream = target.open("x", encoding="utf-8", newline="")
         result = subprocess.run(
             command,
             cwd=str(workdir),
@@ -118,6 +218,7 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
             errors="replace",
             timeout=timeout,
             shell=False,
@@ -126,6 +227,11 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
 
         stdout = result.stdout or ""
         stderr = result.stderr or ""
+        if stdout_stream is not None:
+            stdout_stream.write(stdout)
+            stdout_stream.flush()
+            stdout_stream.close()
+            stdout_stream = None
 
         return {
             "ok": result.returncode == 0,
@@ -136,9 +242,18 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             "stderr_truncated": len(stderr) > MAX_OUTPUT,
             "cwd": str(workdir.relative_to(workspace)),
             "command": argv,
+            "stdout_path": stdout_path,
         }
 
     except subprocess.TimeoutExpired as exc:
+        partial = exc.stdout or ""
+        if isinstance(partial, bytes):
+            partial = partial.decode("utf-8", errors="replace")
+        if stdout_stream is not None:
+            stdout_stream.write(partial)
+            stdout_stream.flush()
+            stdout_stream.close()
+            stdout_stream = None
         return {
             "ok": False,
             "returncode": None,
@@ -147,6 +262,9 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             "stderr": str(exc.stderr or "")[:MAX_OUTPUT],
         }
     except OSError as exc:
+        if stdout_stream is not None:
+            stdout_stream.close()
+            stdout_stream = None
         return {
             "ok": False,
             "returncode": None,
