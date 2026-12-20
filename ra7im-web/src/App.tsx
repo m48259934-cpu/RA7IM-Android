@@ -841,7 +841,7 @@ export default function App() {
         }
       } else if (event.type === 'status') {
         setStatus(event.status === 'thinking' ? 'RA7IM يفكر...' : 'RA7IM ينفّذ خطوة...');
-        if (event.status === 'thinking') setActivitySteps(old => old.some(step => step.status === 'running') ? old : [...old, { id: 'planning-' + Date.now(), label: 'تحليل الطلب والتخطيط للخطوة التالية', status: 'running', started_at: Date.now() }].slice(-80));
+        if (event.status === 'thinking') setActivitySteps(old => old.some(step => step.status === 'running') ? old : [...old, { id: 'planning-' + Date.now(), label: 'تحليل الطلب والتخطيط للخطوة التالية', status: 'running' as const, started_at: Date.now() }].slice(-80));
       } else if (event.type === 'tool_start') {
         const toolLabels: Record<string, string> = {
           search_web: 'البحث في الويب والمصادر',
@@ -865,14 +865,14 @@ export default function App() {
         const label = toolLabels[toolName] || ('استخدام أداة: ' + toolName);
 
         setStatus(label + '...');
-        setActivitySteps(old => [...old.map(step => step.status === 'running' ? { ...step, status: 'completed', ended_at: Date.now() } : step), { id: String(event.name || 'tool') + '-' + Date.now(), label, status: 'running', started_at: Date.now() }].slice(-80));
+        setActivitySteps(old => [...old.map(step => step.status === 'running' ? { ...step, status: 'completed', ended_at: Date.now() } : step), { id: String(event.name || 'tool') + '-' + Date.now(), label, status: 'running' as const, started_at: Date.now() }].slice(-80));
       } else if (event.type === 'tool_end') {
         setStatus('يراجع نتيجة الأداة...');
         setActivitySteps(old => {
           const next = [...old];
           for (let index = next.length - 1; index >= 0; index--) {
             if (next[index].status === 'running') {
-              next[index] = { ...next[index], status: event.ok === false ? 'failed' : 'completed', ended_at: Date.now(), ...(event.ok === false ? { detail: 'الأداة أبلغت عن فشل' } : {}) };
+              next[index] = { ...next[index], status: (event.ok === false ? 'failed' : 'completed') as ActivityStep['status'], ended_at: Date.now(), ...(event.ok === false ? { detail: 'الأداة أبلغت عن فشل' } : {}) };
               break;
             }
           }
@@ -1572,7 +1572,7 @@ export default function App() {
             <div className="activity-sheet-handle" />
             <header className="activity-sheet-header"><button type="button" onClick={() => setActivitySummaryOpen(false)} aria-label="إغلاق الملخص">×</button><b>ملخص العمل</b><span /></header>
             <div className="activity-sheet-scroll">
-              {activitySteps.map((step, index) => <div className={'activity-sheet-step ' + step.status} key={step.id}>
+              {activitySteps.map(step => <div className={'activity-sheet-step ' + step.status} key={step.id}>
                 <span className="activity-sheet-node">{step.status === 'completed' ? '✓' : step.status === 'failed' ? '!' : <i />}</span>
                 <div><b>{step.label}</b>{step.detail && <small>{step.detail}</small>}</div>
               </div>)}
