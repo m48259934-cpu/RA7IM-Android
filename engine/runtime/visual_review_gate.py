@@ -184,12 +184,26 @@ def require_visual_review(task_id, stage_id, plan, inspected_images, workspace=N
             not isinstance(expected_digest, str)
             or len(expected_digest) != 64
             or target is None
-            or target.is_symlink()
-            or not target.is_file()
         ):
             missing.append(relative)
             continue
-        current_digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        probe = root
+        unsafe_path = False
+        for part in PurePosixPath(relative).parts:
+            probe = probe / part
+            if probe.is_symlink():
+                unsafe_path = True
+                break
+        if unsafe_path or not target.is_file():
+            missing.append(relative)
+            continue
+        resolved_target = target.resolve(strict=True)
+        try:
+            resolved_target.relative_to(root)
+        except ValueError:
+            missing.append(relative)
+            continue
+        current_digest = hashlib.sha256(resolved_target.read_bytes()).hexdigest()
         if not hmac.compare_digest(current_digest, expected_digest):
             missing.append(relative)
     if missing:
