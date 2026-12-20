@@ -1,4 +1,6 @@
+import io
 import subprocess
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +17,7 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
             stdout="",
             stderr="",
         )
+        fake_process = SimpleNamespace(stdout=io.BytesIO(b""), stderr=io.BytesIO(b""), pid=12345, returncode=0, wait=lambda timeout=None: 0)
         with patch(
             "engine.runtime.execution_runner.get_workspace",
             return_value=workspace,
@@ -25,9 +28,9 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
             "engine.runtime.execution_runner.Path.home",
             return_value=user_home,
         ), patch(
-            "engine.runtime.execution_runner.subprocess.run",
-            return_value=completed,
-        ) as run, patch.dict(
+            "engine.runtime.execution_runner.subprocess.Popen",
+            return_value=fake_process,
+        ) as popen, patch.dict(
             "os.environ",
             extra_env or {},
             clear=False,
@@ -36,7 +39,7 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
                 "task", ["python", "-V"], cwd="skill"
             )
         self.assertTrue(result["ok"])
-        return run.call_args.kwargs["env"]
+        return popen.call_args.kwargs["env"]
 
     def test_runtime_home_symlink_is_rejected(self):
         with TemporaryDirectory() as directory, TemporaryDirectory() as outside:
@@ -172,6 +175,14 @@ class ExecutionRunnerEnvironmentTests(unittest.TestCase):
                 env["RA7IM_CHROMIUM_EXECUTABLE"],
                 str(chromium.resolve()),
             )
+
+
+    def test_bounded_drain_discards_excess_bytes_while_draining_stream(self):
+        from engine.runtime.execution_runner import _drain_bounded
+        payload = b"x" * (4 * 1024 * 1024)
+        captured, total = _drain_bounded(io.BytesIO(payload), 1024)
+        self.assertEqual(len(captured), 1024)
+        self.assertEqual(total, len(payload))
 
 
 if __name__ == "__main__":
