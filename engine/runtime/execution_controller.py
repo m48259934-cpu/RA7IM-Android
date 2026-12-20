@@ -244,15 +244,24 @@ class ExecutionController:
         })
         task["updated_at"] = _now()
 
-    def create_task(self, skill_id):
+    def create_task(self, skill_id, conversation_id=None):
         if not isinstance(skill_id, str) or not skill_id.strip():
             raise ValueError("A valid skill_id is required.")
+        if conversation_id is not None:
+            if not isinstance(conversation_id, str):
+                raise ValueError("A valid conversation_id is required.")
+            try:
+                if uuid4 is None or __import__("uuid").UUID(conversation_id).hex != conversation_id:
+                    raise ValueError("A valid conversation_id is required.")
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise ValueError("A valid conversation_id is required.") from exc
 
         with self._lock:
             task_id = uuid4().hex
             task = {
                 "task_id": task_id,
                 "skill_id": skill_id.strip(),
+                "conversation_id": conversation_id,
                 "state": "created",
                 "plan": None,
                 "approval": None,
@@ -1152,6 +1161,27 @@ class ExecutionController:
                 "unknown_work_replayed": False,
             })
             self._persist_task(task)
+            return deepcopy(task)
+
+    def bind_task_to_conversation(self, task_id, conversation_id):
+        if not isinstance(conversation_id, str):
+            raise ValueError("A valid conversation_id is required.")
+        try:
+            if __import__("uuid").UUID(conversation_id).hex != conversation_id:
+                raise ValueError("A valid conversation_id is required.")
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("A valid conversation_id is required.") from exc
+        with self._lock:
+            task = self._get_task(task_id)
+            existing = task.get("conversation_id")
+            if existing is not None and existing != conversation_id:
+                raise PermissionError("Task is already bound to another conversation.")
+            if existing is None:
+                task["conversation_id"] = conversation_id
+                self._event(task, "task_bound_to_conversation", {
+                    "conversation_id": conversation_id,
+                })
+                self._persist_task(task)
             return deepcopy(task)
 
     def get_task(self, task_id):
