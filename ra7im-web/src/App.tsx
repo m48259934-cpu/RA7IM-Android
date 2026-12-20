@@ -910,7 +910,7 @@ export default function App() {
             ...(questionMessage.question_skill_id ? { skill_id: questionMessage.question_skill_id } : {})
           });
           setAnswer('');
-          setActivitySteps(old => [...old, { id: 'question-' + Date.now(), label: 'بانتظار إجابتك عن سؤال توضيحي', status: 'running', started_at: Date.now() }]);
+          setActivitySteps(old => [...old, { id: 'question-' + Date.now(), label: 'بانتظار إجابتك عن سؤال توضيحي', status: 'running' as const, started_at: Date.now() }]);
           setStatus('ينتظر إجابتك');
         }
       } else if (event.type === 'project_change_review' && typeof event.draft_id === 'string') {
@@ -925,7 +925,7 @@ export default function App() {
           : [...old, event]);
       } else if (event.type === 'done') {
         gotDone = true;
-        setActivitySteps(old => old.map(step => step.status === 'running' ? { ...step, status: 'completed', ended_at: Date.now() } : step));
+        setActivitySteps(old => old.map(step => step.status === 'running' ? { ...step, status: 'completed' as const, ended_at: Date.now() } : step));
         setStatus(event.awaiting_user ? 'ينتظر إجابتك' : 'اكتمل الرد');
         if (Array.isArray(event.task_cards)) {
           setTasks(old => {
@@ -940,7 +940,7 @@ export default function App() {
       } else if (event.type === 'error') {
         flushAssistantText();
         streamError = String(event.error || 'خطأ غير معروف');
-        setActivitySteps(old => old.map(step => step.status === 'running' ? { ...step, status: 'failed', ended_at: Date.now(), detail: streamError } : step));
+        setActivitySteps(old => old.map(step => step.status === 'running' ? { ...step, status: 'failed' as const, ended_at: Date.now(), detail: streamError } : step));
       }
     };
 
@@ -1023,7 +1023,7 @@ export default function App() {
       }
     } catch (e) {
       flushAssistantText();
-      setActivitySteps(old => old.map(step => step.status === 'running' ? { ...step, status: 'failed', ended_at: Date.now(), detail: errorText(e) } : step));
+      setActivitySteps(old => old.map(step => step.status === 'running' ? { ...step, status: 'failed' as const, ended_at: Date.now(), detail: errorText(e) } : step));
       if (errorText(e) !== 'AbortError' && (e as Error).name !== 'AbortError') {
         const msg = (assistantText ? assistantText + '\n\n' : '') + 'تعذر الاتصال: ' + errorText(e);
         updateMessages(id, [...history, { role: 'assistant', text: msg }]);
