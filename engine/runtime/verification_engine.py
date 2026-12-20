@@ -5,7 +5,10 @@ import json
 import os
 import math
 import shutil
+import signal
 import subprocess
+import threading
+import time
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
@@ -118,6 +121,111 @@ class _HTMLCheck(HTMLParser):
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v", ".mpeg", ".mpg", ".ts"}
 AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 
+MAX_FFPROBE_STDOUT = 1024 * 1024
+MAX_FFPROBE_STDERR = 64 * 1024
+FFPROBE_DRAIN_GRACE_SECONDS = 1
+
+
+def _kill_ffprobe_process_group(process):
+    """Kill ffprobe and any descendants that may still hold inherited pipes."""
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    except (ProcessLookupError, OSError):
+        try:
+            process.kill()
+        except OSError:
+            pass
+
+
+def _drain_probe_stream(stream, limit, result, errors):
+    captured = bytearray()
+    total = 0
+    try:
+        while True:
+            chunk = stream.read(64 * 1024)
+            if not chunk:
+                break
+            if len(captured) < limit:
+                captured.extend(chunk[:limit - len(captured)])
+            total += len(chunk)
+        result.append((bytes(captured), total))
+    except Exception as exc:
+        errors.append(f"{type(exc).__name__}: {str(exc)[:500]}")
+    finally:
+        try:
+            stream.close()
+        except Exception as exc:
+            errors.append(f"{type(exc).__name__}: {str(exc)[:500]}")
+
+
+def _run_ffprobe(command, timeout=20):
+    """Run ffprobe with bounded capture, concurrent pipe draining and timeout cleanup."""
+    process = subprocess.Popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        shell=False,
+        start_new_session=(os.name == "posix"),
+    )
+    stdout_result, stderr_result, drain_errors = [], [], []
+    threads = [
+        threading.Thread(target=_drain_probe_stream,
+                         args=(process.stdout, MAX_FFPROBE_STDOUT, stdout_result, drain_errors),
+                         daemon=True),
+        threading.Thread(target=_drain_probe_stream,
+                         args=(process.stderr, MAX_FFPROBE_STDERR, stderr_result, drain_errors),
+                         daemon=True),
+    ]
+    for thread in threads:
+        thread.start()
+    timed_out = False
+    deadline = time.monotonic() + timeout
+    while True:
+        if drain_errors:
+            _kill_ffprobe_process_group(process)
+            process.wait()
+            break
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            timed_out = True
+            _kill_ffprobe_process_group(process)
+            process.wait()
+            break
+        try:
+            process.wait(timeout=min(0.05, remaining))
+            break
+        except subprocess.TimeoutExpired:
+            continue
+
+    # A completed ffprobe can leave descendants holding inherited pipe
+    # descriptors open. Never join reader threads indefinitely: allow normal
+    # EOF briefly, then terminate the process group and bound the final join.
+    for thread in threads:
+        thread.join(timeout=FFPROBE_DRAIN_GRACE_SECONDS)
+    if any(thread.is_alive() for thread in threads):
+        _kill_ffprobe_process_group(process)
+        for thread in threads:
+            thread.join(timeout=FFPROBE_DRAIN_GRACE_SECONDS)
+
+    stdout, stdout_total = stdout_result[0] if stdout_result else (b"", 0)
+    stderr, stderr_total = stderr_result[0] if stderr_result else (b"", 0)
+    drain_incomplete = any(thread.is_alive() for thread in threads)
+    return {
+        "returncode": process.returncode,
+        "stdout": stdout.decode("utf-8", errors="replace"),
+        "stderr": stderr.decode("utf-8", errors="replace"),
+        "stdout_truncated": stdout_total > MAX_FFPROBE_STDOUT,
+        "stderr_truncated": stderr_total > MAX_FFPROBE_STDERR,
+        "timed_out": timed_out,
+        "drain_incomplete": drain_incomplete,
+        "drain_error": bool(drain_errors),
+        "drain_errors": drain_errors[:10],
+    }
+
 
 def _validate_media_file(path):
     """Probe media containers and streams without executing file contents."""
@@ -130,27 +238,26 @@ def _validate_media_file(path):
         return False, "ffprobe is required to verify media outputs"
 
     try:
-        result = subprocess.run(
-            [
-                ffprobe, "-v", "error",
-                "-show_entries",
-                "format=duration:stream=codec_type,codec_name,width,height,sample_rate",
-                "-of", "json", str(path),
-            ],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            errors="replace",
-            timeout=20,
-            shell=False,
-            check=False,
-        )
-        if result.returncode != 0:
-            detail = (result.stderr or "ffprobe rejected the media file").strip()
+        result = _run_ffprobe([
+            ffprobe, "-v", "error",
+            "-show_entries",
+            "format=duration:stream=codec_type,codec_name,width,height,sample_rate",
+            "-of", "json", str(path),
+        ])
+        if result["timed_out"]:
+            return False, "ffprobe timed out while verifying the media output"
+        if result.get("drain_incomplete"):
+            return False, "ffprobe output pipes did not close after process cleanup"
+        if result.get("drain_error"):
+            detail = "; ".join(result.get("drain_errors", []))
+            return False, f"ffprobe output could not be drained safely: {detail[:300]}"
+        if result["stdout_truncated"]:
+            return False, "ffprobe output exceeded the 1 MiB safety limit"
+        if result["returncode"] != 0:
+            detail = (result["stderr"] or "ffprobe rejected the media file").strip()
             return False, detail[:500]
 
-        payload = json.loads(result.stdout or "{}")
+        payload = json.loads(result["stdout"] or "{}")
         streams = payload.get("streams")
         media_format = payload.get("format")
         if not isinstance(streams, list) or not isinstance(media_format, dict):
@@ -198,8 +305,6 @@ def _validate_media_file(path):
             f"Valid {audio_streams[0]['codec_name']} audio, "
             f"{audio_streams[0]['sample_rate']} Hz, duration {duration:.3f}s"
         )
-    except subprocess.TimeoutExpired:
-        return False, "ffprobe timed out while verifying the media output"
     except (OSError, ValueError, TypeError) as exc:
         return False, f"Media verification failed: {type(exc).__name__}: {str(exc)[:300]}"
 
@@ -210,26 +315,25 @@ def _probe_media_metadata(path):
     if not ffprobe:
         return False, "ffprobe is required to verify media synchronization"
     try:
-        result = subprocess.run(
-            [
-                ffprobe, "-v", "error",
-                "-show_entries",
-                "format=duration:stream=codec_type,codec_name,width,height,sample_rate,avg_frame_rate,duration",
-                "-of", "json", str(path),
-            ],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            errors="replace",
-            timeout=20,
-            shell=False,
-            check=False,
-        )
-        if result.returncode != 0:
-            detail = (result.stderr or "ffprobe rejected the media file").strip()
+        result = _run_ffprobe([
+            ffprobe, "-v", "error",
+            "-show_entries",
+            "format=duration:stream=codec_type,codec_name,width,height,sample_rate,avg_frame_rate,duration",
+            "-of", "json", str(path),
+        ])
+        if result["timed_out"]:
+            return False, "ffprobe timed out while verifying media synchronization"
+        if result.get("drain_incomplete"):
+            return False, "ffprobe output pipes did not close after process cleanup"
+        if result.get("drain_error"):
+            detail = "; ".join(result.get("drain_errors", []))
+            return False, f"ffprobe output could not be drained safely: {detail[:300]}"
+        if result["stdout_truncated"]:
+            return False, "ffprobe output exceeded the 1 MiB safety limit"
+        if result["returncode"] != 0:
+            detail = (result["stderr"] or "ffprobe rejected the media file").strip()
             return False, detail[:500]
-        payload = json.loads(result.stdout or "{}")
+        payload = json.loads(result["stdout"] or "{}")
         media_format = payload.get("format")
         streams = payload.get("streams")
         if not isinstance(media_format, dict) or not isinstance(streams, list):
@@ -238,8 +342,6 @@ def _probe_media_metadata(path):
         if not math.isfinite(duration) or duration <= 0:
             return False, "Media duration is missing or not positive"
         return True, {"duration": duration, "streams": streams}
-    except subprocess.TimeoutExpired:
-        return False, "ffprobe timed out while verifying media synchronization"
     except (OSError, ValueError, TypeError) as exc:
         return False, f"Media metadata probe failed: {type(exc).__name__}: {str(exc)[:300]}"
 
