@@ -172,19 +172,34 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
         messages = build_case_messages(case)
     messages = list(messages)
     messages[0] = {"role": "system", "content": messages[0]["content"] + " Use supplied tools. Inspect their results. Never invent tool output."}
+    if isinstance(max_turns, bool) or not isinstance(max_turns, int) or not 1 <= max_turns <= 32:
+        raise ValueError("max_turns must be an integer between 1 and 32")
+    if isinstance(max_tool_calls, bool) or not isinstance(max_tool_calls, int) or not 1 <= max_tool_calls <= 128:
+        raise ValueError("max_tool_calls must be an integer between 1 and 128")
+    resume_completed = cycle.get("resume_completed", [])
+    if not isinstance(resume_completed, list):
+        raise ValueError("resume_completed must be a list")
+    if len(resume_completed) > max_tool_calls:
+        raise ValueError("Resume checkpoints exceed maximum mock tool calls")
     history, total_usage, total_latency = [], {}, 0.0
+    seen_call_ids = set()
     # Resume checkpoints are successful mock stages supplied by the test case.
     # Rehydrate them into the conversation so the model continues after them.
-    for index, checkpoint in enumerate(cycle.get("resume_completed", [])):
+    for index, checkpoint in enumerate(resume_completed):
         if not isinstance(checkpoint, dict) or not isinstance(checkpoint.get("name"), str):
             raise ValueError("Invalid resume checkpoint")
+        if checkpoint["name"] not in fixtures:
+            raise ValueError("Unconfigured resume tool: " + checkpoint["name"])
         if "arguments" not in checkpoint or "mock_result" not in checkpoint:
             raise ValueError("Incomplete resume checkpoint")
+        if not isinstance(checkpoint["arguments"], dict):
+            raise ValueError("Resume checkpoint arguments must be an object")
         if not isinstance(checkpoint["mock_result"], dict):
             raise ValueError("Resume checkpoint mock_result must be an object")
         if _is_failed_tool_result(checkpoint["mock_result"]):
             raise ValueError("Resume checkpoints must represent successful stages")
         call_id = "resume-%d" % index
+        seen_call_ids.add(call_id)
         history.append({"name": checkpoint["name"], "arguments": checkpoint["arguments"],
                         "mock_result": checkpoint["mock_result"], "status": "completed", "resumed": True})
         messages.append({"role": "assistant", "content": None, "tool_calls": [{
@@ -228,13 +243,15 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
         })
         call_ids = set()
         for call in calls:
-            if not isinstance(call, dict) or not isinstance(call.get("id"), str):
+            if not isinstance(call, dict) or not isinstance(call.get("id"), str) or not call["id"]:
                 raise ValueError("Tool call is missing a valid id")
-            if call["id"] in call_ids:
+            if call["id"] in call_ids or call["id"] in seen_call_ids:
                 raise ValueError("Tool cycle received duplicate tool call ids")
             call_ids.add(call["id"])
-            fn = call.get("function") or {}
-            name = fn.get("name")
+            fn = call.get("function")
+            if not isinstance(fn, dict) or not isinstance(fn.get("name"), str):
+                raise ValueError("Tool call is missing a valid function name")
+            name = fn["name"]
             if name not in fixtures:
                 raise ValueError("Unconfigured mock tool: " + str(name))
             raw = fn.get("arguments", "{}")
@@ -242,6 +259,8 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
                 arguments = json.loads(raw) if isinstance(raw, str) else raw
             except (TypeError, ValueError) as exc:
                 raise ValueError("Invalid tool arguments JSON") from exc
+            if not isinstance(arguments, dict):
+                raise ValueError("Tool arguments must decode to a JSON object")
             if history and history[-1]["status"] == "failed":
                 failed_stage = history[-1]
                 if name != failed_stage["name"] or arguments != failed_stage["arguments"]:
@@ -265,6 +284,7 @@ def run_tool_cycle(endpoint, api_key, model, case, timeout=90, max_turns=6, max_
             failed = _is_failed_tool_result(result)
             history.append({"name": name, "arguments": arguments, "mock_result": result,
                             "status": "failed" if failed else "completed"})
+            seen_call_ids.add(call["id"])
             messages.append({
                 "role": "tool",
                 "tool_call_id": call["id"],
