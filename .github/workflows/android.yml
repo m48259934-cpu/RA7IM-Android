@@ -11,6 +11,9 @@ concurrency:
   group: ra7im-android-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -150,4 +153,18 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-# Re-run CI after the chat UI cleanup.
+
+      # Publish the APK as a Release asset; this bypasses Actions artifact storage quota.
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ra7im-apk-${{ github.run_number }}-${{ github.run_attempt }}
+          name: RA7IM Android APK (build ${{ github.run_number }})
+          body: |
+            Automated APK build from commit ${{ github.sha }}.
+            The APK passed the workflow's content, Whisper checksum, signature, and size checks.
+          files: app/build/outputs/apk/debug/*.apk
+          draft: false
+          prerelease: true
+
+# Publish verified APKs through GitHub Releases, not Actions artifacts.
