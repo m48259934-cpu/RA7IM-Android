@@ -895,24 +895,23 @@ html,body,#root,.app-shell,.main-panel{background:#1b1b1b!important;color:#e8e7e
 }
 
 
-/* Claude-inspired skill execution timeline and bottom-sheet summary. */
-.claude-activity{width:min(860px,calc(100% - 60px));margin:8px auto 18px;border:1px solid #3c3c39;border-radius:15px;background:#242422;overflow:hidden}
-.claude-activity-trigger{width:100%;min-height:66px;display:flex;align-items:center;gap:12px;padding:11px 14px;border:0;background:transparent;color:#ecebe6;text-align:right;cursor:pointer}
-.claude-activity-trigger:active{background:#30302d}
-.claude-activity-indicator{width:34px;height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:center;gap:3px;border:1px solid #4a4944;border-radius:11px;background:#2d2d2a;color:#9fd9bd;font-size:15px}
-.claude-activity-indicator i,.activity-sheet-thinking i{width:5px;height:5px;border-radius:50%;background:#e38b6f;animation:claude-step-pulse .9s ease-in-out infinite}
-.claude-activity-indicator i:nth-child(2),.activity-sheet-thinking i:nth-child(2){animation-delay:.14s}
-.claude-activity-indicator i:nth-child(3),.activity-sheet-thinking i:nth-child(3){animation-delay:.28s}
-.claude-activity-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
-.claude-activity-copy b{font-size:13px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.claude-activity-copy small{color:#999891;font-size:11px}
-.claude-activity-chevron{font-size:25px;color:#aaa9a2;line-height:1}
-.claude-activity-recent{display:flex;flex-direction:column;gap:0;padding:0 18px 12px 60px}
-.claude-activity-mini{display:flex;align-items:center;gap:9px;min-height:25px;color:#c9c8c1;font-size:11px;line-height:1.5}
-.claude-activity-mini>span{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#55554f}
-.claude-activity-mini.completed>span{background:#7cba9b}
-.claude-activity-mini.running>span{background:#e38b6f;box-shadow:0 0 0 4px #e38b6f18}
-.claude-activity-mini.failed>span{background:#e17d7d}
+/* Minimal, message-adjacent skill activity indicator. Details open only on tap. */
+.claude-activity{width:max-content;max-width:calc(100% - 58px);margin:7px 0 3px 47px;border:0;border-radius:0;background:transparent;overflow:visible;animation:claude-activity-in .28s ease-out}
+@keyframes claude-activity-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.claude-activity-trigger{min-height:30px;display:inline-flex;align-items:center;gap:9px;padding:3px 2px;border:0;background:transparent;color:#c8c7c0;text-align:right;cursor:pointer;transition:opacity .18s ease}
+.claude-activity-trigger:hover{opacity:.78}
+.claude-activity-trigger:active{background:transparent}
+.claude-activity-indicator{width:18px;height:18px;flex:0 0 18px;display:flex;align-items:center;justify-content:center;gap:2px;border:0;border-radius:50%;background:transparent;color:#9fd9bd;font-size:13px}
+.claude-activity-indicator i,.activity-sheet-thinking i{width:4px;height:4px;border-radius:50%;background:#d99579;animation:claude-step-pulse 1.15s ease-in-out infinite}
+.claude-activity-indicator i:nth-child(2),.activity-sheet-thinking i:nth-child(2){animation-delay:.16s}
+.claude-activity-indicator i:nth-child(3),.activity-sheet-thinking i:nth-child(3){animation-delay:.32s}
+.claude-activity-copy{display:flex;min-width:0;flex-direction:column;gap:1px}
+.claude-activity-copy b{font-size:11px;font-weight:550;color:#c9c8c1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.claude-activity-copy small{color:#898981;font-size:9px}
+.claude-activity-chevron{margin-right:2px;font-size:19px;color:#898981;line-height:1;transition:transform .18s ease}
+.claude-activity-trigger[aria-expanded="true"] .claude-activity-chevron{transform:rotate(90deg)}
+.claude-activity-recent{display:none}
+@keyframes claude-step-pulse{0%,100%{opacity:.35;transform:scale(.82)}50%{opacity:1;transform:scale(1.22)}}
 .activity-sheet-backdrop{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:#0009;backdrop-filter:blur(3px);animation:fade .16s ease}
 .activity-sheet{width:min(760px,100%);max-height:min(88dvh,900px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #3c3c39;border-bottom:0;border-radius:28px 28px 0 0;background:#20201e;color:#f0efe9;box-shadow:0 -16px 55px #0006;animation:claude-sheet-in .22s cubic-bezier(.2,.8,.2,1)}
 .activity-sheet-handle{width:58px;height:5px;flex:0 0 5px;margin:10px auto 4px;border-radius:8px;background:#55554f}
