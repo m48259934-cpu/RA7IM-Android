@@ -190,7 +190,7 @@ export default function App() {
   const latestUserMessageIndex = messages.reduce((last, message, index) => message.role === 'user' ? index : last, -1);
   const latestAssistantMessageIndex = messages.reduce((last, message, index) => message.role === 'assistant' ? index : last, -1);
   const latestUserMessage = messages[latestUserMessageIndex];
-  const latestRequestRunsSkill = !!latestUserMessage && (latestUserMessage.attachments?.some(item => item.type === 'skill') || /(?:استخدم\\s+المهارة|شغّل\\s+المهارة|شغل\\s+المهارة|نفّذ\\s+المهارة|نفذ\\s+المهارة|ابدأ\\s+العمل|اعمل)/i.test(latestUserMessage.text || ''));
+  const latestRequestRunsSkill = !!latestUserMessage && (latestUserMessage.attachments?.some(item => item.type === 'skill') || /(?:استخدم\s+المهارة|شغّل\s+المهارة|شغل\s+المهارة|نفّذ\s+المهارة|نفذ\s+المهارة|ابدأ\s+العمل|اعمل)/i.test(latestUserMessage.text || ''));
 
   useEffect(() => {
     try { localStorage.setItem('ra7im_project_changes', JSON.stringify(projectChanges)); } catch {}
@@ -874,7 +874,7 @@ export default function App() {
 
     setBusy(true);
     setActivitySummaryOpen(false);
-    const isSkillRun = pendingAttachments.some(item => item.type === 'skill') || /(?:استخدم\\s+المهارة|شغّل\\s+المهارة|شغل\\s+المهارة|نفّذ\\s+المهارة|نفذ\\s+المهارة|ابدأ\\s+العمل|اعمل)/i.test(content);
+    const isSkillRun = pendingAttachments.some(item => item.type === 'skill') || /(?:استخدم\s+المهارة|شغّل\s+المهارة|شغل\s+المهارة|نفّذ\s+المهارة|نفذ\s+المهارة|ابدأ\s+العمل|اعمل)/i.test(content);
     setActivityChatId(isSkillRun ? id : '');
     setActivitySteps(isSkillRun ? [{ id: 'request-' + Date.now(), label: 'استلام المهارة وبدء تحليلها', status: 'completed', started_at: Date.now(), ended_at: Date.now() }] : []);
     setStatus('RA7IM يفكر...');
@@ -1496,7 +1496,7 @@ export default function App() {
                     </div>}
                   </div>
                 </article>
-                {i === latestAssistantMessageIndex && latestRequestRunsSkill && activityChatId === chatId && activitySteps.length > 0 && <section className="claude-activity" aria-label="سجل تنفيذ المهارة">
+                {i === latestAssistantMessageIndex && latestAssistantMessageIndex > latestUserMessageIndex && latestRequestRunsSkill && activityChatId === chatId && activitySteps.length > 0 && <section className="claude-activity" aria-label="سجل تنفيذ المهارة">
                   <button type="button" className="claude-activity-trigger" onClick={() => setActivitySummaryOpen(true)} aria-expanded={activitySummaryOpen}>
                     <span className="claude-activity-indicator">{busy ? <><i /><i /><i /></> : <span>✓</span>}</span>
                     <span className="claude-activity-copy"><b>{busy ? (activitySteps.slice().reverse().find(step => step.status === 'running')?.label || 'RA7IM يعمل على المهارة') : 'عرض خطوات تنفيذ المهارة'}</b><small>{activitySteps.filter(step => step.status === 'completed').length} مكتملة · {activitySteps.some(step => step.status === 'running') ? 'قيد التنفيذ' : busy ? 'جارٍ العمل' : 'اكتمل التنفيذ'}</small></span>
