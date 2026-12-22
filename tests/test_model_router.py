@@ -54,15 +54,15 @@ class ModelRouterTests(unittest.TestCase):
         self.assertEqual(route.model, "moryatyx-specialist")
         self.assertEqual(route.api_key, "specialist-secret")
 
-    def test_incomplete_specialist_configuration_falls_back_safely(self):
-        env = {
-            "MORYATYX5_6_ENDPOINT": "http://127.0.0.1:8082",
-            "MORYATYX5_6_MODEL": "",
-        }
+    def test_unconfigured_specialist_fails_closed_without_legacy_fallback(self):
+        env = {"MORYATYX5_6_ENDPOINT": "http://127.0.0.1:8082", "MORYATYX5_6_MODEL": ""}
         route = resolve_brain_route(SPECIALIST_ROLE, self.default, env)
+        self.assertFalse(route.configured)
         self.assertFalse(route.dedicated)
-        self.assertEqual(route.endpoint, self.default.endpoint)
-        self.assertEqual(route.model, self.default.model)
+        self.assertEqual(route.endpoint, "")
+        self.assertEqual(route.model, "")
+        self.assertEqual(route.api_key, "")
+        self.assertNotEqual(route.endpoint, self.default.endpoint)
 
     def test_general_role_can_use_dedicated_configuration(self):
         env = {
