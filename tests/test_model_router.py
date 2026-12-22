@@ -26,19 +26,41 @@ class ModelRouterTests(unittest.TestCase):
         self.assertFalse(route.dedicated)
         self.assertEqual(route.model, "legacy-model")
 
-    def test_skill_and_video_requests_route_to_specialist(self):
-        self.assertEqual(
-            select_brain_role([{"role": "user", "content": "حلل هذه المهارة"}]),
-            SPECIALIST_ROLE,
+    def test_actionable_skill_and_video_requests_route_to_specialist(self):
+        cases = (
+            [{"role": "user", "content": "حلل هذه المهارة"}],
+            [{"role": "user", "content": "نفّذ المطلوب", "attachment_type": "skill"}],
+            [{"role": "user", "content": "أنشئ فيديو قصير"}],
+            [{"role": "user", "content": "حرر هذا الفيديو"}],
+            [{"role": "user", "content": "create a video about astronomy"}],
+            [{"role": "user", "content": "please edit this video"}],
         )
-        self.assertEqual(
-            select_brain_role([{"role": "user", "content": "نفّذ المطلوب", "attachment_type": "skill"}]),
-            SPECIALIST_ROLE,
+        for messages in cases:
+            with self.subTest(messages=messages):
+                self.assertEqual(select_brain_role(messages), SPECIALIST_ROLE)
+
+    def test_informational_media_discussion_stays_with_rahim(self):
+        cases = (
+            "اشرح لي كيف يعمل مونتاج الفيديو",
+            "ما الفرق بين الرندر والتحريك؟",
+            "اشرح مراحل صناعة الفيديو",
+            "How does video editing work?",
+            "What is animation rendering?",
         )
-        self.assertEqual(
-            select_brain_role([{"role": "user", "content": "أنشئ فيديو قصير"}]),
-            SPECIALIST_ROLE,
-        )
+        for content in cases:
+            with self.subTest(content=content):
+                self.assertEqual(
+                    select_brain_role([{"role": "user", "content": content}]),
+                    GENERAL_ROLE,
+                )
+
+    def test_old_skill_attachment_does_not_capture_new_general_turn(self):
+        messages = [
+            {"role": "user", "content": "نفّذ هذه المهارة", "attachment_type": "skill"},
+            {"role": "assistant", "content": "تمت قراءة المهارة"},
+            {"role": "user", "content": "اشرح لي الجاذبية"},
+        ]
+        self.assertEqual(select_brain_role(messages), GENERAL_ROLE)
 
     def test_specialist_uses_dedicated_configuration_when_complete(self):
         env = {
