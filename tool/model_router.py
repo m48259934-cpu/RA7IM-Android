@@ -47,6 +47,16 @@ def _message_text(message):
 def _has_actionable_media_intent(text):
     """Recognize production/editing requests, not incidental media mentions."""
     value = re.sub(r"\s+", " ", text.casefold()).strip()
+    # Explanations, teaching requests, and explicit negations are not production orders.
+    non_action = (
+        r"^(?:اشرح|علمني|علّمنا|كيف|ما|ماذا|لماذا|هل)\b.{0,100}(?:أنشئ|اصنع|حرر|عدّل|مونتج|فيديو|مقطع)",
+        r"^(?:explain|teach|how|what|why|can you explain)\b.{0,100}(?:create|make|edit|render|video|clip|animation)",
+        r"(?:لا|ليس|لن|لا أريد|لا تقم ب).{0,80}(?:أنشئ|اصنع|حرر|عدّل|مونتج|فيديو|مقطع)",
+        r"\b(?:do not|don't|dont|never|not)\b.{0,80}(?:create|make|edit|render|video|clip|animation)",
+    )
+    if any(re.search(pattern, value) for pattern in non_action):
+        return False
+
     patterns = (
         r"\b(create|make|generate|produce|edit|render|animate|montage)\b.{0,100}\b(video|videos|clip|animation)\b",
         r"\b(video|clip|animation)\b.{0,100}\b(create|make|generate|produce|edit|render|animate)\b",
