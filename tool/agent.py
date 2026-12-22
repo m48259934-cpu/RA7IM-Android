@@ -320,6 +320,9 @@ def _read_complete_skill_document(reader, skill_id, path="SKILL.md"):
         part = reader(skill_id=skill_id, path=expected_path, offset=offset, limit=8000)
 
         if not isinstance(part, dict) or part.get("ok") is not True:
+            detail = part.get("error") if isinstance(part, dict) else None
+            if isinstance(detail, str) and detail.strip():
+                raise RuntimeError("Skill document read failed: " + detail[:300])
             raise RuntimeError("Skill document reader returned an invalid result")
 
         actual_path = part.get("path")
