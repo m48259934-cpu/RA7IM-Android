@@ -1,13 +1,12 @@
 """Provider-neutral role routing for the RAHIM dual-brain architecture.
 
-This module selects a model role without pretending that a role is a trained
-checkpoint. Each role resolves to an explicitly configured OpenAI-compatible
-endpoint. Missing specialist configuration safely falls back to the existing
-default provider until a specialist endpoint is configured.
+A role name is not a claim that a trained checkpoint exists. RAHIM may
+temporarily use the configured legacy default provider. MORYATYX5.6 must
+never silently receive work through that provider: until its dedicated
+endpoint and model are configured, specialist work fails closed.
 """
 from dataclasses import dataclass
 import os
-import re
 
 
 GENERAL_ROLE = "rahim"
@@ -44,7 +43,12 @@ def _latest_user_content(messages):
 
 def select_brain_role(messages):
     """Route explicit skill/video workflows to the specialist; all else to RAHIM."""
-    if any(isinstance(message, dict) and message.get("role") == "user" and message.get("attachment_type") == "skill" for message in (messages if isinstance(messages, list) else [])):
+    if any(
+        isinstance(message, dict)
+        and message.get("role") == "user"
+        and message.get("attachment_type") == "skill"
+        for message in (messages if isinstance(messages, list) else [])
+    ):
         return SPECIALIST_ROLE
     text = _latest_user_content(messages).casefold()
     specialist_terms = (
@@ -58,7 +62,7 @@ def select_brain_role(messages):
 
 
 def resolve_brain_route(role, default_config, environ=None):
-    """Resolve role-specific env configuration; never expose secrets in metadata."""
+    """Resolve one role; specialist never silently falls back to the legacy model."""
     if role not in (GENERAL_ROLE, SPECIALIST_ROLE):
         raise ValueError("Unknown RA7IM brain role")
     env = os.environ if environ is None else environ
@@ -67,18 +71,25 @@ def resolve_brain_route(role, default_config, environ=None):
         model = env.get("RAHIM_MODEL", "").strip()
         key = env.get("RAHIM_API_KEY", "").strip()
         provider = env.get("RAHIM_PROVIDER", "openai_compatible").strip().lower()
+        dedicated = bool(endpoint and model)
+        if not dedicated:
+            endpoint = default_config.endpoint
+            model = default_config.model
+            key = default_config.api_key
+            provider = default_config.provider
     else:
         endpoint = env.get("MORYATYX5_6_ENDPOINT", "").strip()
         model = env.get("MORYATYX5_6_MODEL", "").strip()
         key = env.get("MORYATYX5_6_API_KEY", "").strip()
         provider = env.get("MORYATYX5_6_PROVIDER", "openai_compatible").strip().lower()
-
-    dedicated = bool(endpoint and model)
-    if not dedicated:
-        endpoint = default_config.endpoint
-        model = default_config.model
-        key = default_config.api_key
-        provider = default_config.provider
+        dedicated = bool(endpoint and model)
+        if not dedicated:
+            # Fail closed: never send specialist work to Gemini or another
+            # legacy/default provider under a misleading specialist identity.
+            endpoint = ""
+            model = ""
+            key = ""
+            provider = provider or "openai_compatible"
 
     return BrainRoute(
         role=role,
