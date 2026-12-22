@@ -75,6 +75,17 @@ class ModelRouterTests(unittest.TestCase):
         self.assertEqual(route.model, "rahim-base")
         self.assertEqual(route.api_key, "")
 
+    def test_legacy_config_without_provider_remains_compatible(self):
+        legacy = SimpleNamespace(
+            endpoint="https://legacy.example/v1/chat/completions",
+            model="legacy-model",
+            api_key="legacy-secret",
+        )
+        route = route_chat([{"role": "user", "content": "hello"}], legacy, {})
+        self.assertTrue(route.configured)
+        self.assertEqual(route.provider, "openai_compatible")
+        self.assertEqual(route.model, "legacy-model")
+
     def test_unknown_role_is_rejected(self):
         with self.assertRaises(ValueError):
             resolve_brain_route("other", self.default, {})
