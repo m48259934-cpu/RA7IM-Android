@@ -22,6 +22,7 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
             },
         }
         model_turns = []
+        calls = []
 
         def fake_model(endpoint, key, model, messages, tools=None, on_delta=None):
             model_turns.append(list(messages))
@@ -43,6 +44,7 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
             }
 
         def fake_reader(skill_id, path, offset, limit):
+            calls.append((skill_id, path, offset))
             self.assertEqual(skill_id, "demo-skill")
             value = skill_files.get(path)
             if value is None:
@@ -88,6 +90,53 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
             [document["content"] for document in loaded],
             list(skill_files.values()),
         )
+
+    def test_missing_reference_prevents_task_assessment_dispatch(self):
+        tool_call = {
+            "id": "assess_missing",
+            "type": "function",
+            "function": {
+                "name": "assess_skill_for_task",
+                "arguments": '{"skill_id":"demo-skill"}',
+            },
+        }
+        model_turns = []
+        dispatch_calls = []
+
+        def fake_model(endpoint, key, model, messages, tools=None, on_delta=None):
+            model_turns.append(list(messages))
+            if len(model_turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [tool_call]}
+            return {"role": "assistant", "content": "تعذر تقييم المهارة بسبب مرجع مفقود."}
+
+        def fake_reader(skill_id, path, offset, limit):
+            if path == "SKILL.md":
+                content = "# Skill\\n[Missing](references/missing.md)\\n"
+                chunk = content[offset:offset + limit]
+                return {
+                    "ok": True, "path": path, "content": chunk,
+                    "offset": offset, "next_offset": offset + len(chunk),
+                    "total_chars": len(content), "eof": True,
+                }
+            return {"ok": False, "error": "missing"}
+
+        def fake_dispatch(name, arguments, handlers):
+            dispatch_calls.append(name)
+            return {"ok": True, "task_card": {"task_id": "should-not-exist", "skill_id": "demo-skill"}}
+
+        with patch("tool.agent._call_model_stream", side_effect=fake_model), patch(
+            "tool.agent.dispatch_tool", side_effect=fake_dispatch
+        ):
+            result = run_agent(
+                "unused", "unused", "unused",
+                [{"role": "user", "content": "استخدم المهارة"}],
+                extra_handlers={"read_skill_source_file": fake_reader},
+            )
+
+        self.assertEqual(dispatch_calls, [])
+        tool_result = json.loads(model_turns[1][2]["content"])
+        self.assertFalse(tool_result["ok"])
+        self.assertIn("missing", tool_result["error"])
 
 
 if __name__ == "__main__":
