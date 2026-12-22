@@ -7,7 +7,7 @@ from tool.agent import run_agent
 
 class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
 
-    def test_all_referenced_docs_are_sent_to_model_after_assessment(self):
+    def test_all_referenced_docs_are_read_before_assessment_and_sent_to_model(self):
         skill_files = {
             "SKILL.md": "# Skill\n[Guide](references/guide.md)\n",
             "references/guide.md": "# Guide\n[Details](details.md)\n",
@@ -111,7 +111,7 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
 
         def fake_reader(skill_id, path, offset, limit):
             if path == "SKILL.md":
-                content = "# Skill\\n[Missing](references/missing.md)\\n"
+                content = "# Skill\n[Missing](references/missing.md)\n"
                 chunk = content[offset:offset + limit]
                 return {
                     "ok": True, "path": path, "content": chunk,
