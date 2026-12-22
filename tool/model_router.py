@@ -44,6 +44,8 @@ def _latest_user_content(messages):
 
 def select_brain_role(messages):
     """Route explicit skill/video workflows to the specialist; all else to RAHIM."""
+    if any(isinstance(message, dict) and message.get("role") == "user" and message.get("attachment_type") == "skill" for message in (messages if isinstance(messages, list) else [])):
+        return SPECIALIST_ROLE
     text = _latest_user_content(messages).casefold()
     specialist_terms = (
         "skill", "skills", "skill.md", "مهارة", "مهارات", "ملف المهارة",
