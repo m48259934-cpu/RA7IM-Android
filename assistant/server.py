@@ -1884,10 +1884,12 @@ class Handler(BaseHTTPRequestHandler):
                     expanded_messages.append(expanded)
             messages = expanded_messages
 
-            model_config = load_model_config()
-            key = model_config.api_key
-            endpoint = model_config.endpoint
-            model = model_config.model
+            default_model_config = load_model_config()
+            from tool.model_router import route_chat
+            brain_route = route_chat(messages, default_model_config)
+            key = brain_route.api_key
+            endpoint = brain_route.endpoint
+            model = brain_route.model
 
             if not model_config.configured:
                 return self.send_json(500, {"error": "AI configuration is incomplete"})
