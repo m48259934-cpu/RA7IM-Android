@@ -1891,7 +1891,7 @@ class Handler(BaseHTTPRequestHandler):
             endpoint = brain_route.endpoint
             model = brain_route.model
 
-            if not model_config.configured:
+            if not brain_route.configured:
                 return self.send_json(500, {"error": "AI configuration is incomplete"})
 
             audio_attachments = []
