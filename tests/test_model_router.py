@@ -46,6 +46,12 @@ class ModelRouterTests(unittest.TestCase):
             "اشرح مراحل صناعة الفيديو",
             "How does video editing work?",
             "What is animation rendering?",
+            "اشرح لي كيف أنشئ فيديو",
+            "علمني كيف أحرر الفيديو",
+            "Explain how to create a video",
+            "How do I edit an animation?",
+            "لا تنشئ فيديو",
+            "Do not create a video",
         )
         for content in cases:
             with self.subTest(content=content):
