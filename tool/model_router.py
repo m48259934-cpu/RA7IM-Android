@@ -1,12 +1,12 @@
 """Provider-neutral role routing for the RAHIM dual-brain architecture.
 
-A role name is not a claim that a trained checkpoint exists. RAHIM may
-temporarily use the configured legacy default provider. MORYATYX5.6 must
-never silently receive work through that provider: until its dedicated
-endpoint and model are configured, specialist work fails closed.
+This is bounded intent routing, not model-level delegation: explicit skill
+attachments and actionable media-production requests go to MORYATYX5.6.
+Informational discussion remains with RAHIM.
 """
 from dataclasses import dataclass
 import os
+import re
 
 
 GENERAL_ROLE = "rahim"
@@ -25,38 +25,52 @@ class BrainRoute:
     dedicated: bool
 
 
-def _latest_user_content(messages):
+def _latest_user_message(messages):
     for message in reversed(messages if isinstance(messages, list) else []):
-        if not isinstance(message, dict) or message.get("role") != "user":
-            continue
-        content = message.get("content", "")
-        if isinstance(content, str):
-            return content
-        if isinstance(content, list):
-            return " ".join(
-                item.get("text", "") for item in content
-                if isinstance(item, dict) and isinstance(item.get("text"), str)
-            )
-        return str(content or "")
-    return ""
+        if isinstance(message, dict) and message.get("role") == "user":
+            return message
+    return {}
+
+
+def _message_text(message):
+    content = message.get("content", "")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(
+            item.get("text", "") for item in content
+            if isinstance(item, dict) and isinstance(item.get("text"), str)
+        )
+    return str(content or "")
+
+
+def _has_actionable_media_intent(text):
+    """Recognize production/editing requests, not incidental media mentions."""
+    value = re.sub(r"\s+", " ", text.casefold()).strip()
+    patterns = (
+        r"\b(create|make|generate|produce|edit|render|animate|montage)\b.{0,100}\b(video|videos|clip|animation)\b",
+        r"\b(video|clip|animation)\b.{0,100}\b(create|make|generate|produce|edit|render|animate)\b",
+        r"(أنشئ|اصنع|ولّد|انتج|حرر|عدّل|مونتج|ارندر|قم بعمل).{0,100}(فيديو|مقطع|مشهد|انيميشن|تحريك)",
+        r"(فيديو|مقطع|مشهد).{0,100}(أنشئ|اصنع|ولّد|انتج|حرر|عدّل|مونتج|ارندر)",
+    )
+    return any(re.search(pattern, value) for pattern in patterns)
+
+
+def _has_actionable_skill_intent(text):
+    value = text.casefold()
+    skill_ref = r"(skill(?:\.md)?|مهارة|مهارات|ملف المهارة)"
+    action = r"(نفّذ|نفذ|شغّل|شغل|طبّق|طبق|حلّل|حلل|اقرأ|اتبع|execute|run|apply|analy[sz]e|read)"
+    return bool(re.search(action + r".{0,80}" + skill_ref, value) or
+                re.search(skill_ref + r".{0,80}" + action, value))
 
 
 def select_brain_role(messages):
-    """Route explicit skill/video workflows to the specialist; all else to RAHIM."""
-    if any(
-        isinstance(message, dict)
-        and message.get("role") == "user"
-        and message.get("attachment_type") == "skill"
-        for message in (messages if isinstance(messages, list) else [])
-    ):
+    """Select specialist only for current explicit skill/media execution intent."""
+    latest = _latest_user_message(messages)
+    if latest.get("attachment_type") == "skill":
         return SPECIALIST_ROLE
-    text = _latest_user_content(messages).casefold()
-    specialist_terms = (
-        "skill", "skills", "skill.md", "مهارة", "مهارات", "ملف المهارة",
-        "فيديو", "فيديوهات", "video", "videos", "مونتاج", "رندر",
-        "render", "animation", "تحريك",
-    )
-    if any(term in text for term in specialist_terms):
+    text = _message_text(latest)
+    if _has_actionable_skill_intent(text) or _has_actionable_media_intent(text):
         return SPECIALIST_ROLE
     return GENERAL_ROLE
 
@@ -84,11 +98,7 @@ def resolve_brain_route(role, default_config, environ=None):
         provider = env.get("MORYATYX5_6_PROVIDER", "openai_compatible").strip().lower()
         dedicated = bool(endpoint and model)
         if not dedicated:
-            # Fail closed: never send specialist work to Gemini or another
-            # legacy/default provider under a misleading specialist identity.
-            endpoint = ""
-            model = ""
-            key = ""
+            endpoint = model = key = ""
             provider = provider or "openai_compatible"
 
     return BrainRoute(
