@@ -1892,7 +1892,19 @@ class Handler(BaseHTTPRequestHandler):
             model = brain_route.model
 
             if not brain_route.configured:
-                return self.send_json(500, {"error": "AI configuration is incomplete"})
+                if brain_route.role == "moryatyx5_6":
+                    return self.send_json(503, {
+                        "ok": False,
+                        "error": "MORYATYX5.6 غير مُهيأ بعد. أضف MORYATYX5_6_ENDPOINT وMORYATYX5_6_MODEL قبل إرسال مهام المهارات أو الفيديو. لم يتم تحويل المهمة إلى Gemini أو إلى مزود آخر.",
+                        "brain_role": brain_route.role,
+                        "brain_configured": False,
+                    })
+                return self.send_json(503, {
+                    "ok": False,
+                    "error": "إعداد نموذج RAHIM غير مكتمل.",
+                    "brain_role": brain_route.role,
+                    "brain_configured": False,
+                })
 
             audio_attachments = []
             image_attachments = []
