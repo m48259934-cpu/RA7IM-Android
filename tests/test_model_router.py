@@ -32,6 +32,10 @@ class ModelRouterTests(unittest.TestCase):
             SPECIALIST_ROLE,
         )
         self.assertEqual(
+            select_brain_role([{"role": "user", "content": "نفّذ المطلوب", "attachment_type": "skill"}]),
+            SPECIALIST_ROLE,
+        )
+        self.assertEqual(
             select_brain_role([{"role": "user", "content": "أنشئ فيديو قصير"}]),
             SPECIALIST_ROLE,
         )
