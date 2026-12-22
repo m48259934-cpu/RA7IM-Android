@@ -663,6 +663,20 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     emit(event)
                     return {"reply": "", "task_cards": task_cards, "awaiting_user": True}
 
+                skill_documents = None
+                if name == "assess_skill_for_task":
+                    # Read the attached source bundle BEFORE task assessment. This
+                    # makes missing/truncated references a hard stop before any task
+                    # record or execution plan can be created.
+                    skill_id = arguments.get("skill_id")
+                    if not isinstance(skill_id, str) or not skill_id.strip():
+                        raise ValueError("Skill assessment requires a valid skill_id")
+                    reader = handlers.get("read_skill_source_file")
+                    if not callable(reader):
+                        raise RuntimeError("Attached skill source reader is unavailable")
+                    skill_documents = _read_skill_document_bundle(reader, skill_id)
+                    pending_skill_documents.extend(skill_documents)
+
                 result = dispatch_tool(name, arguments, handlers)
                 if name == "read_uploaded_document" and required_document_reads:
                     _accept_required_document_chunk(required_document_reads, result)
@@ -671,24 +685,19 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                           "path": result.get("path"), "reason": result.get("reason"),
                           "status": result.get("status")})
 
-                # Read the complete authoritative skill document internally.
+                # Attach verified source-bundle metadata only after assessment succeeds.
+                # The complete bundle itself was read before dispatch above.
                 if name == "assess_skill_for_task":
                     if not isinstance(result, dict) or result.get("ok") is False:
                         raise RuntimeError("Skill task assessment failed")
-
-                    reader = handlers.get("read_task_skill_file")
-                    if not callable(reader):
-                        raise RuntimeError("Skill file reader is unavailable")
-
                     card = result.get("task_card")
-                    skill_id = card.get("skill_id") if isinstance(card, dict) else None
-                    if not isinstance(skill_id, str) or not skill_id.strip():
-                        raise RuntimeError("Skill assessment returned an invalid skill_id")
-
-                    skill_documents = _read_skill_document_bundle(reader, skill_id)
+                    returned_skill_id = card.get("skill_id") if isinstance(card, dict) else None
+                    requested_skill_id = arguments.get("skill_id")
+                    if returned_skill_id != requested_skill_id:
+                        raise RuntimeError("Assessed task does not match the attached skill")
+                    if not skill_documents:
+                        raise RuntimeError("Attached skill documentation was not verified")
                     skill_document = skill_documents[0]
-                    pending_skill_documents.extend(skill_documents)
-
                     result = dict(result)
                     result["required_skill_document"] = {
                         "path": skill_document["path"],
