@@ -76,7 +76,7 @@ def resolve_brain_route(role, default_config, environ=None):
             endpoint = default_config.endpoint
             model = default_config.model
             key = default_config.api_key
-            provider = default_config.provider
+            provider = getattr(default_config, "provider", "openai_compatible")
     else:
         endpoint = env.get("MORYATYX5_6_ENDPOINT", "").strip()
         model = env.get("MORYATYX5_6_MODEL", "").strip()
