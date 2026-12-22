@@ -31,6 +31,8 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
 
         def fake_dispatch(name, arguments, handlers):
             self.assertEqual(name, "assess_skill_for_task")
+            self.assertEqual([item[1] for item in calls], list(skill_files.keys()))
+            self.assertEqual(calls[-1][2], 0)
             return {
                 "ok": True,
                 "task_card": {
@@ -63,7 +65,7 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
             result = run_agent(
                 "unused", "unused", "unused",
                 [{"role": "user", "content": "استخدم المهارة"}],
-                extra_handlers={"read_task_skill_file": fake_reader},
+                extra_handlers={"read_skill_source_file": fake_reader},
             )
 
         self.assertEqual(result["reply"], "قرأت جميع وثائق المهارة.")
