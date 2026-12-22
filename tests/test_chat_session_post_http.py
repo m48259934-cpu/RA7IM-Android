@@ -203,7 +203,7 @@ class ChatSessionPostHttpTests(unittest.TestCase):
                 "conversation_id": uuid.uuid4().hex,
                 "messages": [{
                     "role": "user",
-                    "content": "أنشئ فيديو وفق المهارة المرفقة",
+                    "content": "نفّذ المطلوب المرفق",
                     "attachments": [{
                         "type": "skill",
                         "skill_attachment_id": skill_attachment_id,
