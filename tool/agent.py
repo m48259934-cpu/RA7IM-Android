@@ -561,7 +561,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         # has reviewed the previous tool result.
         control_tool_names = {
             "execute_skill_stage", "verify_skill_task", "ask_user_question",
-            "delegate_to_specialist"
+            "delegate_to_specialist", "write_project_file"
         }
         control_calls = [
             call for call in calls
