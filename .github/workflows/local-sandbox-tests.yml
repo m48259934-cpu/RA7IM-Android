@@ -43,3 +43,9 @@ jobs:
           gradle-version: '8.9'
       - name: Compile Android app and AIDL Binder service
         run: gradle --no-daemon :app:assembleDebug
+      - name: Upload debug APK for real-device isolation checks
+        uses: actions/upload-artifact@v4
+        with:
+          name: RA7IM-isolated-sandbox-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
