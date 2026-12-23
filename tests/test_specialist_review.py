@@ -33,6 +33,36 @@ class SpecialistReviewIntegrationTests(unittest.TestCase):
         self.assertEqual(dispatched, [])
         self.assertIn("تم رفض دفعة التفويض المختلطة", result)
 
+    def test_project_file_write_cannot_be_batched_with_other_tools(self):
+        write_call = {"id": "write", "type": "function", "function": {
+            "name": "write_project_file", "arguments": json.dumps({
+                "path": "storage/projects/should_not_exist.txt",
+                "content": "blocked"
+            })}}
+        other_call = {"id": "read", "type": "function", "function": {
+            "name": "list_project_files", "arguments": json.dumps({})}}
+        dispatched = []
+        turns = {"count": 0}
+
+        def model_turn(*args, **kwargs):
+            turns["count"] += 1
+            if turns["count"] == 1:
+                return {"role": "assistant", "content": None,
+                        "tool_calls": [write_call, other_call]}
+            return {"role": "assistant", "content": "تم رفض دفعة الكتابة المختلطة."}
+
+        with patch("tool.agent._call_model_stream", side_effect=model_turn), patch(
+            "tool.agent.dispatch_tool",
+            side_effect=lambda name, *a, **k: dispatched.append(name)
+        ):
+            result = run_agent(
+                "https://rahim.invalid/v1/chat/completions", "", "rahim",
+                [{"role": "user", "content": "اختبر عزل الكتابة"}]
+            )
+
+        self.assertEqual(dispatched, [])
+        self.assertIn("تم رفض دفعة الكتابة المختلطة", result)
+
     def test_rahim_reviews_specialist_result_before_final_answer(self):
         captured_histories = []
         tool_call = {
