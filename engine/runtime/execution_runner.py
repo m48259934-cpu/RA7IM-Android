@@ -13,6 +13,7 @@ except ImportError:  # pragma: no cover - platform dependent
     resource = None
 
 from engine.runtime.skill_workspace import get_workspace
+from engine.runtime.local_sandbox import build_bubblewrap_argv
 
 MAX_TIMEOUT = 300
 MAX_OUTPUT = 1024 * 1024
@@ -132,7 +133,20 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
         "LC_ALL": "C.UTF-8",
     }
 
-    command = [resolved_executable, *argv[1:]]
+    try:
+        # Untrusted skill commands must run inside a kernel namespace sandbox.
+        # Android/Termux without Bubblewrap fails closed; never silently fall
+        # back to the host app's UID and filesystem.
+        command = build_bubblewrap_argv(
+            [resolved_executable, *argv[1:]], workspace, cwd
+        )
+    except (RuntimeError, ValueError, OSError) as exc:
+        return {
+            "ok": False,
+            "returncode": None,
+            "error": "Sandbox unavailable; execution refused: " + str(exc)[:1000],
+            "sandboxed": False,
+        }
 
     process = None
 
@@ -164,7 +178,7 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
              tempfile.TemporaryFile(mode="w+b") as stderr_file:
             process = subprocess.Popen(
                 command,
-                cwd=str(workdir),
+                cwd=str(workspace),
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=stdout_file,
@@ -221,6 +235,7 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             "stderr_truncated": stderr_truncated,
             "cwd": str(workdir.relative_to(workspace)),
             "command": argv,
+            "sandboxed": True,
         }
 
     except OSError as exc:
