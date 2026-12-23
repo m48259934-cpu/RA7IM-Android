@@ -19,6 +19,8 @@ import java.io.InputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.concurrent.TimeUnit;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -162,7 +164,10 @@ public class MainActivity extends Activity {
         if (sandboxConnection.bind()) {
             Thread probeThread = new Thread(() -> {
                 try {
-                    Bundle probe = sandboxConnection.probe(5, TimeUnit.SECONDS);
+                    try (ServerSocket loopbackProbe = new ServerSocket(
+                            0, 1, InetAddress.getByName("127.0.0.1"))) {
+                        Bundle probe = sandboxConnection.probe(
+                            loopbackProbe.getLocalPort(), 5, TimeUnit.SECONDS);
                     if (probe == null) {
                         Log.w("RA7IM-Sandbox", "Isolated service did not connect");
                     } else {
@@ -170,7 +175,12 @@ public class MainActivity extends Activity {
                             + ", private sentinel readable="
                             + probe.getBoolean("app_private_sentinel_readable")
                             + ", INTERNET permission="
-                            + probe.getBoolean("internet_permission_granted"));
+                            + probe.getBoolean("internet_permission_granted")
+                            + ", loopback connection allowed="
+                            + probe.getBoolean("loopback_connection_allowed")
+                            + ", loopback error="
+                            + probe.getString("loopback_connection_error"));
+                    }
                     }
                 } catch (Exception error) {
                     Log.e("RA7IM-Sandbox", "Binder probe failed", error);
