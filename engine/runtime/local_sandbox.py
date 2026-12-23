@@ -69,12 +69,20 @@ def build_bubblewrap_argv(argv: list[str], workspace: str | Path,
 
     # Read-only host view; only this task workspace is writable. No network
     # namespace is shared. Do not expose the host's Docker/Podman sockets.
-    return [
+    command = [
         bwrap, "--die-with-parent", "--new-session", "--unshare-all",
-        "--ro-bind", "/", "/", "--bind", str(root), str(root),
-        "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-        "--chdir", str(cwd), "--", *argv,
+        "--tmpfs", "/", "--proc", "/proc", "--dev", "/dev",
     ]
+    # Expose only standard runtime directories, never host home, /data,
+    # /storage, or application-private roots.
+    for system_path in ("/usr", "/bin", "/sbin", "/lib", "/lib64"):
+        if Path(system_path).exists():
+            command.extend(["--ro-bind", system_path, system_path])
+    command.extend([
+        "--bind", str(root), str(root),
+        "--tmpfs", "/tmp", "--chdir", str(cwd), "--", *argv,
+    ])
+    return command
 
 
 def require_kernel_sandbox() -> None:
