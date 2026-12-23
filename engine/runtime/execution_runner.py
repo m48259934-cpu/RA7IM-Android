@@ -2,8 +2,8 @@
 
 import os
 import shutil
+import signal
 import subprocess
-import tempfile
 from pathlib import Path
 
 from engine.runtime.skill_workspace import get_workspace
@@ -109,8 +109,11 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
 
     command = [resolved_executable, *argv[1:]]
 
+    process = None
     try:
-        result = subprocess.run(
+        # Isolate the command in its own process group so timeout cleanup also
+        # terminates descendants instead of leaving background work running.
+        process = subprocess.Popen(
             command,
             cwd=str(workdir),
             env=env,
@@ -119,17 +122,37 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             stderr=subprocess.PIPE,
             text=True,
             errors="replace",
-            timeout=timeout,
             shell=False,
-            check=False,
+            start_new_session=True,
         )
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                stdout, stderr = process.communicate(timeout=2)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                stdout, stderr = process.communicate()
+            return {
+                "ok": False,
+                "returncode": process.returncode,
+                "error": "انتهت مهلة تنفيذ الأمر؛ أُوقفت مجموعة العمليات",
+                "stdout": str(stdout or exc.stdout or "")[:MAX_OUTPUT],
+                "stderr": str(stderr or exc.stderr or "")[:MAX_OUTPUT],
+            }
 
-        stdout = result.stdout or ""
-        stderr = result.stderr or ""
-
+        stdout = stdout or ""
+        stderr = stderr or ""
         return {
-            "ok": result.returncode == 0,
-            "returncode": result.returncode,
+            "ok": process.returncode == 0,
+            "returncode": process.returncode,
             "stdout": stdout[:MAX_OUTPUT],
             "stderr": stderr[:MAX_OUTPUT],
             "stdout_truncated": len(stdout) > MAX_OUTPUT,
@@ -138,14 +161,6 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             "command": argv,
         }
 
-    except subprocess.TimeoutExpired as exc:
-        return {
-            "ok": False,
-            "returncode": None,
-            "error": "انتهت مهلة تنفيذ الأمر",
-            "stdout": str(exc.stdout or "")[:MAX_OUTPUT],
-            "stderr": str(exc.stderr or "")[:MAX_OUTPUT],
-        }
     except OSError as exc:
         return {
             "ok": False,
