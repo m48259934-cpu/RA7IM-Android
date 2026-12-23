@@ -7,14 +7,28 @@ import android.webkit.JavascriptInterface;
 import org.json.JSONObject;
 
 import java.util.concurrent.TimeUnit;
+import java.io.File;
+import java.io.FileOutputStream;
 
 /** Narrow WebView bridge for checking the Android isolated-process boundary. */
 public final class IsolatedSandboxBridge implements AutoCloseable {
     private final IsolatedSandboxConnection connection;
 
     public IsolatedSandboxBridge(android.content.Context context) {
+        createPrivateSentinel(context.getApplicationContext());
         connection = new IsolatedSandboxConnection(context);
         connection.bind();
+    }
+
+    private void createPrivateSentinel(android.content.Context context) {
+        File sentinel = new File(context.getFilesDir(), IsolatedExecutionService.SENTINEL_NAME);
+        if (sentinel.exists()) return;
+        try (FileOutputStream output = new FileOutputStream(sentinel)) {
+            output.write("RA7IM isolated-process boundary check".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.flush();
+        } catch (Exception ignored) {
+            // Probe will report access status; failure to prepare a sentinel is not hidden.
+        }
     }
 
     @JavascriptInterface
