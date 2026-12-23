@@ -88,7 +88,7 @@ offered, must be explicit per task and visibly marked **not sandboxed**.
 - Python Bubblewrap adapter: implemented as a capability-gated fail-closed adapter.
 - Python adapter/runner tests: passed in GitHub Actions after isolating runtime-directory setup in the test fixtures.
 - Android service: implemented with `android:isolatedProcess="true"`, `android:exported="false"`, and a private process name.
-- Binder IPC: AIDL probe plus bounded echo (64 KiB maximum) implemented; client is lifecycle-bound to `MainActivity`; privileged Binder methods are not exposed to JavaScript.
+- Binder IPC: AIDL probe plus bounded echo (64 KiB maximum) implemented; client is lifecycle-bound to `MainActivity`; privileged Binder methods are not exposed to JavaScript. Startup diagnostics now perform an exact-64-KiB round-trip and directly submit a 64-KiB+1 payload to verify service-side rejection; results are written to Android logcat under `RA7IM-Sandbox`.
 - Private-file probe: app creates one fixed private sentinel; isolated service attempts to read only that fixed filename.
 - Network capability: probe checks the isolated UID's `INTERNET` permission and attempts a TCP connection to a temporary loopback listener created by the main app. The result is logged on-device; the actual outcome still requires a physical-device run.
 - Android Gradle/AIDL build: CI job added; result pending.
