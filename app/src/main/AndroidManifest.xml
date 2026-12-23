@@ -11,6 +11,12 @@
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true">
 
+        <service
+            android:name=".IsolatedExecutionService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":ra7im_isolated" />
+
         <activity
             android:name=".MainActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
