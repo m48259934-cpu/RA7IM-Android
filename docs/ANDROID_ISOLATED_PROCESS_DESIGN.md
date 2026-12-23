@@ -88,6 +88,7 @@ offered, must be explicit per task and visibly marked **not sandboxed**.
 
 - Python Bubblewrap adapter: implemented as a capability-gated fail-closed adapter.
 - Unit tests for adapter/runner: latest GitHub Actions run passed.
-- Android isolated service: not implemented.
+- Android isolated service: initial non-exported isolated-process Binder probe implemented; identity-only IPC, no command execution or filesystem API.
+- Automated manifest/IPC contract tests: added; CI result pending.
 - Device-level UID, filesystem, and network isolation tests: not run.
 - Full task 2 acceptance: still open.
