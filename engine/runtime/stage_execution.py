@@ -92,12 +92,22 @@ def execute_manifest_by_stage(task_id, plan, controller, runner, workspace, snap
         })
 
         if stage_ok:
-            workspace_report = snapshotter(workspace)
-            passed = isinstance(workspace_report, dict) and workspace_report.get("ok") is True
-            evidence = (
-                "Stage commands succeeded and workspace integrity scan passed"
-                if passed else "Workspace integrity scan failed after this stage"
-            )
+            try:
+                workspace_report = snapshotter(workspace)
+                passed = (
+                    isinstance(workspace_report, dict)
+                    and workspace_report.get("ok") is True
+                )
+                evidence = (
+                    "Stage commands succeeded and workspace integrity scan passed"
+                    if passed else "Workspace integrity scan failed after this stage"
+                )
+            except Exception as exc:
+                passed = False
+                evidence = (
+                    "Workspace verification raised "
+                    + type(exc).__name__ + ": " + str(exc)[:300]
+                )
             controller.record_stage_verification(task_id, stage_id, {
                 "passed": passed, "summary": evidence,
             })
