@@ -62,6 +62,45 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
 
 
 
+    def test_output_is_capped_without_pipe_capture(self):
+        workspace = Path("/tmp/ra7im-runner-test")
+        process = Mock()
+        process.returncode = 0
+
+        class OutputFile:
+            def __init__(self, payload):
+                self.payload = payload
+                self.position = 0
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def write(self, value): pass
+            def flush(self): pass
+            def seek(self, position): self.position = position
+            def read(self, size):
+                result = self.payload[self.position:self.position + size]
+                self.position += len(result)
+                return result
+
+        streams = [
+            OutputFile(b"x" * (execution_runner.MAX_OUTPUT + 100)),
+            OutputFile(b""),
+        ]
+        with patch.object(execution_runner, "get_workspace", return_value=workspace), \
+             patch.object(execution_runner, "_safe_directory", return_value=workspace), \
+             patch.object(execution_runner.shutil, "which", return_value="/usr/bin/worker"), \
+             patch.object(execution_runner.tempfile, "TemporaryFile", side_effect=streams), \
+             patch.object(execution_runner.subprocess, "Popen", return_value=process) as popen:
+            result = execution_runner.run_skill_command("task", ["worker"], timeout=1)
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(result["stdout"]), execution_runner.MAX_OUTPUT)
+        self.assertTrue(result["stdout_truncated"])
+        self.assertFalse(result["stderr_truncated"])
+        self.assertNotIn("stdout", popen.call_args.kwargs)
+        self.assertTrue(callable(popen.call_args.kwargs["preexec_fn"]))
+
+
+
 class RuntimeDirectorySafetyTests(unittest.TestCase):
     def test_rejects_runtime_directory_symlink_to_outside_workspace(self):
         with tempfile.TemporaryDirectory() as temp:
