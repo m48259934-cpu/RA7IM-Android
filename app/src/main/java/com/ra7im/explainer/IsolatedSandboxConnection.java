@@ -11,37 +11,63 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Small lifecycle-safe Binder client for the isolated execution service.
- * The caller must close this connection when its owning component is destroyed.
+ * Lifecycle-safe Binder client for the isolated execution service.
+ * Reconnection after service death uses a fresh latch; close() is idempotent.
  */
 public final class IsolatedSandboxConnection implements AutoCloseable {
     private final Context appContext;
-    private final CountDownLatch connected = new CountDownLatch(1);
+    private final Object lock = new Object();
     private volatile IIsolatedExecutionService service;
     private volatile boolean bound;
+    private CountDownLatch connected = new CountDownLatch(1);
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
-            service = IIsolatedExecutionService.Stub.asInterface(binder);
-            connected.countDown();
+            synchronized (lock) {
+                service = IIsolatedExecutionService.Stub.asInterface(binder);
+                connected.countDown();
+            }
         }
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
-            service = null;
+            synchronized (lock) {
+                service = null;
+                connected = new CountDownLatch(1);
+            }
         }
 
         @Override
         public void onBindingDied(ComponentName name) {
-            service = null;
-            connected.countDown();
+            synchronized (lock) {
+                service = null;
+                connected.countDown();
+                if (bound) {
+                    try {
+                        appContext.unbindService(this);
+                    } catch (IllegalArgumentException ignored) {
+                        // The framework may already have removed the dead binding.
+                    }
+                    bound = false;
+                }
+            }
         }
 
         @Override
         public void onNullBinding(ComponentName name) {
-            service = null;
-            connected.countDown();
+            synchronized (lock) {
+                service = null;
+                connected.countDown();
+                if (bound) {
+                    try {
+                        appContext.unbindService(this);
+                    } catch (IllegalArgumentException ignored) {
+                        // Defensive: tolerate an already-removed binding.
+                    }
+                    bound = false;
+                }
+            }
         }
     };
 
@@ -49,17 +75,26 @@ public final class IsolatedSandboxConnection implements AutoCloseable {
         appContext = context.getApplicationContext();
     }
 
-    public synchronized boolean bind() {
-        if (bound) return true;
-        Intent intent = new Intent(appContext, IsolatedExecutionService.class);
-        bound = appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE);
-        return bound;
+    public boolean bind() {
+        synchronized (lock) {
+            if (bound) return true;
+            connected = new CountDownLatch(1);
+            Intent intent = new Intent(appContext, IsolatedExecutionService.class);
+            bound = appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE);
+            if (!bound) connected.countDown();
+            return bound;
+        }
     }
 
     public IIsolatedExecutionService awaitService(long timeout, TimeUnit unit)
             throws InterruptedException {
-        if (!bound && !bind()) return null;
-        if (!connected.await(timeout, unit)) return null;
+        if (!bind()) return null;
+        CountDownLatch waitFor;
+        synchronized (lock) {
+            if (service != null) return service;
+            waitFor = connected;
+        }
+        if (!waitFor.await(timeout, unit)) return null;
         return service;
     }
 
@@ -79,11 +114,18 @@ public final class IsolatedSandboxConnection implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() {
-        if (bound) {
-            appContext.unbindService(connection);
-            bound = false;
+    public void close() {
+        synchronized (lock) {
+            if (bound) {
+                try {
+                    appContext.unbindService(connection);
+                } catch (IllegalArgumentException ignored) {
+                    // Safe to close even after framework-side binding death.
+                }
+                bound = false;
+            }
+            service = null;
+            connected.countDown();
         }
-        service = null;
     }
 }
