@@ -77,6 +77,10 @@ class ExecutionController:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA busy_timeout = 15000")
             yield connection
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
         finally:
             connection.close()
 
