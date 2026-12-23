@@ -65,6 +65,9 @@ def _safe_directory(workspace, relative):
 
 
 def _safe_private_directory(workspace, name):
+    workspace = Path(workspace)
+    workspace.mkdir(parents=True, exist_ok=True)
+    workspace = workspace.resolve(strict=True)
     candidate = workspace / name
     if candidate.is_symlink():
         raise ValueError("مجلد runtime لا يجوز أن يكون رابطًا رمزيًا")
