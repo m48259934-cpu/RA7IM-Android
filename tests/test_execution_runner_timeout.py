@@ -96,7 +96,10 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
         self.assertEqual(len(result["stdout"]), execution_runner.MAX_OUTPUT)
         self.assertTrue(result["stdout_truncated"])
         self.assertFalse(result["stderr_truncated"])
-        self.assertNotIn("stdout", popen.call_args.kwargs)
+        self.assertIs(popen.call_args.kwargs["stdout"], streams[0])
+        self.assertIs(popen.call_args.kwargs["stderr"], streams[1])
+        self.assertIsNot(popen.call_args.kwargs["stdout"], subprocess.PIPE)
+        self.assertIsNot(popen.call_args.kwargs["stderr"], subprocess.PIPE)
         self.assertTrue(callable(popen.call_args.kwargs["preexec_fn"]))
 
 
