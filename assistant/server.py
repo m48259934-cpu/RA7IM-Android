@@ -510,7 +510,7 @@ def parse_single_byte_range(range_header, file_size):
         return None
     if isinstance(file_size, bool) or not isinstance(file_size, int) or file_size <= 0:
         raise ValueError("حجم الملف غير صالح")
-    match = re.fullmatch(r"bytes=(\\d*)-(\\d*)", range_header.strip())
+    match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header.strip())
     if not match or (not match.group(1) and not match.group(2)):
         raise ValueError("صيغة نطاق البايتات غير صالحة")
     first, last = match.groups()
