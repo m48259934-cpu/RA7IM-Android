@@ -55,7 +55,7 @@ def build_bubblewrap_argv(argv: list[str], workspace: str | Path,
     if not bwrap:
         raise RuntimeError("لا تتوفر Bubblewrap؛ لا يمكن تشغيل المهمة كـ Sandbox")
     if not isinstance(argv, list) or not argv or not all(
-        isinstance(x, str) and x and "\\x00" not in x for x in argv
+        isinstance(x, str) and x and "\x00" not in x for x in argv
     ):
         raise ValueError("وسائط التنفيذ غير صالحة")
 
