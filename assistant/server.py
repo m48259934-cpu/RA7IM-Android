@@ -504,6 +504,30 @@ def _require_complete_task_skill_read(reads, task_id, path):
     return True
 
 
+def parse_single_byte_range(range_header, file_size):
+    """Return an inclusive (start, end) byte range, or None when no range is requested."""
+    if not range_header:
+        return None
+    if isinstance(file_size, bool) or not isinstance(file_size, int) or file_size <= 0:
+        raise ValueError("حجم الملف غير صالح")
+    match = re.fullmatch(r"bytes=(\\d*)-(\\d*)", range_header.strip())
+    if not match or (not match.group(1) and not match.group(2)):
+        raise ValueError("صيغة نطاق البايتات غير صالحة")
+    first, last = match.groups()
+    if first:
+        start = int(first)
+        end = int(last) if last else file_size - 1
+    else:
+        suffix_length = int(last)
+        if suffix_length <= 0:
+            raise ValueError("نطاق البايتات خارج الملف")
+        start = max(0, file_size - suffix_length)
+        end = file_size - 1
+    if start >= file_size or end < start:
+        raise ValueError("نطاق البايتات خارج الملف")
+    return start, min(end, file_size - 1)
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_json(self, status, data):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -673,30 +697,14 @@ class Handler(BaseHTTPRequestHandler):
                     start, end = 0, file_size - 1
                     status = 200
                     if range_header:
-                        match = re.fullmatch(r"bytes=(\\d*)-(\\d*)", range_header.strip())
-                        if not match or (not match.group(1) and not match.group(2)):
+                        try:
+                            start, end = parse_single_byte_range(range_header, file_size)
+                        except ValueError:
                             self.send_response(416)
                             self.send_header("Content-Range", f"bytes */{file_size}")
                             self.send_header("Content-Length", "0")
                             self.end_headers()
                             return
-                        first, last = match.groups()
-                        if first:
-                            start = int(first)
-                            end = int(last) if last else file_size - 1
-                        else:
-                            suffix_length = int(last)
-                            if suffix_length <= 0:
-                                start = file_size
-                            else:
-                                start = max(0, file_size - suffix_length)
-                        if start >= file_size or end < start:
-                            self.send_response(416)
-                            self.send_header("Content-Range", f"bytes */{file_size}")
-                            self.send_header("Content-Length", "0")
-                            self.end_headers()
-                            return
-                        end = min(end, file_size - 1)
                         status = 206
                     content_length = end - start + 1
                     self.send_response(status)
