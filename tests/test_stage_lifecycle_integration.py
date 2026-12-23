@@ -232,6 +232,26 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             "verified",
         )
 
+    def test_separate_controllers_cannot_claim_same_stage(self):
+        # Simulate two server processes that loaded the same task before either
+        # process attempted to start the stage.
+        second_controller = ExecutionController(self.controller._db_path)
+        self.assertEqual(
+            second_controller.get_task(self.task_id)["stage_progress"][0]["status"],
+            "queued",
+        )
+
+        self.controller.record_stage_started(self.task_id, "stage-1")
+        with self.assertRaisesRegex(ValueError, "already claimed"):
+            second_controller.record_stage_started(self.task_id, "stage-1")
+
+        with self.controller._connect() as db:
+            claims = db.execute(
+                "SELECT COUNT(*) FROM execution_stage_claims WHERE task_id = ? AND stage_id = ?",
+                (self.task_id, "stage-1"),
+            ).fetchone()[0]
+        self.assertEqual(claims, 1)
+
     def test_command_start_rejects_manifest_tampering(self):
         self.controller.record_stage_started(self.task_id, "stage-1")
         forged = dict(self.manifest[0])
