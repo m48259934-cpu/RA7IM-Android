@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/local-android-sandbox
+      - feat/android-isolated-process-service
   pull_request:
     branches:
       - feat/rahim-dual-brain-foundation
