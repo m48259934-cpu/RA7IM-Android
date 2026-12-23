@@ -27,9 +27,7 @@ labelled **not sandboxed**. Never silently downgrade.
 
 ## Free options
 
-1. Android's platform isolated processes: strongest native direction, but
-   requires a dedicated Android service/process integration and supported
-   manifest/API behavior; it is not supplied by this Python adapter.
+1. Android's platform isolated processes: a minimal non-exported isolated service and AIDL Binder probe are now implemented in the Android app. This verifies IPC plumbing in source; it does not yet provide arbitrary command execution or prove the device's runtime isolation.
 2. Bubblewrap on a Linux environment: namespaces and a restricted mount view
    when the host permits user namespaces.
 3. WebAssembly/WASI: suitable only for skills whose required tools and
@@ -47,5 +45,4 @@ GitHub-hosted CI is for tests, not a persistent task-execution sandbox.
 - Verify process, memory, CPU, file-size and wall-clock limits.
 - Verify cleanup after success, error, cancellation and timeout.
 
-Until those tests pass on the target Android device, report kernel isolation as
-**unavailable / unverified** and do not claim the architecture task is closed.
+The Android isolated service currently exposes only a fixed identity/private-sentinel/permission probe and a 64 KiB bounded echo. It does not execute arbitrary commands. Until device-level tests pass, report UID/filesystem/network isolation as **unverified** and do not claim the architecture task is closed.
