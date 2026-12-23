@@ -6,7 +6,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from engine.runtime.execution_controller import ExecutionController
-from engine.runtime.stage_execution import execute_single_stage
+from engine.runtime.stage_execution import execute_manifest_by_stage, execute_single_stage
 from engine.runtime.verification_engine import (
     snapshot_workspace,
     verify_workspace,
@@ -164,6 +164,32 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.assertTrue(report["ok"])
         self.assertEqual(final_task["state"], "completed")
 
+
+    def test_batch_stage_verification_exception_is_recorded_as_failure(self):
+        calls = []
+
+        def runner(task_id, argv, cwd="skill", timeout=300):
+            calls.append(argv[0])
+            return {"ok": True, "returncode": 0, "stdout": "ok", "stderr": ""}
+
+        def broken_snapshotter(workspace):
+            raise OSError("verification storage unavailable")
+
+        result = execute_manifest_by_stage(
+            self.task_id, self.plan, self.controller,
+            runner, self.workspace, broken_snapshotter,
+        )
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["commands_run"], 1)
+        self.assertEqual(calls, ["fake-generate"])
+        task = self.controller.get_task(self.task_id)
+        self.assertEqual(task["stage_progress"][0]["status"], "failed")
+        self.assertIn(
+            "OSError: verification storage unavailable",
+            task["stage_progress"][0]["verification"]["summary"],
+        )
+        self.assertEqual(task["stage_progress"][1]["status"], "queued")
 
     def test_concurrent_stage_requests_execute_approved_command_only_once(self):
         entered_runner = Event()
