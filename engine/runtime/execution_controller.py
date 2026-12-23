@@ -789,8 +789,8 @@ class ExecutionController:
                 raise ValueError("Task is not in an active execution phase")
 
             stage = self._get_stage_progress_entry(task, stage_id)
-            if stage.get("status") != "completed":
-                raise ValueError("Only a completed stage can be verified")
+            if stage.get("status") not in {"completed", "failed"}:
+                raise ValueError("Only a completed or failed stage can be verified")
             if stage.get("verification") is not None:
                 raise ValueError("Stage verification was already recorded")
 
@@ -799,9 +799,7 @@ class ExecutionController:
                 "summary": str(report.get("summary", ""))[:4000],
                 "verified_at": _now(),
             }
-            stage["status"] = (
-                "verified" if report["passed"] else "verification_failed"
-            )
+            stage["status"] = "verified" if report["passed"] else "failed"
 
             self._event(task, "stage_verification_recorded", {
                 "stage_id": stage_id,
