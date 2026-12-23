@@ -16,8 +16,12 @@ class SpecialistReviewIntegrationTests(unittest.TestCase):
         other = {"id": "other", "type": "function", "function": {
             "name": "search_web", "arguments": json.dumps({"query": "example"})}}
         dispatched = []
+        turns = {"count": 0}
         def model_turn(*args, **kwargs):
-            return {"role": "assistant", "content": None, "tool_calls": [delegate, other]}
+            turns["count"] += 1
+            if turns["count"] == 1:
+                return {"role": "assistant", "content": None, "tool_calls": [delegate, other]}
+            return {"role": "assistant", "content": "تم رفض دفعة التفويض المختلطة."}
         with patch("tool.agent._call_model_stream", side_effect=model_turn), patch(
             "tool.agent.dispatch_tool", side_effect=lambda name, *a, **k: dispatched.append(name)
         ):
@@ -27,7 +31,7 @@ class SpecialistReviewIntegrationTests(unittest.TestCase):
                     "search_web": lambda **kwargs: {"ok": True}
                 })
         self.assertEqual(dispatched, [])
-        self.assertIn("يجب استدعاء أدوات التحكم", result)
+        self.assertIn("تم رفض دفعة التفويض المختلطة", result)
 
     def test_rahim_reviews_specialist_result_before_final_answer(self):
         captured_histories = []
