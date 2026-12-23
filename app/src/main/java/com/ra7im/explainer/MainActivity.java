@@ -157,11 +157,12 @@ public class MainActivity extends Activity {
         });
         webView.addJavascriptInterface(localSpeechBridge, "RA7IMNative");
         createIsolatedSandboxSentinel();
-        isolatedSandboxConnection = new IsolatedSandboxConnection(this);
-        if (isolatedSandboxConnection.bind()) {
+        IsolatedSandboxConnection sandboxConnection = new IsolatedSandboxConnection(this);
+        isolatedSandboxConnection = sandboxConnection;
+        if (sandboxConnection.bind()) {
             Thread probeThread = new Thread(() -> {
                 try {
-                    Bundle probe = isolatedSandboxConnection.probe(5, TimeUnit.SECONDS);
+                    Bundle probe = sandboxConnection.probe(5, TimeUnit.SECONDS);
                     if (probe == null) {
                         Log.w("RA7IM-Sandbox", "Isolated service did not connect");
                     } else {
