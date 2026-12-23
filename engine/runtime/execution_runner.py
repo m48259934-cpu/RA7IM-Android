@@ -64,6 +64,21 @@ def _safe_directory(workspace, relative):
     return resolved
 
 
+def _safe_private_directory(workspace, name):
+    candidate = workspace / name
+    if candidate.is_symlink():
+        raise ValueError("مجلد runtime لا يجوز أن يكون رابطًا رمزيًا")
+    if candidate.exists() and not candidate.is_dir():
+        raise ValueError("مجلد runtime الموجود ليس مجلدًا")
+    candidate.mkdir(exist_ok=True)
+    resolved = candidate.resolve(strict=True)
+    if resolved.parent != workspace or not resolved.is_dir():
+        raise ValueError("مجلد runtime خارج مساحة المهمة")
+    if candidate.is_symlink():
+        raise ValueError("مجلد runtime تغير أثناء التحقق")
+    return resolved
+
+
 def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
     workspace = get_workspace(task_id)
 
@@ -94,10 +109,8 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             "error": f"البرنامج غير موجود: {executable}",
         }
 
-    home = workspace / ".runtime_home"
-    temp = workspace / ".runtime_tmp"
-    home.mkdir(exist_ok=True)
-    temp.mkdir(exist_ok=True)
+    home = _safe_private_directory(workspace, ".runtime_home")
+    temp = _safe_private_directory(workspace, ".runtime_tmp")
 
     env = {
         "PATH": os.environ.get("PATH", ""),
