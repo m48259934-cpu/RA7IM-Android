@@ -6,7 +6,7 @@ on:
       - feat/local-android-sandbox
   pull_request:
     branches:
-      - claude-grade-rebuild
+      - feat/rahim-dual-brain-foundation
   workflow_dispatch:
 
 permissions:
