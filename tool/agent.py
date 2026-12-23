@@ -576,10 +576,10 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 output = {
                     "ok": False,
                     "error": (
-                        "يجب استدعاء أدوات التحكم ask_user_question و"
-                        "execute_skill_stage وverify_skill_task كلٌّ بمفرده "
-                        "في رسالة أدوات مستقلة. لا تخلط سؤال المستخدم أو "
-                        "تنفيذ مرحلة مع استدعاءات أدوات أخرى."
+                        "يجب استدعاء أدوات التحكم ask_user_question وexecute_skill_stage و"
+                        "verify_skill_task وdelegate_to_specialist كلٌّ بمفرده "
+                        "في رسالة أدوات مستقلة. لا تخلط سؤال المستخدم أو تنفيذ "
+                        "مرحلة أو تفويض المتخصص مع استدعاءات أدوات أخرى."
                     )
                 }
                 emit({"type": "tool_start", "name": name or "tool"})
