@@ -4,12 +4,20 @@ import os
 import shutil
 import signal
 import subprocess
+import tempfile
 from pathlib import Path
+
+try:
+    import resource
+except ImportError:  # pragma: no cover - platform dependent
+    resource = None
 
 from engine.runtime.skill_workspace import get_workspace
 
 MAX_TIMEOUT = 300
 MAX_OUTPUT = 1024 * 1024
+MAX_CPU_SECONDS = 302
+MAX_OPEN_FILES = 64
 MAX_ARGS = 80
 BLOCKED_EXECUTABLES = {
     "sh", "bash", "dash", "zsh", "fish",
@@ -126,53 +134,84 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
     command = [resolved_executable, *argv[1:]]
 
     process = None
-    try:
-        # Isolate the command in its own process group so timeout cleanup also
-        # terminates descendants instead of leaving background work running.
-        process = subprocess.Popen(
-            command,
-            cwd=str(workdir),
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            errors="replace",
-            shell=False,
-            start_new_session=True,
+
+    def apply_child_limits():
+        # POSIX limits are inherited by descendants in the process group.
+        # File-backed output plus RLIMIT_FSIZE prevents unbounded PIPE capture
+        # and caps each output stream at MAX_OUTPUT on supported platforms.
+        if resource is None:
+            return
+        resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_OUTPUT, MAX_OUTPUT))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        resource.setrlimit(
+            resource.RLIMIT_CPU,
+            (min(MAX_CPU_SECONDS, timeout + 1), min(MAX_CPU_SECONDS, timeout + 2)),
         )
-        try:
-            stdout, stderr = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired as exc:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (MAX_OPEN_FILES, MAX_OPEN_FILES))
+
+    try:
+        # Temporary files avoid buffering arbitrary child output in Python
+        # memory. RLIMIT_FSIZE bounds disk growth on POSIX/Android runtimes
+        # that expose the resource module.
+        with tempfile.TemporaryFile(mode="w+b") as stdout_file, \
+             tempfile.TemporaryFile(mode="w+b") as stderr_file:
+            process = subprocess.Popen(
+                command,
+                cwd=str(workdir),
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=stdout_file,
+                stderr=stderr_file,
+                shell=False,
+                start_new_session=True,
+                preexec_fn=apply_child_limits if resource is not None else None,
+            )
+            timed_out = False
             try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                stdout, stderr = process.communicate(timeout=2)
+                process.communicate(timeout=timeout)
             except subprocess.TimeoutExpired:
+                timed_out = True
                 try:
-                    os.killpg(process.pid, signal.SIGKILL)
+                    os.killpg(process.pid, signal.SIGTERM)
                 except ProcessLookupError:
                     pass
-                stdout, stderr = process.communicate()
+                try:
+                    process.communicate(timeout=2)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.communicate()
+
+            def read_output(stream):
+                stream.flush()
+                stream.seek(0)
+                data = stream.read(MAX_OUTPUT + 1)
+                truncated = len(data) > MAX_OUTPUT
+                return data[:MAX_OUTPUT].decode("utf-8", errors="replace"), truncated
+
+            stdout, stdout_truncated = read_output(stdout_file)
+            stderr, stderr_truncated = read_output(stderr_file)
+
+        if timed_out:
             return {
                 "ok": False,
                 "returncode": process.returncode,
                 "error": "انتهت مهلة تنفيذ الأمر؛ أُوقفت مجموعة العمليات",
-                "stdout": str(stdout or exc.stdout or "")[:MAX_OUTPUT],
-                "stderr": str(stderr or exc.stderr or "")[:MAX_OUTPUT],
+                "stdout": stdout,
+                "stderr": stderr,
+                "stdout_truncated": stdout_truncated,
+                "stderr_truncated": stderr_truncated,
             }
 
-        stdout = stdout or ""
-        stderr = stderr or ""
         return {
             "ok": process.returncode == 0,
             "returncode": process.returncode,
-            "stdout": stdout[:MAX_OUTPUT],
-            "stderr": stderr[:MAX_OUTPUT],
-            "stdout_truncated": len(stdout) > MAX_OUTPUT,
-            "stderr_truncated": len(stderr) > MAX_OUTPUT,
+            "stdout": stdout,
+            "stderr": stderr,
+            "stdout_truncated": stdout_truncated,
+            "stderr_truncated": stderr_truncated,
             "cwd": str(workdir.relative_to(workspace)),
             "command": argv,
         }
