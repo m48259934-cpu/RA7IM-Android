@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
@@ -60,14 +61,24 @@ class ExecutionController:
         self._initialize_database()
         self._restore_tasks()
 
+    @contextmanager
     def _connect(self):
+        """Yield a configured SQLite connection and always close it.
+
+        sqlite3.Connection's context manager commits/rolls back transactions,
+        but does not close the connection. This wrapper guarantees closure for
+        every controller operation, including exceptional exits.
+        """
         connection = sqlite3.connect(
             str(self._db_path),
             timeout=15,
         )
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA busy_timeout = 15000")
-        return connection
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA busy_timeout = 15000")
+            yield connection
+        finally:
+            connection.close()
 
     def _initialize_database(self):
         with self._connect() as db:
