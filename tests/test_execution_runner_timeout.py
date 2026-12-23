@@ -21,6 +21,7 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
         with patch.object(execution_runner, "get_workspace", return_value=workspace), \
              patch.object(execution_runner, "_safe_directory", return_value=workspace), \
              patch.object(execution_runner, "build_bubblewrap_argv", return_value=["/usr/bin/bwrap", "--"]), \
+             patch.object(execution_runner, "build_bubblewrap_argv", return_value=["/usr/bin/bwrap", "--"]), \
              patch.object(execution_runner.shutil, "which", return_value="/usr/bin/worker"), \
              patch.object(execution_runner.subprocess, "Popen", return_value=process) as popen, \
              patch.object(execution_runner.os, "killpg") as killpg:
