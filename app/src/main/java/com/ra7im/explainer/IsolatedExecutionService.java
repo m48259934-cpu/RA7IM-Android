@@ -11,6 +11,9 @@ import android.os.RemoteException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 
 /**
  * Minimal Android isolated-process boundary probe.
@@ -27,7 +30,7 @@ public final class IsolatedExecutionService extends Service {
     private final IIsolatedExecutionService.Stub binder =
         new IIsolatedExecutionService.Stub() {
             @Override
-            public Bundle probe() throws RemoteException {
+            public Bundle probe(int loopbackPort) throws RemoteException {
                 Bundle result = new Bundle();
                 int processUid = Process.myUid();
                 int appUid = getApplicationInfo().uid;
@@ -50,6 +53,22 @@ public final class IsolatedExecutionService extends Service {
                     checkSelfPermission(android.Manifest.permission.INTERNET)
                         == PackageManager.PERMISSION_GRANTED;
                 result.putBoolean("internet_permission_granted", internetPermission);
+
+                boolean loopbackConnected = false;
+                String loopbackError = null;
+                if (loopbackPort > 0 && loopbackPort <= 65535) {
+                    try (Socket socket = new Socket()) {
+                        socket.connect(new InetSocketAddress(
+                            InetAddress.getByName("127.0.0.1"), loopbackPort), 1200);
+                        loopbackConnected = socket.isConnected();
+                    } catch (IOException | SecurityException denied) {
+                        loopbackError = denied.getClass().getSimpleName();
+                    }
+                } else {
+                    loopbackError = "invalid_probe_port";
+                }
+                result.putBoolean("loopback_connection_allowed", loopbackConnected);
+                result.putString("loopback_connection_error", loopbackError);
                 result.putString("service_process", getApplicationInfo().processName);
                 return result;
             }
