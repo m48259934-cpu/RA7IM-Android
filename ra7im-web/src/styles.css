@@ -940,3 +940,14 @@ html,body,#root,.app-shell,.main-panel{background:#1b1b1b!important;color:#e8e7e
 .activity-sheet-stage-group{display:block}
 .activity-sheet-step.queued .activity-sheet-node{color:#85847d;border-style:dashed}
 .activity-sheet-step.queued>div small{color:#85847d}
+
+
+/* Verified task media outputs */
+.task-output-list{display:grid;gap:12px;margin-top:14px}
+.task-output-item{display:grid;gap:8px;padding:11px;border:1px solid var(--line-strong);border-radius:13px;background:rgba(8,10,18,.45)}
+.task-output-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.task-output-meta b{overflow-wrap:anywhere;font-size:13px}
+.task-output-meta small{color:var(--muted);white-space:nowrap}
+.task-output-video{display:block;width:100%;max-height: min(56vw,420px);background:#000;border-radius:9px}
+.task-output-download{justify-self:start;color:var(--cyan);font-size:13px;text-decoration:none;padding:5px 0}
+.task-output-download:hover{text-decoration:underline}
