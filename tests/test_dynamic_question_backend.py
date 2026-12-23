@@ -60,7 +60,7 @@ class DynamicQuestionBackendTests(unittest.TestCase):
             result = run_agent(
                 "unused", "unused", "unused",
                 [{"role": "user", "content": "أنشئ فيديو"}],
-                extra_handlers={"read_task_skill_file": lambda **kwargs: {}},
+                extra_handlers={"read_skill_source_file": lambda **kwargs: {}},
                 on_event=events.append,
             )
         self.assertTrue(result["awaiting_user"])

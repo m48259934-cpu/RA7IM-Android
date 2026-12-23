@@ -313,8 +313,25 @@ TOOL_SCHEMAS = [
             }, "required": ["path", "content", "reason"], "additionalProperties": False}
         }
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "delegate_to_specialist",
+            "description": "فوّض مهمة محددة إلى MORYATYX5.6 المتخصص. استخدمها فقط عندما تحتاج خبرة تنفيذية متخصصة. هذه الأداة لا تنفذ أوامر محلية ولا تتجاوز موافقات المستخدم أو دورة المهارات. أرسل هدفًا وسياقًا وقيودًا ومخرجات متوقعة.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "goal": {"type": "string", "minLength": 1, "maxLength": 3000},
+                    "context": {"type": "string", "maxLength": 12000},
+                    "constraints": {"type": "array", "items": {"type": "string", "maxLength": 1000}, "maxItems": 20},
+                    "expected_output": {"type": "string", "minLength": 1, "maxLength": 2000}
+                },
+                "required": ["goal", "context", "constraints", "expected_output"],
+                "additionalProperties": False
+            }
+        }
+    },
 ]
-
 
 TOOL_SCHEMAS.extend(WEB_TOOL_SCHEMAS)
 

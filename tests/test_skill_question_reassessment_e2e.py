@@ -100,7 +100,7 @@ class SkillQuestionReassessmentEndToEndTests(unittest.TestCase):
                 "unused",
                 "unused",
                 [{"role": "user", "content": "استخدم المهارة لإنشاء فيديو"}],
-                extra_handlers={"read_task_skill_file": reader},
+                extra_handlers={"read_skill_source_file": reader},
                 on_event=events.append,
             )
 
@@ -130,7 +130,7 @@ class SkillQuestionReassessmentEndToEndTests(unittest.TestCase):
                 "unused",
                 "unused",
                 second_turn_history,
-                extra_handlers={"read_task_skill_file": reader},
+                extra_handlers={"read_skill_source_file": reader},
             )
 
         self.assertEqual([item[0] for item in dispatched], [

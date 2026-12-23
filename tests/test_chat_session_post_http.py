@@ -1,5 +1,6 @@
 import http.client
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -44,6 +45,12 @@ class ChatSessionPostHttpTests(unittest.TestCase):
         )
         self.agent_patch = patch.object(server, "run_agent")
         self.config_patch.start()
+        self.env_patch = patch.dict(os.environ, {
+            "RAHIM_ENDPOINT": "", "RAHIM_MODEL": "", "RAHIM_API_KEY": "",
+            "MORYATYX5_6_ENDPOINT": "", "MORYATYX5_6_MODEL": "",
+            "MORYATYX5_6_API_KEY": "",
+        })
+        self.env_patch.start()
         self.agent = self.agent_patch.start()
         self.agent.side_effect = self.fake_agent
 
@@ -53,6 +60,7 @@ class ChatSessionPostHttpTests(unittest.TestCase):
 
     def tearDown(self):
         self.agent_patch.stop()
+        self.env_patch.stop()
         self.config_patch.stop()
         self.httpd.shutdown()
         self.httpd.server_close()
@@ -162,6 +170,73 @@ class ChatSessionPostHttpTests(unittest.TestCase):
             ["delta", "error"],
         )
         self.assertIn("انقطع الخادم", body["events"][-1]["event"]["error"])
+        self.assertEqual(self.agent.call_count, 0)
+
+
+    def test_general_chat_http_routes_to_rahim_configuration(self):
+        status, _ = self.post_chat(self.payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.agent.call_count, 1)
+        kwargs = self.agent.call_args.kwargs
+        self.assertEqual(kwargs["endpoint"], "https://example.invalid/v1")
+        self.assertEqual(kwargs["model"], "test-model")
+
+    def test_attached_skill_http_routes_to_moryatyx5_6_configuration(self):
+        skill_attachment_id = uuid.uuid4().hex
+        skill_root = Path(self.temp.name) / "storage" / "pending_skills" / skill_attachment_id / "demo-skill"
+        skill_root.mkdir(parents=True)
+        root_patch = patch.object(server, "ROOT", Path(self.temp.name))
+        reader_patch = patch.object(server, "read_skill", return_value={
+            "ok": True, "files": [{"path": "SKILL.md", "kind": "text"}],
+        })
+        root_patch.start()
+        reader_patch.start()
+        self.addCleanup(root_patch.stop)
+        self.addCleanup(reader_patch.stop)
+        with patch.dict(os.environ, {
+            "MORYATYX5_6_ENDPOINT": "https://specialist.example/v1",
+            "MORYATYX5_6_MODEL": "moryatyx-specialist",
+            "MORYATYX5_6_API_KEY": "specialist-key",
+        }):
+            skill_payload = {
+                "request_id": uuid.uuid4().hex,
+                "conversation_id": uuid.uuid4().hex,
+                "messages": [{
+                    "role": "user",
+                    "content": "نفّذ المطلوب المرفق",
+                    "attachments": [{
+                        "type": "skill",
+                        "skill_attachment_id": skill_attachment_id,
+                        "skill_id": "demo-skill",
+                        "name": "demo-skill.zip",
+                    }],
+                }],
+            }
+            status, _ = self.post_chat(skill_payload)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(self.agent.call_count, 1)
+        kwargs = self.agent.call_args.kwargs
+        self.assertEqual(kwargs["endpoint"], "https://specialist.example/v1")
+        self.assertEqual(kwargs["model"], "moryatyx-specialist")
+
+    def test_unconfigured_attached_skill_returns_503_without_agent_execution(self):
+        skill_payload = {
+            "request_id": uuid.uuid4().hex,
+            "conversation_id": uuid.uuid4().hex,
+            "messages": [{
+                "role": "user",
+                "content": "نفّذ المهارة",
+                "attachments": [{
+                    "type": "skill",
+                    "skill_attachment_id": uuid.uuid4().hex,
+                    "name": "skill.zip",
+                }],
+            }],
+        }
+        status, body = self.post_chat(skill_payload)
+        self.assertEqual(status, 503)
+        self.assertIn("moryatyx5_6", body)
         self.assertEqual(self.agent.call_count, 0)
 
 

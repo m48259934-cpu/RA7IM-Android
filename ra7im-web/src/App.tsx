@@ -60,6 +60,7 @@ type TaskCard = {
   events?: any[];
   approving?: boolean;
 };
+type TaskOutput = { path: string; name: string; size: number; content_type: string; download_url: string };
 type Question = { text: string; options: string[]; task_id?: string; skill_id?: string };
 type ActivityStep = { id: string; label: string; status: 'running' | 'completed' | 'failed'; detail?: string; started_at: number; ended_at?: number };
 type DocumentPreview = { attachment_id: string; name: string; content: string; total_chars: number; next_offset: number; eof: boolean; loading: boolean; error: string };
@@ -150,6 +151,8 @@ export default function App() {
   const [question, setQuestion] = useState<Question | null>(null);
   const [answer, setAnswer] = useState('');
   const [tasks, setTasks] = useState<TaskCard[]>([]);
+  const [taskOutputs, setTaskOutputs] = useState<Record<string, TaskOutput[]>>({});
+  const [taskOutputErrors, setTaskOutputErrors] = useState<Record<string, string>>({});
   const [activitySteps, setActivitySteps] = useState<ActivityStep[]>([]);
   const [activityChatId, setActivityChatId] = useState('');
   const [activitySummaryOpen, setActivitySummaryOpen] = useState(false);
@@ -368,6 +371,22 @@ export default function App() {
         };
       }).filter((t: TaskCard) => !!t.task_id && t.conversation_id === chatId);
       setTasks(normalized);
+      const completed = normalized.filter(task => task.state === 'completed');
+      await Promise.all(completed.map(async task => {
+        try {
+          const response = await fetch(apiBase + '/api/tasks/' + encodeURIComponent(task.task_id) + '/outputs');
+          const data = await response.json();
+          if (!response.ok || data.ok !== true || !Array.isArray(data.outputs)) throw new Error(data.error || 'تعذر جلب مخرجات المهمة');
+          const outputs: TaskOutput[] = data.outputs.filter((item: any) => item && typeof item.path === 'string' && typeof item.name === 'string' && typeof item.download_url === 'string' && Number.isFinite(Number(item.size))).map((item: any) => ({
+            path: item.path, name: item.name, size: Number(item.size), content_type: String(item.content_type || ''),
+            download_url: apiBase + new URL(item.download_url, apiBase).pathname
+          }));
+          setTaskOutputs(old => ({ ...old, [task.task_id]: outputs }));
+          setTaskOutputErrors(old => { const next = { ...old }; delete next[task.task_id]; return next; });
+        } catch (error) {
+          setTaskOutputErrors(old => ({ ...old, [task.task_id]: errorText(error) }));
+        }
+      }));
     } catch {}
   }, [apiBase, chatId]);
 
@@ -1541,6 +1560,21 @@ export default function App() {
                           </button>
                         )}
                         {!failed && !running && task.state === 'completed' && <small className="agent-task-done">اكتملت المهمة.</small>}
+                        {task.state === 'completed' && <div className="task-output-list" aria-label="ملفات المهمة الناتجة">
+                          {(taskOutputs[task.task_id] || []).map(output => {
+                            const isVideo = /\\.(mp4|webm|mov|m4v)$/i.test(output.name) || output.content_type.startsWith('video/');
+                            const url = output.download_url;
+                            return <div className="task-output-item" key={output.path}>
+                              <div className="task-output-meta"><b>{output.name}</b><small>{(output.size / (1024 * 1024)).toFixed(2)} MB</small></div>
+                              {isVideo
+                                ? <video className="task-output-video" controls playsInline preload="metadata" src={url}>تعذر تشغيل الفيديو في هذا المتصفح.</video>
+                                : <a className="task-output-download" href={url} download={output.name}>تنزيل الملف</a>}
+                              {isVideo && <a className="task-output-download" href={url} download={output.name}>تنزيل الفيديو</a>}
+                            </div>;
+                          })}
+                          {taskOutputErrors[task.task_id] && <small className="agent-task-error">{taskOutputErrors[task.task_id]}</small>}
+                          {!taskOutputErrors[task.task_id] && taskOutputs[task.task_id]?.length === 0 && <small>اكتمل التحقق، لكن لا توجد ملفات معتمدة للعرض.</small>}
+                        </div>}
                       </div>;
                     })}
                     {projectChanges.filter(change => change.chat_id === chatId).map(change => <div className="project-change-review" key={change.draft_id}>

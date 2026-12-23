@@ -1,0 +1,52 @@
+name: RA7IM Source Validation
+
+on:
+  push:
+    branches: [main, claude-grade-rebuild, ra7im-v2-core, feat/rahim-dual-brain-foundation]
+  pull_request:
+    branches: [main, claude-grade-rebuild]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ra7im-source-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-and-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate patch whitespace
+        run: git diff --check
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Compile Python source
+        run: python -m compileall -q assistant engine tool
+
+      - name: Run Python tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ra7im-web/package-lock.json
+
+      - name: Build React interface
+        working-directory: ra7im-web
+        run: |
+          npm ci
+          npm run build

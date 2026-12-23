@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
@@ -60,14 +61,28 @@ class ExecutionController:
         self._initialize_database()
         self._restore_tasks()
 
+    @contextmanager
     def _connect(self):
+        """Yield a configured SQLite connection and always close it.
+
+        sqlite3.Connection's context manager commits/rolls back transactions,
+        but does not close the connection. This wrapper guarantees closure for
+        every controller operation, including exceptional exits.
+        """
         connection = sqlite3.connect(
             str(self._db_path),
             timeout=15,
         )
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA busy_timeout = 15000")
-        return connection
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA busy_timeout = 15000")
+            yield connection
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
     def _initialize_database(self):
         with self._connect() as db:
@@ -81,6 +96,17 @@ class ExecutionController:
             db.execute("""
                 CREATE INDEX IF NOT EXISTS idx_execution_tasks_updated
                 ON execution_tasks(updated_at)
+            """)
+            # A durable unique claim closes the cross-process race that an
+            # in-memory RLock cannot prevent. Claims are intentionally retained:
+            # uncertain or completed stages must never be replayed implicitly.
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS execution_stage_claims (
+                    task_id TEXT NOT NULL,
+                    stage_id TEXT NOT NULL,
+                    claimed_at TEXT NOT NULL,
+                    PRIMARY KEY (task_id, stage_id)
+                )
             """)
 
     def _persist_task(self, task):
@@ -697,6 +723,22 @@ class ExecutionController:
             if stage.get("status") != "queued":
                 raise ValueError("Only a queued stage can start")
 
+            # SQLite's primary-key constraint arbitrates claims across separate
+            # ExecutionController instances and server processes.
+            try:
+                with self._connect() as db:
+                    db.execute(
+                        """
+                        INSERT INTO execution_stage_claims(task_id, stage_id, claimed_at)
+                        VALUES (?, ?, ?)
+                        """,
+                        (task_id, stage_id, _now()),
+                    )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError(
+                    "Stage execution was already claimed; refusing duplicate execution"
+                ) from exc
+
             stage["status"] = "running"
             stage["started_at"] = _now()
             self._event(task, "stage_started", {
@@ -751,8 +793,8 @@ class ExecutionController:
                 raise ValueError("Task is not in an active execution phase")
 
             stage = self._get_stage_progress_entry(task, stage_id)
-            if stage.get("status") != "completed":
-                raise ValueError("Only a completed stage can be verified")
+            if stage.get("status") not in {"completed", "failed"}:
+                raise ValueError("Only a completed or failed stage can be verified")
             if stage.get("verification") is not None:
                 raise ValueError("Stage verification was already recorded")
 
@@ -761,9 +803,7 @@ class ExecutionController:
                 "summary": str(report.get("summary", ""))[:4000],
                 "verified_at": _now(),
             }
-            stage["status"] = (
-                "verified" if report["passed"] else "verification_failed"
-            )
+            stage["status"] = "verified" if report["passed"] else "failed"
 
             self._event(task, "stage_verification_recorded", {
                 "stage_id": stage_id,

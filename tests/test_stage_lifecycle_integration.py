@@ -1,10 +1,12 @@
 import tempfile
 import unittest
+from copy import deepcopy
+from threading import Event, Thread, RLock
 from unittest.mock import patch
 from pathlib import Path
 
 from engine.runtime.execution_controller import ExecutionController
-from engine.runtime.stage_execution import execute_single_stage
+from engine.runtime.stage_execution import execute_manifest_by_stage, execute_single_stage
 from engine.runtime.verification_engine import (
     snapshot_workspace,
     verify_workspace,
@@ -163,6 +165,75 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(final_task["state"], "completed")
 
 
+    def test_batch_stage_verification_exception_is_recorded_as_failure(self):
+        calls = []
+
+        def runner(task_id, argv, cwd="skill", timeout=300):
+            calls.append(argv[0])
+            return {"ok": True, "returncode": 0, "stdout": "ok", "stderr": ""}
+
+        def broken_snapshotter(workspace):
+            raise OSError("verification storage unavailable")
+
+        result = execute_manifest_by_stage(
+            self.task_id, self.plan, self.controller,
+            runner, self.workspace, broken_snapshotter,
+        )
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["commands_run"], 1)
+        self.assertEqual(calls, ["fake-generate"])
+        task = self.controller.get_task(self.task_id)
+        self.assertEqual(task["stage_progress"][0]["status"], "failed")
+        self.assertIn(
+            "OSError: verification storage unavailable",
+            task["stage_progress"][0]["verification"]["summary"],
+        )
+        self.assertEqual(task["stage_progress"][1]["status"], "queued")
+
+    def test_concurrent_stage_requests_execute_approved_command_only_once(self):
+        entered_runner = Event()
+        release_runner = Event()
+        runner_calls = []
+        outcomes = []
+
+        def blocking_runner(*args, **kwargs):
+            runner_calls.append(args[1][0])
+            entered_runner.set()
+            self.assertTrue(release_runner.wait(timeout=5))
+            return {"ok": True, "returncode": 0, "stdout": "ok", "stderr": ""}
+
+        def execute():
+            try:
+                outcomes.append(execute_single_stage(
+                    self.task_id, self.plan, "stage-1", self.controller,
+                    blocking_runner, self.workspace, snapshot_workspace,
+                ))
+            except Exception as exc:
+                outcomes.append(exc)
+
+        first = Thread(target=execute)
+        first.start()
+        self.assertTrue(entered_runner.wait(timeout=5))
+
+        second = Thread(target=execute)
+        second.start()
+        second.join(timeout=5)
+        release_runner.set()
+        first.join(timeout=5)
+
+        self.assertFalse(first.is_alive())
+        self.assertFalse(second.is_alive())
+        self.assertEqual(runner_calls, ["fake-generate"])
+        self.assertEqual(len(outcomes), 2)
+        self.assertEqual(sum(isinstance(item, dict) and item.get("ok") is True
+                             for item in outcomes), 1)
+        self.assertEqual(sum(isinstance(item, ValueError) for item in outcomes), 1)
+        self.assertEqual(
+            self.controller.get_task(self.task_id)["stage_progress"][0]["status"],
+            "verified",
+        )
+
     def test_verified_stage_cannot_be_replayed_after_lost_agent_response(self):
         first = execute_single_stage(
             self.task_id, self.plan, "stage-1", self.controller,
@@ -187,6 +258,29 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
             self.controller.get_task(self.task_id)["stage_progress"][0]["status"],
             "verified",
         )
+
+    def test_separate_controllers_cannot_claim_same_stage(self):
+        # Simulate two server processes that loaded the same task before either
+        # process attempted to start the stage.
+        second_controller = ExecutionController.__new__(ExecutionController)
+        second_controller._tasks = deepcopy(self.controller._tasks)
+        second_controller._lock = RLock()
+        second_controller._db_path = self.controller._db_path
+        self.assertEqual(
+            second_controller.get_task(self.task_id)["stage_progress"][0]["status"],
+            "queued",
+        )
+
+        self.controller.record_stage_started(self.task_id, "stage-1")
+        with self.assertRaisesRegex(ValueError, "already claimed"):
+            second_controller.record_stage_started(self.task_id, "stage-1")
+
+        with self.controller._connect() as db:
+            claims = db.execute(
+                "SELECT COUNT(*) FROM execution_stage_claims WHERE task_id = ? AND stage_id = ?",
+                (self.task_id, "stage-1"),
+            ).fetchone()[0]
+        self.assertEqual(claims, 1)
 
     def test_command_start_rejects_manifest_tampering(self):
         self.controller.record_stage_started(self.task_id, "stage-1")
