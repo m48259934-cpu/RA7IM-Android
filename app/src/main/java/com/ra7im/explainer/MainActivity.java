@@ -24,6 +24,7 @@ import java.net.ServerSocket;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Arrays;
 
 public class MainActivity extends Activity {
     private WebView webView;
@@ -180,6 +181,30 @@ public class MainActivity extends Activity {
                             + probe.getBoolean("loopback_connection_allowed")
                             + ", loopback error="
                             + probe.getString("loopback_connection_error"));
+
+                        IIsolatedExecutionService remote = sandboxConnection.awaitService(
+                            5, TimeUnit.SECONDS);
+                        if (remote != null) {
+                            byte[] boundaryPayload = new byte[IsolatedExecutionService.MAX_PAYLOAD_BYTES];
+                            for (int i = 0; i < boundaryPayload.length; i++) {
+                                boundaryPayload[i] = (byte) (i & 0xff);
+                            }
+                            byte[] echoed = remote.boundedEcho(boundaryPayload);
+                            boolean exactBoundaryRoundTrip = Arrays.equals(boundaryPayload, echoed);
+                            boolean oversizedRejected = false;
+                            try {
+                                remote.boundedEcho(new byte[
+                                    IsolatedExecutionService.MAX_PAYLOAD_BYTES + 1]);
+                            } catch (IllegalArgumentException expected) {
+                                oversizedRejected = true;
+                            }
+                            Log.i("RA7IM-Sandbox", "64KiB Binder round-trip="
+                                + exactBoundaryRoundTrip
+                                + ", oversized payload rejected by service="
+                                + oversizedRejected);
+                        } else {
+                            Log.w("RA7IM-Sandbox", "Binder boundary checks skipped: service unavailable");
+                        }
                     }
                     }
                 } catch (Exception error) {
