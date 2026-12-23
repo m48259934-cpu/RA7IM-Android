@@ -63,10 +63,10 @@ public final class IsolatedSandboxConnection implements AutoCloseable {
         return service;
     }
 
-    public android.os.Bundle probe(long timeout, TimeUnit unit)
+    public android.os.Bundle probe(int loopbackPort, long timeout, TimeUnit unit)
             throws InterruptedException, RemoteException {
         IIsolatedExecutionService remote = awaitService(timeout, unit);
-        return remote == null ? null : remote.probe();
+        return remote == null ? null : remote.probe(loopbackPort);
     }
 
     public byte[] boundedEcho(byte[] payload, long timeout, TimeUnit unit)
