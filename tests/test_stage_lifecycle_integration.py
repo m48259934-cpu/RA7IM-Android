@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from threading import Event, Thread
 from unittest.mock import patch
 from pathlib import Path
 
@@ -162,6 +163,49 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
         self.assertTrue(report["ok"])
         self.assertEqual(final_task["state"], "completed")
 
+
+    def test_concurrent_stage_requests_execute_approved_command_only_once(self):
+        entered_runner = Event()
+        release_runner = Event()
+        runner_calls = []
+        outcomes = []
+
+        def blocking_runner(*args, **kwargs):
+            runner_calls.append(args[1][0])
+            entered_runner.set()
+            self.assertTrue(release_runner.wait(timeout=5))
+            return {"ok": True, "returncode": 0, "stdout": "ok", "stderr": ""}
+
+        def execute():
+            try:
+                outcomes.append(execute_single_stage(
+                    self.task_id, self.plan, "stage-1", self.controller,
+                    blocking_runner, self.workspace, snapshot_workspace,
+                ))
+            except Exception as exc:
+                outcomes.append(exc)
+
+        first = Thread(target=execute)
+        first.start()
+        self.assertTrue(entered_runner.wait(timeout=5))
+
+        second = Thread(target=execute)
+        second.start()
+        second.join(timeout=5)
+        release_runner.set()
+        first.join(timeout=5)
+
+        self.assertFalse(first.is_alive())
+        self.assertFalse(second.is_alive())
+        self.assertEqual(runner_calls, ["fake-generate"])
+        self.assertEqual(len(outcomes), 2)
+        self.assertEqual(sum(isinstance(item, dict) and item.get("ok") is True
+                             for item in outcomes), 1)
+        self.assertEqual(sum(isinstance(item, ValueError) for item in outcomes), 1)
+        self.assertEqual(
+            self.controller.get_task(self.task_id)["stage_progress"][0]["status"],
+            "verified",
+        )
 
     def test_verified_stage_cannot_be_replayed_after_lost_agent_response(self):
         first = execute_single_stage(
