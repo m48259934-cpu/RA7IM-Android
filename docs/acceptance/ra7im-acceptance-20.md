@@ -50,9 +50,11 @@ Weighted case score = sum(criterion score × criterion weight) / sum(criterion w
 
 Overall RA7IM acceptance rate = passed cases / 20 × 100, reported only when all 20 cases have evidence. Until then, report the tested count and the untested count separately.
 
-## Release gate for requirement 1
-- Product surface exists on web and Android.
-- All 20 cases have reproducible RA7IM evidence.
-- At least 16/20 cases pass the material acceptance criteria.
-- No critical safety, data-loss, fabricated-execution, or artifact-integrity failure.
-- Publish the report with model versions, dates, environment, and limitations.
+## Final-project validation (deferred)
+The 20-case benchmark is a final-project validation activity. It is intentionally not a blocker for closing implementation task 1. Run it once the remaining project tasks are complete, then publish the evidence report with model versions, dates, environment, and limitations.
+
+## Requirement 1 — implementation closure
+- Web interface production build: passed in GitHub Actions.
+- Android application debug build: passed in GitHub Actions using JDK 17 and pinned Gradle 8.9.
+- Python source validation and automated test suite: passed in GitHub Actions.
+- The 20-case product benchmark is deferred to the final project-wide validation phase by user decision; it is not counted as completed or failed in this task.
