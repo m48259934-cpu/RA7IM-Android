@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -15,6 +16,9 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import org.json.JSONObject;
 import java.io.InputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.concurrent.TimeUnit;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -23,7 +27,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private FileChooserClient fileChooser;
     private LocalSpeechBridge localSpeechBridge;
-    private IsolatedSandboxBridge isolatedSandboxBridge;
+    private IsolatedSandboxConnection isolatedSandboxConnection;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -152,8 +156,29 @@ public class MainActivity extends Activity {
             }
         });
         webView.addJavascriptInterface(localSpeechBridge, "RA7IMNative");
-        isolatedSandboxBridge = new IsolatedSandboxBridge(this);
-        webView.addJavascriptInterface(isolatedSandboxBridge, "RA7IMSandbox");
+        createIsolatedSandboxSentinel();
+        isolatedSandboxConnection = new IsolatedSandboxConnection(this);
+        if (isolatedSandboxConnection.bind()) {
+            Thread probeThread = new Thread(() -> {
+                try {
+                    Bundle probe = isolatedSandboxConnection.probe(5, TimeUnit.SECONDS);
+                    if (probe == null) {
+                        Log.w("RA7IM-Sandbox", "Isolated service did not connect");
+                    } else {
+                        Log.i("RA7IM-Sandbox", "UID isolated=" + probe.getBoolean("uid_isolated")
+                            + ", private sentinel readable="
+                            + probe.getBoolean("app_private_sentinel_readable")
+                            + ", INTERNET permission="
+                            + probe.getBoolean("internet_permission_granted"));
+                    }
+                } catch (Exception error) {
+                    Log.e("RA7IM-Sandbox", "Binder probe failed", error);
+                }
+            }, "RA7IM-Isolated-Probe");
+            probeThread.start();
+        } else {
+            Log.e("RA7IM-Sandbox", "Unable to bind isolated service");
+        }
         webView.setWebChromeClient(fileChooser);
         setContentView(webView);
 
@@ -161,6 +186,18 @@ public class MainActivity extends Activity {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl("https://appassets.androidplatform.net/");
+        }
+    }
+
+    private void createIsolatedSandboxSentinel() {
+        File sentinel = new File(getFilesDir(), IsolatedExecutionService.SENTINEL_NAME);
+        if (sentinel.exists()) return;
+        try (FileOutputStream output = new FileOutputStream(sentinel)) {
+            output.write("RA7IM isolated-process boundary check"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.flush();
+        } catch (Exception error) {
+            Log.e("RA7IM-Sandbox", "Unable to create private sentinel", error);
         }
     }
 
@@ -186,7 +223,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (fileChooser != null) { fileChooser.cancel(); fileChooser = null; }
         if (localSpeechBridge != null) { localSpeechBridge.close(); localSpeechBridge = null; }
-        if (isolatedSandboxBridge != null) { isolatedSandboxBridge.close(); isolatedSandboxBridge = null; }
+        if (isolatedSandboxConnection != null) { isolatedSandboxConnection.close(); isolatedSandboxConnection = null; }
         if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
         super.onDestroy();
     }
