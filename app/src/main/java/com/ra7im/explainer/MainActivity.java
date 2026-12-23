@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private FileChooserClient fileChooser;
     private LocalSpeechBridge localSpeechBridge;
+    private IsolatedSandboxBridge isolatedSandboxBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -151,6 +152,8 @@ public class MainActivity extends Activity {
             }
         });
         webView.addJavascriptInterface(localSpeechBridge, "RA7IMNative");
+        isolatedSandboxBridge = new IsolatedSandboxBridge(this);
+        webView.addJavascriptInterface(isolatedSandboxBridge, "RA7IMSandbox");
         webView.setWebChromeClient(fileChooser);
         setContentView(webView);
 
@@ -183,6 +186,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (fileChooser != null) { fileChooser.cancel(); fileChooser = null; }
         if (localSpeechBridge != null) { localSpeechBridge.close(); localSpeechBridge = null; }
+        if (isolatedSandboxBridge != null) { isolatedSandboxBridge.close(); isolatedSandboxBridge = null; }
         if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
         super.onDestroy();
     }
