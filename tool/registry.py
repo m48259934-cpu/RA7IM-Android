@@ -313,10 +313,6 @@ TOOL_SCHEMAS = [
             }, "required": ["path", "content", "reason"], "additionalProperties": False}
         }
     },
-]
-
-
-
     {
         "type": "function",
         "function": {
@@ -335,6 +331,7 @@ TOOL_SCHEMAS = [
             }
         }
     },
+]
 
 TOOL_SCHEMAS.extend(WEB_TOOL_SCHEMAS)
 
