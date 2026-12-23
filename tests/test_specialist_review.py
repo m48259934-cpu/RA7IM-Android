@@ -6,6 +6,29 @@ from tool.agent import run_agent
 
 
 class SpecialistReviewIntegrationTests(unittest.TestCase):
+    def test_delegation_cannot_be_batched_with_other_tools(self):
+        from tool.agent import run_agent
+        delegate = {"id": "delegate", "type": "function", "function": {
+            "name": "delegate_to_specialist", "arguments": json.dumps({
+                "goal": "حلل", "context": "سياق", "constraints": [],
+                "expected_output": "نتيجة"
+            }, ensure_ascii=False)}}
+        other = {"id": "other", "type": "function", "function": {
+            "name": "search_web", "arguments": json.dumps({"query": "example"})}}
+        dispatched = []
+        def model_turn(*args, **kwargs):
+            return {"role": "assistant", "content": None, "tool_calls": [delegate, other]}
+        with patch("tool.agent._call_model_stream", side_effect=model_turn), patch(
+            "tool.agent.dispatch_tool", side_effect=lambda name, *a, **k: dispatched.append(name)
+        ):
+            result = run_agent("https://rahim.invalid/v1/chat/completions", "", "rahim",
+                [{"role": "user", "content": "اختبر التفويض"}], extra_handlers={
+                    "delegate_to_specialist": lambda **kwargs: {"ok": True},
+                    "search_web": lambda **kwargs: {"ok": True}
+                })
+        self.assertEqual(dispatched, [])
+        self.assertIn("يجب استدعاء أدوات التحكم", result)
+
     def test_rahim_reviews_specialist_result_before_final_answer(self):
         captured_histories = []
         tool_call = {
