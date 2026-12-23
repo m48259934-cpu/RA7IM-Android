@@ -82,6 +82,17 @@ class ExecutionController:
                 CREATE INDEX IF NOT EXISTS idx_execution_tasks_updated
                 ON execution_tasks(updated_at)
             """)
+            # A durable unique claim closes the cross-process race that an
+            # in-memory RLock cannot prevent. Claims are intentionally retained:
+            # uncertain or completed stages must never be replayed implicitly.
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS execution_stage_claims (
+                    task_id TEXT NOT NULL,
+                    stage_id TEXT NOT NULL,
+                    claimed_at TEXT NOT NULL,
+                    PRIMARY KEY (task_id, stage_id)
+                )
+            """)
 
     def _persist_task(self, task):
         payload = json.dumps(
@@ -696,6 +707,22 @@ class ExecutionController:
 
             if stage.get("status") != "queued":
                 raise ValueError("Only a queued stage can start")
+
+            # SQLite's primary-key constraint arbitrates claims across separate
+            # ExecutionController instances and server processes.
+            try:
+                with self._connect() as db:
+                    db.execute(
+                        """
+                        INSERT INTO execution_stage_claims(task_id, stage_id, claimed_at)
+                        VALUES (?, ?, ?)
+                        """,
+                        (task_id, stage_id, _now()),
+                    )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError(
+                    "Stage execution was already claimed; refusing duplicate execution"
+                ) from exc
 
             stage["status"] = "running"
             stage["started_at"] = _now()
