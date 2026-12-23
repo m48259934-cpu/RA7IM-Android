@@ -1,6 +1,7 @@
 import tempfile
 import unittest
-from threading import Event, Thread
+from copy import deepcopy
+from threading import Event, Thread, RLock
 from unittest.mock import patch
 from pathlib import Path
 
@@ -235,7 +236,10 @@ class StageLifecycleIntegrationTests(unittest.TestCase):
     def test_separate_controllers_cannot_claim_same_stage(self):
         # Simulate two server processes that loaded the same task before either
         # process attempted to start the stage.
-        second_controller = ExecutionController(self.controller._db_path)
+        second_controller = ExecutionController.__new__(ExecutionController)
+        second_controller._tasks = deepcopy(self.controller._tasks)
+        second_controller._lock = RLock()
+        second_controller._db_path = self.controller._db_path
         self.assertEqual(
             second_controller.get_task(self.task_id)["stage_progress"][0]["status"],
             "queued",
