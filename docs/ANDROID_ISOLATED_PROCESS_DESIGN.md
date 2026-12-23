@@ -2,8 +2,7 @@
 
 ## Status
 
-Design proposal only. This document does not claim that kernel isolation is implemented.
-The current Python runner remains fail-closed when Bubblewrap is unavailable.
+The first Android integration milestone is now implemented in source: a non-exported isolated service, AIDL Binder contract, UID/private-file/permission probe, and a 64 KiB bounded echo. This is a boundary probe and transport test only; it does not execute arbitrary skill commands and does not yet prove device-level isolation.
 
 ## Goal
 
@@ -84,10 +83,15 @@ native tools. The implementation must preserve fail-closed behavior for unsuppor
 commands and unsupported device configurations. Compatibility execution, if ever
 offered, must be explicit per task and visibly marked **not sandboxed**.
 
-## Current implementation status
+## Current implementation status (2026-12-23)
 
 - Python Bubblewrap adapter: implemented as a capability-gated fail-closed adapter.
-- Unit tests for adapter/runner: latest GitHub Actions run passed.
-- Android isolated service: not implemented.
-- Device-level UID, filesystem, and network isolation tests: not run.
+- Python adapter/runner tests: passed in GitHub Actions after isolating runtime-directory setup in the test fixtures.
+- Android service: implemented with `android:isolatedProcess="true"`, `android:exported="false"`, and a private process name.
+- Binder IPC: AIDL probe plus bounded echo (64 KiB maximum) implemented; client is lifecycle-bound to `MainActivity` and exposed only to the app-assets WebView.
+- Private-file probe: app creates one fixed private sentinel; isolated service attempts to read only that fixed filename.
+- Network capability: probe reports whether the isolated UID has `INTERNET` permission. This is not a substitute for a real socket-denial test.
+- Android Gradle/AIDL build: CI job added; result pending.
+- Real-device UID, private-file, socket/network, oversized-payload, cancellation, restart, and process-death tests: not yet run.
+- Arbitrary command execution inside the isolated service: intentionally not implemented; the current service is a boundary/transport probe only.
 - Full task 2 acceptance: still open.
