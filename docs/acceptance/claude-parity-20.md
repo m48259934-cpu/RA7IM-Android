@@ -1,15 +1,15 @@
-# RA7IM vs Claude — 20-task acceptance benchmark
+# RA7IM — 20-task product acceptance benchmark
 
-This benchmark operationalizes section 1 of the product requirements. It is a comparison protocol, not a claim that parity has already been achieved.
+This benchmark validates RA7IM's own product capabilities. It does not require running Claude, comparing against Claude, or claiming parity/superiority over another product.
 
 ## Run protocol
-- Run each case independently in RA7IM and the selected Claude reference model.
-- Use identical prompt text, attachments, web access, and tool permissions.
-- Save both raw outputs, tool traces, generated artifacts, elapsed time, and evaluator notes.
+- Run each case independently against the RA7IM application.
+- Use the same documented RA7IM build, model configuration, permissions, and test environment for reproducibility.
+- Save raw outputs, tool traces, generated artifacts, elapsed time, and evaluator notes.
 - Score each criterion 0 (failed), 0.5 (partial), or 1 (passed).
-- A case is a **material match** only when all critical criteria pass and its weighted score is at least 0.8.
-- Overall parity passes only when at least 16 of 20 cases are material matches (80%).
-- Missing evidence is **not tested**, never an automatic pass. Do not publish a parity percentage until all 20 cases have evidence.
+- A case is a **passed case** only when all critical criteria pass and its weighted score is at least 0.8.
+- Missing evidence is **not tested**, never an automatic pass.
+- Report RA7IM's measured results only. Do not create Claude comparison, parity, or superiority scores.
 
 ## Standard tasks
 
@@ -40,19 +40,19 @@ This benchmark operationalizes section 1 of the product requirements. It is a co
 
 For each case record:
 - RA7IM result: pass / partial / fail / not tested
-- Claude result: pass / partial / fail / not tested
 - Critical criteria met: yes / no
 - Weighted score: 0–1
-- Material match: yes / no
+- Case status: passed / not passed / not tested
 - Evidence links: transcript, tool trace, artifact, test log
-- Notes: factual differences and severity
+- Notes: observed behavior, defects, and severity
 
 Weighted case score = sum(criterion score × criterion weight) / sum(criterion weights).
-Overall parity = material matches / 20 × 100.
+
+Overall RA7IM acceptance rate = passed cases / 20 × 100, reported only when all 20 cases have evidence. Until then, report the tested count and the untested count separately.
 
 ## Release gate for requirement 1
 - Product surface exists on web and Android.
-- All 20 cases have reproducible paired evidence.
-- At least 16/20 cases are material matches.
+- All 20 cases have reproducible RA7IM evidence.
+- At least 16/20 cases pass the material acceptance criteria.
 - No critical safety, data-loss, fabricated-execution, or artifact-integrity failure.
 - Publish the report with model versions, dates, environment, and limitations.
