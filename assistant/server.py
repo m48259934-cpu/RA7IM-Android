@@ -671,9 +671,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_response(200)
                     self.send_header("Content-Type", content_type)
                     self.send_header("Content-Length", str(target.stat().st_size))
+                    disposition = "inline" if content_type.startswith("video/") else "attachment"
                     self.send_header(
                         "Content-Disposition",
-                        "attachment; filename=\"" + filename.encode("ascii", "ignore").decode("ascii") + "\"; filename*=UTF-8''" +
+                        disposition + "; filename=\"" + filename.encode("ascii", "ignore").decode("ascii") + "\"; filename*=UTF-8''" +
                         __import__("urllib.parse", fromlist=["quote"]).quote(filename, safe="")
                     )
                     self.send_header("Cache-Control", "no-store")
