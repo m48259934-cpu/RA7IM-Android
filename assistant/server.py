@@ -668,9 +668,43 @@ class Handler(BaseHTTPRequestHandler):
                     target = resolve_task_output(task_id, relative_path)
                     content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
                     filename = target.name.replace("\\r", "").replace("\\n", "").replace('"', "")
-                    self.send_response(200)
+                    file_size = target.stat().st_size
+                    range_header = self.headers.get("Range")
+                    start, end = 0, file_size - 1
+                    status = 200
+                    if range_header:
+                        match = re.fullmatch(r"bytes=(\\d*)-(\\d*)", range_header.strip())
+                        if not match or (not match.group(1) and not match.group(2)):
+                            self.send_response(416)
+                            self.send_header("Content-Range", f"bytes */{file_size}")
+                            self.send_header("Content-Length", "0")
+                            self.end_headers()
+                            return
+                        first, last = match.groups()
+                        if first:
+                            start = int(first)
+                            end = int(last) if last else file_size - 1
+                        else:
+                            suffix_length = int(last)
+                            if suffix_length <= 0:
+                                start = file_size
+                            else:
+                                start = max(0, file_size - suffix_length)
+                        if start >= file_size or end < start:
+                            self.send_response(416)
+                            self.send_header("Content-Range", f"bytes */{file_size}")
+                            self.send_header("Content-Length", "0")
+                            self.end_headers()
+                            return
+                        end = min(end, file_size - 1)
+                        status = 206
+                    content_length = end - start + 1
+                    self.send_response(status)
                     self.send_header("Content-Type", content_type)
-                    self.send_header("Content-Length", str(target.stat().st_size))
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Length", str(content_length))
+                    if status == 206:
+                        self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
                     disposition = "inline" if content_type.startswith("video/") else "attachment"
                     self.send_header(
                         "Content-Disposition",
@@ -684,7 +718,14 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_header("Vary", "Origin")
                     self.end_headers()
                     with target.open("rb") as stream:
-                        shutil.copyfileobj(stream, self.wfile, length=64 * 1024)
+                        stream.seek(start)
+                        remaining = content_length
+                        while remaining:
+                            chunk = stream.read(min(64 * 1024, remaining))
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                            remaining -= len(chunk)
                     return
                 except KeyError:
                     return self.send_json(404, {"ok": False, "error": "Task not found"})
