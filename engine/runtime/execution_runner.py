@@ -18,6 +18,7 @@ MAX_TIMEOUT = 300
 MAX_OUTPUT = 1024 * 1024
 MAX_CPU_SECONDS = 302
 MAX_OPEN_FILES = 64
+MAX_ADDRESS_SPACE = 2 * 1024 * 1024 * 1024
 MAX_ARGS = 80
 BLOCKED_EXECUTABLES = {
     "sh", "bash", "dash", "zsh", "fish",
@@ -148,6 +149,12 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             (min(MAX_CPU_SECONDS, timeout + 1), min(MAX_CPU_SECONDS, timeout + 2)),
         )
         resource.setrlimit(resource.RLIMIT_NOFILE, (MAX_OPEN_FILES, MAX_OPEN_FILES))
+        if hasattr(resource, "RLIMIT_AS"):
+            # Per-process virtual address-space ceiling; inherited by child
+            # processes as a limit, though not an aggregate task memory quota.
+            resource.setrlimit(
+                resource.RLIMIT_AS, (MAX_ADDRESS_SPACE, MAX_ADDRESS_SPACE)
+            )
 
     try:
         # Temporary files avoid buffering arbitrary child output in Python
