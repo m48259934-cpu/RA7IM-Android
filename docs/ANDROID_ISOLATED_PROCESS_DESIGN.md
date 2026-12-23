@@ -90,7 +90,7 @@ offered, must be explicit per task and visibly marked **not sandboxed**.
 - Android service: implemented with `android:isolatedProcess="true"`, `android:exported="false"`, and a private process name.
 - Binder IPC: AIDL probe plus bounded echo (64 KiB maximum) implemented; client is lifecycle-bound to `MainActivity`; privileged Binder methods are not exposed to JavaScript.
 - Private-file probe: app creates one fixed private sentinel; isolated service attempts to read only that fixed filename.
-- Network capability: probe reports whether the isolated UID has `INTERNET` permission. This is not a substitute for a real socket-denial test.
+- Network capability: probe checks the isolated UID's `INTERNET` permission and attempts a TCP connection to a temporary loopback listener created by the main app. The result is logged on-device; the actual outcome still requires a physical-device run.
 - Android Gradle/AIDL build: CI job added; result pending.
 - Real-device UID, private-file, socket/network, oversized-payload, cancellation, restart, and process-death tests: not yet run.
 - Arbitrary command execution inside the isolated service: intentionally not implemented; the current service is a boundary/transport probe only.
