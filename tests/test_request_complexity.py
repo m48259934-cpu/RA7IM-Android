@@ -43,5 +43,32 @@ class RequestComplexityTests(unittest.TestCase):
         self.assertEqual(response_token_budget([]), STANDARD_RESPONSE_TOKENS)
 
 
+    def test_text_parts_in_multimodal_user_message_drive_classification(self):
+        messages = [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "راجع هذا التنفيذ وحلل الأخطاء بالتفصيل"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,ignored"}},
+            ],
+            "attachment_type": "image",
+            "attachment_name": "diagram.png",
+        }]
+        self.assertEqual(classify_request_complexity(messages), "complex")
+        self.assertEqual(response_token_budget(messages), COMPLEX_RESPONSE_TOKENS)
+
+    def test_non_text_attachment_metadata_does_not_replace_user_text(self):
+        messages = [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "مرحبا"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,ignored"}},
+            ],
+            "attachment_type": "image",
+            "attachment_name": "very-complex-architecture-review.png",
+        }]
+        self.assertEqual(classify_request_complexity(messages), "simple")
+        self.assertEqual(response_token_budget(messages), MIN_RESPONSE_TOKENS)
+
+
 if __name__ == "__main__":
     unittest.main()
