@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, claude-grade-rebuild, ra7im-v2-core, 'work/**', 'feat/ra7im-original-with-isolation']
   pull_request:
-    branches: [main, claude-grade-rebuild, ra7im-v2-core, work/arabic-story-animator-integration]
+    branches: [main, claude-grade-rebuild, ra7im-v2-core, work/arabic-story-animator-integration, original-80mb-baseline]
   workflow_dispatch:
 
 concurrency:
