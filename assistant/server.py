@@ -608,10 +608,15 @@ class Handler(BaseHTTPRequestHandler):
                     context_size=payload.get("context_size"),
                     threads=payload.get("threads"),
                 )
-                config = save_model_config({
-                    "provider": "llama_cpp", "endpoint": runtime.endpoint,
-                    "model": payload["model_file"], "api_key": "",
-                }, clear_api_key=True)
+                try:
+                    config = save_model_config({
+                        "provider": "llama_cpp", "endpoint": runtime.endpoint,
+                        "model": payload["model_file"], "api_key": "",
+                    }, clear_api_key=True)
+                except Exception:
+                    # Avoid leaving an orphaned process if config persistence fails.
+                    runtime.stop()
+                    raise
                 result["config"] = public_model_config(config)
                 return self.send_json(200, result)
             except (ValueError, TypeError, json.JSONDecodeError) as exc:
