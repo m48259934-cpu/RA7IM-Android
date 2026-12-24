@@ -34,6 +34,9 @@ class LocalEndpointAuthTests(unittest.TestCase):
 
         request = opened.call_args.args[0]
         self.assertFalse(request.has_header("Authorization"))
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["max_tokens"], 1024)
+        self.assertTrue(payload["stream"])
         self.assertEqual(result["content"], "ok")
 
     def test_streaming_local_endpoint_omits_bearer_header(self):
@@ -132,6 +135,8 @@ class LocalEndpointAuthTests(unittest.TestCase):
         payload = json.loads(request.data.decode("utf-8"))
         self.assertFalse(request.has_header("Authorization"))
         self.assertEqual(payload["tools"], schemas)
+        self.assertEqual(payload["max_tokens"], 1024)
+        self.assertTrue(payload["stream"])
         self.assertEqual(result["tool_calls"][0]["id"], "call_local")
         self.assertEqual(result["tool_calls"][0]["function"]["name"], "read_project_file")
         self.assertEqual(
