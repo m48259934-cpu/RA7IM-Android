@@ -94,6 +94,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
     last_tool_call_key = None
     saw_sse = False
     saw_done = False
+    finish_reason = None
 
     with _open_request(request, timeout=180) as response:
         content_type = response.headers.get("Content-Type", "").lower()
@@ -130,8 +131,12 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
                 raise ValueError("AI provider stream returned an error")
             choices = chunk.get("choices") or []
             if not choices:
+                # Usage-only chunks are valid in OpenAI-compatible streams.
                 continue
-            delta = choices[0].get("delta") or {}
+            choice = choices[0]
+            if isinstance(choice, dict) and choice.get("finish_reason") is not None:
+                finish_reason = choice.get("finish_reason")
+            delta = choice.get("delta") or {};
             if not isinstance(delta, dict):
                 continue
             saw_sse = True
@@ -202,6 +207,13 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
         raise ValueError("AI provider returned an empty streaming response")
     if not saw_done:
         raise ValueError("AI provider stream ended before [DONE]; response is incomplete")
+
+    # A [DONE] marker does not make a length-truncated completion complete.
+    # Never execute partially streamed tool arguments.
+    if finish_reason == "length":
+        raise ValueError("AI provider stream reached its token limit; response is incomplete")
+    if finish_reason == "content_filter":
+        raise ValueError("AI provider stream was stopped by its content filter")
 
     if tool_calls:
         # Dict insertion order preserves first-seen call order and avoids
