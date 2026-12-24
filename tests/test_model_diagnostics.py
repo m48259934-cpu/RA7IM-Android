@@ -70,6 +70,38 @@ class ModelEndpointProbeTests(unittest.TestCase):
         self.assertEqual(opened.call_args.args[0].get_header("Authorization"), "Bearer very-secret")
         self.assertNotIn("very-secret", json.dumps(result))
 
+    def test_llama_cpp_checks_health_before_completion(self):
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, *args): return b'{"status":"ok"}'
+
+        config = SimpleNamespace(
+            provider="llama_cpp",
+            endpoint="http://127.0.0.1:8081/v1/chat/completions",
+            model="tiny.gguf", api_key="",
+        )
+        with patch("tool.model_diagnostics.urlopen", side_effect=[Response(), Response()]) as opened:
+            result = probe_model_endpoint(config)
+        self.assertTrue(result["ok"])
+        self.assertEqual(opened.call_count, 2)
+        self.assertEqual(opened.call_args_list[0].args[0].full_url,
+                         "http://127.0.0.1:8081/health")
+        self.assertEqual(opened.call_args_list[0].args[0].method, "GET")
+
+    def test_llama_cpp_reports_stopped_runtime_without_completion_attempt(self):
+        config = SimpleNamespace(
+            provider="llama_cpp",
+            endpoint="http://127.0.0.1:8081/v1/chat/completions",
+            model="tiny.gguf", api_key="",
+        )
+        with patch("tool.model_diagnostics.urlopen", side_effect=OSError("offline")) as opened:
+            result = probe_model_endpoint(config)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "local_model_not_running")
+        opened.assert_called_once()
+
     def test_invalid_endpoint_is_rejected_without_network(self):
         config = SimpleNamespace(endpoint="file:///etc/passwd", model="m", api_key="")
         with patch("tool.model_diagnostics.urlopen") as opened:
