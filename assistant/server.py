@@ -628,7 +628,12 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == "/api/local-model/stop":
             try:
-                runtime = get_local_llama_runtime()
+                # Stop the existing runtime regardless of the custom port it was
+                # started on; calling the getter with its default port can reject
+                # a valid non-default runtime as a port-change attempt.
+                runtime = _local_llama_runtime
+                if runtime is None:
+                    return self.send_json(200, {"ok": True, "stopped": False})
                 result = runtime.stop()
                 return self.send_json(200, result)
             except (RuntimeError, OSError) as exc:
