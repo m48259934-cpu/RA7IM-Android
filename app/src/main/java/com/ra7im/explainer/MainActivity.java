@@ -177,9 +177,9 @@ public class MainActivity extends Activity {
                             + probe.getBoolean("app_private_sentinel_readable")
                             + ", INTERNET permission="
                             + probe.getBoolean("internet_permission_granted")
-                            + ", loopback connection allowed="
-                            + probe.getBoolean("loopback_connection_allowed")
-                            + ", loopback error="
+                            + ", loopback blocked (expected for isolated UID)="
+                            + !probe.getBoolean("loopback_connection_allowed")
+                            + ", loopback probe error="
                             + probe.getString("loopback_connection_error"));
 
                         IIsolatedExecutionService remote = sandboxConnection.awaitService(
