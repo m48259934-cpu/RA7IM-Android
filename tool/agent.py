@@ -6,7 +6,7 @@ from urllib.error import HTTPError, URLError
 
 from .registry import TOOL_SCHEMAS, dispatch_tool, validate_tool_arguments
 
-MAX_ROUNDS = 40
+MAX_ROUNDS = 25
 MAX_TOOL_CALLS = 64
 MAX_RESULT_CHARS = 24000
 MAX_REQUIRED_DOCUMENT_CHARS = 512000
