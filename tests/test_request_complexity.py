@@ -47,7 +47,7 @@ class RequestComplexityTests(unittest.TestCase):
         messages = [{
             "role": "user",
             "content": [
-                {"type": "text", "text": "راجع هذا التنفيذ وحلل الأخطاء بالتفصيل"},
+                {"type": "text", "text": "راجع هذا التنفيذ وحلل الأخطاء بالتفصيل خطوة بخطوة، وافحص عدة ملفات، وقارن البدائل، واكتب اختبارات تحقق."},
                 {"type": "image_url", "image_url": {"url": "data:image/png;base64,ignored"}},
             ],
             "attachment_type": "image",
