@@ -1,10 +1,13 @@
 name: RA7IM Android Build
 
+permissions:
+  contents: write
+
 on:
   push:
-    branches: [main, claude-grade-rebuild, ra7im-v2-core, 'work/**']
+    branches: [main, claude-grade-rebuild, ra7im-v2-core, 'work/**', 'feat/ra7im-original-with-isolation']
   pull_request:
-    branches: [main, claude-grade-rebuild, ra7im-v2-core]
+    branches: [main, claude-grade-rebuild, ra7im-v2-core, work/arabic-story-animator-integration, original-80mb-baseline, 'feat/ra7im-original-with-isolation']
   workflow_dispatch:
 
 concurrency:
@@ -140,11 +143,20 @@ jobs:
             exit 1
           fi
 
-      - name: Upload APK
+      - name: Upload full-size original RA7IM APK
         uses: actions/upload-artifact@v4
         with:
-          name: RA7IM-Android-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: RA7IM-Original-Isolation-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish full-size original RA7IM APK as pre-release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ra7im-original-isolation-80mb-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk --repo "$GITHUB_REPOSITORY" --prerelease --title "RA7IM Original 80MB + Android Isolation (build ${GITHUB_RUN_NUMBER})" --notes "Latest full-size RA7IM build. Includes isolated Android process and Binder boundary checks, including explicit expected loopback denial reporting."
 
 # Re-run CI after the chat UI cleanup.
