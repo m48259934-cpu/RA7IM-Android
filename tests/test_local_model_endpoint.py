@@ -48,10 +48,10 @@ class LocalEndpointAuthTests(unittest.TestCase):
 
             def __iter__(self):
                 event = {"choices": [{"delta": {"role": "assistant", "content": "ok"}}]}
-                return iter([
+                return iter(
                     [("data: " + json.dumps(event) + "\n").encode("utf-8") for event in events]
                     + [b"data: [DONE]\n"]
-                ])
+                )
 
         response = FakeSSE()
         with patch.object(agent, "_open_request", return_value=response) as opened:
