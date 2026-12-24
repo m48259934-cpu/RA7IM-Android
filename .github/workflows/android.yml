@@ -148,11 +148,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create ra7im-original-isolation-80mb-2026-12-24 \\
-            app/build/outputs/apk/debug/app-debug.apk \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --prerelease \\
-            --title "RA7IM Original 80MB + Android Isolation" \\
-            --notes "Original full RA7IM APK with isolated Android process and Binder boundary checks. Built from the pinned original 80MB baseline plus isolation integration."
+          gh release create ra7im-original-isolation-80mb-2026-12-24 app/build/outputs/apk/debug/app-debug.apk --repo "$GITHUB_REPOSITORY" --prerelease --title "RA7IM Original 80MB + Android Isolation" --notes "Original full RA7IM APK with isolated Android process and Binder boundary checks. Built from the pinned original 80MB baseline plus isolation integration."
 
 # Re-run CI after the chat UI cleanup.
