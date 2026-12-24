@@ -629,6 +629,16 @@ class Handler(BaseHTTPRequestHandler):
             except (RuntimeError, OSError) as exc:
                 return self.send_json(500, {"ok": False, "error": str(exc)[:250]})
 
+        if route == "/api/local-model/status":
+            runtime = _local_llama_runtime
+            running = bool(runtime and runtime.process is not None and runtime.process.poll() is None)
+            return self.send_json(200, {
+                "ok": True, "running": running,
+                "ready": bool(running and runtime.is_ready()),
+                "model": runtime.model_path.name if running and runtime.model_path else None,
+                "endpoint": runtime.endpoint if running else None,
+            })
+
         if route == "/api/model/config":
             return self.send_json(200, public_model_config(load_model_config()))
 
