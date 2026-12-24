@@ -73,16 +73,20 @@ class ModelEndpointProbeTests(unittest.TestCase):
     def test_llama_cpp_checks_health_before_completion(self):
         class Response:
             status = 200
+            def __init__(self, payload): self.payload = payload
             def __enter__(self): return self
             def __exit__(self, *args): return False
-            def read(self, *args): return b'{"status":"ok"}'
+            def read(self, *args): return self.payload
 
         config = SimpleNamespace(
             provider="llama_cpp",
             endpoint="http://127.0.0.1:8081/v1/chat/completions",
             model="tiny.gguf", api_key="",
         )
-        with patch("tool.model_diagnostics.urlopen", side_effect=[Response(), Response()]) as opened:
+        with patch("tool.model_diagnostics.urlopen", side_effect=[
+            Response(b'{"status":"ok"}'),
+            Response(b'{"choices":[{"message":{"content":"RA7IM_MODEL_OK"}}]}'),
+        ]) as opened:
             result = probe_model_endpoint(config)
         self.assertTrue(result["ok"])
         self.assertEqual(opened.call_count, 2)
