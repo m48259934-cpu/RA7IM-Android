@@ -36,13 +36,13 @@ def _message_text(content):
     return ""
 
 
-def _call_model(endpoint, key, model, messages, tools=None):
+def _call_model(endpoint, key, model, messages, tools=None, complexity_messages=None):
     body = json.dumps({
         "model": model,
         "messages": messages,
         "tools": tools if tools is not None else TOOL_SCHEMAS,
         "tool_choice": "auto",
-        "max_tokens": response_token_budget(messages)
+        "max_tokens": response_token_budget(messages if complexity_messages is None else complexity_messages)
     }, ensure_ascii=False).encode("utf-8")
 
     request = Request(
@@ -70,14 +70,14 @@ def _call_model(endpoint, key, model, messages, tools=None):
 
 
 
-def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None):
+def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None, complexity_messages=None):
     """Call an OpenAI-compatible streaming chat endpoint and rebuild its message."""
     body = json.dumps({
         "model": model,
         "messages": messages,
         "tools": tools if tools is not None else TOOL_SCHEMAS,
         "tool_choice": "auto",
-        "max_tokens": response_token_budget(messages),
+        "max_tokens": response_token_budget(messages if complexity_messages is None else complexity_messages),
         "stream": True
     }, ensure_ascii=False).encode("utf-8")
 
@@ -477,6 +477,9 @@ def _accept_required_document_chunk(required_document_reads, result):
 def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None,
               question_task_reference=None, required_document_ids=None):
     history = list(messages)
+    # Keep the actual conversation input separate from synthetic orchestration
+    # messages appended during tool/document review rounds.
+    complexity_messages = list(messages)
     tool_calls_used = 0
     task_cards = []
     handlers = extra_handlers or {}
@@ -506,7 +509,8 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         emit({"type": "status", "status": "thinking", "round": round_number + 1})
         message = _call_model_stream(
             endpoint, key, model, history, tools=TOOL_SCHEMAS,
-            on_delta=lambda piece: emit({"type": "delta", "text": piece})
+            on_delta=lambda piece: emit({"type": "delta", "text": piece}),
+            complexity_messages=complexity_messages,
         )
         calls = message.get("tool_calls") or []
 
