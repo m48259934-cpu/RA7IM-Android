@@ -7,6 +7,10 @@ def ra7imReleaseKeystore = rootProject.file("tools/ra7im-test.keystore")
 def ra7imSigningPassword = System.getenv("RA7IM_APK_KS_PASS") ?: ""
 
 android {
+    buildFeatures {
+        aidl true
+    }
+
     namespace 'com.ra7im.explainer'
     compileSdk 35
 
