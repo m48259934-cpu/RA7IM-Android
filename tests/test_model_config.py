@@ -31,6 +31,26 @@ class ModelConfigTests(unittest.TestCase):
             self.assertEqual(config.api_key, "")
             self.assertEqual(load_model_config({}, path=path).model, "local-model")
 
+    def test_llama_cpp_config_must_be_local_and_keyless(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.json"
+            config = save_model_config({
+                "provider": "llama_cpp",
+                "endpoint": "http://127.0.0.1:8081/v1/chat/completions",
+                "model": "tiny.gguf",
+            }, path=path)
+            self.assertEqual(config.api_key, "")
+            for endpoint in ("https://provider.example/v1", "http://192.168.1.8:8081/v1"):
+                with self.assertRaises(ValueError):
+                    save_model_config({
+                        "provider": "llama_cpp", "endpoint": endpoint, "model": "tiny.gguf"
+                    }, path=path)
+            with self.assertRaises(ValueError):
+                save_model_config({
+                    "provider": "llama_cpp", "endpoint": "http://127.0.0.1:8081/v1",
+                    "model": "tiny.gguf", "api_key": "not-allowed"
+                }, path=path)
+
     def test_saved_key_is_preserved_when_form_omits_it(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "model.json"
