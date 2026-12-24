@@ -151,6 +151,37 @@ class LocalEndpointAuthTests(unittest.TestCase):
         request = opened.call_args.args[0]
         self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
 
+    def test_streaming_length_finish_reason_rejects_partial_tool_call(self):
+        class FakeSSE:
+            headers = {"Content-Type": "text/event-stream"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def __iter__(self):
+                events = [
+                    {"choices": [{"delta": {"tool_calls": [{
+                        "index": 0, "id": "call_truncated", "type": "function",
+                        "function": {"name": "write_project_file", "arguments": "{\\"path\\":"}
+                    }]}, "finish_reason": None}]},
+                    {"choices": [{"delta": {}, "finish_reason": "length"}]},
+                ]
+                return iter(
+                    [( "data: " + json.dumps(event) + "\\n").encode("utf-8") for event in events]
+                    + [b"data: [DONE]\\n"]
+                )
+
+        with patch.object(agent, "_open_request", return_value=FakeSSE()):
+            with self.assertRaisesRegex(ValueError, "token limit"):
+                agent._call_model_stream(
+                    "http://127.0.0.1:11434/v1/chat/completions",
+                    "", "local-model", [], tools=[]
+                )
+
+
 
 if __name__ == "__main__":
     unittest.main()
