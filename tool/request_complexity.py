@@ -16,7 +16,7 @@ _COMPLEXITY_PATTERNS = (
     r"\b(step[- ]by[- ]step|comprehensive|in depth|multiple files|end[- ]to[- ]end)\b",
     r"(خطوة بخطوة|بالتفصيل|عدة ملفات|من البداية إلى النهاية|بشكل شامل)",
 )
-_CODE_PATTERN = re.compile(r"(^\s{0,3}(\`\`\`|~~~)|\b(def |class |import |SELECT |CREATE TABLE|function )", re.I | re.M)
+_CODE_PATTERN = re.compile(r"(^\s{0,3}(```|~~~)|\b(def |class |import |SELECT |CREATE TABLE|function )", re.I | re.M)
 
 
 def latest_user_text(messages):
