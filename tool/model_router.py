@@ -108,8 +108,16 @@ def resolve_brain_route(role, default_config, environ=None):
         provider = env.get("MORYATYX5_6_PROVIDER", "openai_compatible").strip().lower()
         dedicated = bool(endpoint and model)
         if not dedicated:
-            endpoint = model = key = ""
-            provider = provider or "openai_compatible"
+            # Reuse the sole configured offline brain for skill/media execution.
+            # This avoids both a dead-end specialist route and hosted fallback.
+            if getattr(default_config, "provider", "") == "llama_cpp":
+                endpoint = default_config.endpoint
+                model = default_config.model
+                key = ""
+                provider = "llama_cpp"
+            else:
+                endpoint = model = key = ""
+                provider = provider or "openai_compatible"
 
     return BrainRoute(
         role=role,
