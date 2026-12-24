@@ -49,8 +49,8 @@ class LocalEndpointAuthTests(unittest.TestCase):
             def __iter__(self):
                 event = {"choices": [{"delta": {"role": "assistant", "content": "ok"}}]}
                 return iter([
-                    ("data: " + json.dumps(event) + "\n").encode("utf-8"),
-                    b"data: [DONE]\n",
+                    [("data: " + json.dumps(event) + "\n").encode("utf-8") for event in events]
+                    + [b"data: [DONE]\n"]
                 ])
 
         response = FakeSSE()
@@ -101,7 +101,7 @@ class LocalEndpointAuthTests(unittest.TestCase):
                 events = [
                     {"choices": [{"delta": {"tool_calls": [{
                         "index": 0, "id": "call_local", "type": "function",
-                        "function": {"name": "read_project_", "arguments": "{\"path\":\""}
+                        "function": {"name": "write_project_file", "arguments": '{"path":'}
                     }]}}]},
                     {"choices": [{"delta": {"tool_calls": [{
                         "index": 0,
@@ -165,13 +165,13 @@ class LocalEndpointAuthTests(unittest.TestCase):
                 events = [
                     {"choices": [{"delta": {"tool_calls": [{
                         "index": 0, "id": "call_truncated", "type": "function",
-                        "function": {"name": "write_project_file", "arguments": "{\\"path\\":"}
+                        "function": {"name": "write_project_file", "arguments": '{"path":'}
                     }]}, "finish_reason": None}]},
                     {"choices": [{"delta": {}, "finish_reason": "length"}]},
                 ]
                 return iter(
-                    [( "data: " + json.dumps(event) + "\\n").encode("utf-8") for event in events]
-                    + [b"data: [DONE]\\n"]
+                    [("data: " + json.dumps(event) + "\n").encode("utf-8") for event in events]
+                    + [b"data: [DONE]\n"]
                 )
 
         with patch.object(agent, "_open_request", return_value=FakeSSE()):
