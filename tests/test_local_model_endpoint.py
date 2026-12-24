@@ -72,6 +72,39 @@ class LocalEndpointAuthTests(unittest.TestCase):
         self.assertTrue(payload["stream"])
         self.assertEqual(result["content"], "ok")
 
+
+    def test_internal_user_messages_do_not_inflate_stream_budget(self):
+        class FakeSSE:
+            headers = {"Content-Type": "text/event-stream"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def __iter__(self):
+                event = {"choices": [{"delta": {"role": "assistant", "content": "ok"}}]}
+                return iter(
+                    [("data: " + json.dumps(event) + "\\n").encode("utf-8")]
+                    + [b"data: [DONE]\\n"]
+                )
+
+        conversation = [{"role": "user", "content": "مرحبا"}]
+        history_with_internal_prompt = conversation + [{
+            "role": "user",
+            "content": "تعليمات داخلية طويلة: حلل ونفذ وراجع عدة ملفات بالتفصيل",
+        }]
+        with patch.object(agent, "_open_request", return_value=FakeSSE()) as opened:
+            agent._call_model_stream(
+                "http://127.0.0.1:11434/v1/chat/completions",
+                "", "local-model", history_with_internal_prompt, tools=[],
+                complexity_messages=conversation,
+            )
+
+        payload = json.loads(opened.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(payload["max_tokens"], 512)
+
     def test_local_endpoint_receives_tool_schemas_and_auto_tool_choice(self):
         response = FakeJSONResponse({
             "choices": [{"message": {"role": "assistant", "content": "ok"}}]
