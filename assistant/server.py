@@ -17,6 +17,19 @@ from tool.conversation_facts import sync_conversation_facts, search_facts, forma
 from tool.semantic_memory import index_semantic_memories, search_semantic_memory, format_semantic_memory_context, delete_semantic_conversation
 from tool.local_model_files import resolve_model_file
 from tool.model_config import load_model_config, save_model_config, public_model_config
+from tool.local_llama_runtime import LlamaCppRuntime, LocalModelError
+
+_local_llama_runtime = None
+
+def get_local_llama_runtime(port=8081):
+    global _local_llama_runtime
+    if _local_llama_runtime is None:
+        _local_llama_runtime = LlamaCppRuntime(port=port)
+    elif _local_llama_runtime.port != port:
+        if _local_llama_runtime.process is not None and _local_llama_runtime.process.poll() is None:
+            raise RuntimeError("أوقف المحرك المحلي قبل تغيير المنفذ")
+        _local_llama_runtime = LlamaCppRuntime(port=port)
+    return _local_llama_runtime
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
 from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, propose_project_file_change, apply_engine_change
@@ -579,6 +592,42 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(404, {"ok": False, "error": "ملف النموذج المحلي غير موجود"})
             except (ValueError, OSError) as exc:
                 return self.send_json(400, {"ok": False, "error": str(exc)[:200]})
+
+        if route == "/api/local-model/start":
+            try:
+                length = self.get_content_length()
+                if length is None or length < 1 or length > 8000:
+                    return self.send_json(400, {"ok": False, "error": "بيانات تشغيل النموذج غير صالحة"})
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict) or not isinstance(payload.get("model_file"), str):
+                    raise ValueError("يلزم تحديد اسم ملف GGUF داخل storage/models")
+                port = payload.get("port", 8081)
+                runtime = get_local_llama_runtime(port=port)
+                result = runtime.start(
+                    payload["model_file"],
+                    context_size=payload.get("context_size"),
+                    threads=payload.get("threads"),
+                )
+                config = save_model_config({
+                    "provider": "llama_cpp", "endpoint": runtime.endpoint,
+                    "model": payload["model_file"], "api_key": "",
+                }, clear_api_key=True)
+                result["config"] = public_model_config(config)
+                return self.send_json(200, result)
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
+            except LocalModelError as exc:
+                return self.send_json(503, {"ok": False, "error": str(exc)[:300]})
+            except OSError as exc:
+                return self.send_json(500, {"ok": False, "error": "تعذر تشغيل المحرك المحلي: " + str(exc)[:150]})
+
+        if route == "/api/local-model/stop":
+            try:
+                runtime = get_local_llama_runtime()
+                result = runtime.stop()
+                return self.send_json(200, result)
+            except (RuntimeError, OSError) as exc:
+                return self.send_json(500, {"ok": False, "error": str(exc)[:250]})
 
         if route == "/api/model/config":
             return self.send_json(200, public_model_config(load_model_config()))
