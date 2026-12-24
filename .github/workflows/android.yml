@@ -143,6 +143,14 @@ jobs:
             exit 1
           fi
 
+      - name: Upload full-size original RA7IM APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RA7IM-Original-Isolation-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Publish full-size original RA7IM APK as pre-release
         if: github.event_name == 'push'
         env:
