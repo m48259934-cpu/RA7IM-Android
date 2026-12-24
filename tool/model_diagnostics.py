@@ -12,6 +12,26 @@ def probe_model_endpoint(config, timeout=20):
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return {"ok": False, "error": "invalid_endpoint"}
 
+    # llama.cpp is a local process: check its health endpoint before sending
+    # a completion so a stopped runtime gets a precise diagnostic.
+    if getattr(config, "provider", "") == "llama_cpp":
+        if parts.scheme != "http" or parts.hostname not in ("127.0.0.1", "localhost", "::1"):
+            return {"ok": False, "error": "local_runtime_endpoint_required"}
+        base_path = parts.path
+        suffix = "/v1/chat/completions"
+        if base_path.endswith(suffix):
+            base_path = base_path[:-len(suffix)]
+        health_url = parts._replace(path=base_path.rstrip("/") + "/health", query="", fragment="").geturl()
+        try:
+            with urlopen(Request(health_url, method="GET"), timeout=min(timeout, 5)) as health:
+                if health.status != 200:
+                    return {"ok": False, "http_status": health.status, "error": "local_model_not_ready"}
+                health.read(4096)
+        except HTTPError as exc:
+            return {"ok": False, "http_status": exc.code, "error": "local_model_not_ready"}
+        except (URLError, TimeoutError, OSError):
+            return {"ok": False, "error": "local_model_not_running"}
+
     payload = {
         "model": config.model,
         "messages": [{"role": "user", "content": "Reply with exactly: RA7IM_MODEL_OK"}],
