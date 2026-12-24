@@ -36,7 +36,7 @@ class LocalEndpointAuthTests(unittest.TestCase):
         self.assertFalse(request.has_header("Authorization"))
         payload = json.loads(request.data.decode("utf-8"))
         self.assertEqual(payload["max_tokens"], 1024)
-        self.assertTrue(payload["stream"])
+        self.assertNotIn("stream", payload)
         self.assertEqual(result["content"], "ok")
 
     def test_streaming_local_endpoint_omits_bearer_header(self):
@@ -50,7 +50,9 @@ class LocalEndpointAuthTests(unittest.TestCase):
                 return False
 
             def __iter__(self):
-                event = {"choices": [{"delta": {"role": "assistant", "content": "ok"}}]}
+                events = [
+                    {"choices": [{"delta": {"role": "assistant", "content": "ok"}}]}
+                ]
                 return iter(
                     [("data: " + json.dumps(event) + "\n").encode("utf-8") for event in events]
                     + [b"data: [DONE]\n"]
@@ -65,6 +67,9 @@ class LocalEndpointAuthTests(unittest.TestCase):
 
         request = opened.call_args.args[0]
         self.assertFalse(request.has_header("Authorization"))
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["max_tokens"], 1024)
+        self.assertTrue(payload["stream"])
         self.assertEqual(result["content"], "ok")
 
     def test_local_endpoint_receives_tool_schemas_and_auto_tool_choice(self):
