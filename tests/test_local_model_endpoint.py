@@ -87,7 +87,7 @@ class LocalEndpointAuthTests(unittest.TestCase):
                 event = {"choices": [{"delta": {"role": "assistant", "content": "ok"}}]}
                 return iter(
                     [("data: " + json.dumps(event) + "\n").encode("utf-8")]
-                    + [b"data: [DONE]\\n"]
+                    + [b"data: [DONE]\n"]
                 )
 
         conversation = [{"role": "user", "content": "مرحبا"}]
