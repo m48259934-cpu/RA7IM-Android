@@ -86,6 +86,7 @@ class LocalEndpointAuthTests(unittest.TestCase):
         self.assertEqual(payload["model"], "local-model")
         self.assertEqual(payload["tools"], schemas)
         self.assertEqual(payload["tool_choice"], "auto")
+        self.assertEqual(payload["max_tokens"], 1024)
 
     def test_local_streaming_endpoint_reassembles_tool_call_without_auth(self):
         class FakeSSE:
