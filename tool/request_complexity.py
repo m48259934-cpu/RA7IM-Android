@@ -51,7 +51,7 @@ def classify_request_complexity(messages):
         score += 1
 
     if any(re.search(pattern, normalized, re.I) for pattern in _COMPLEXITY_PATTERNS):
-        score += 2
+        score += 3
     elif re.search(r"^(اشرح|ما هو|ما هي|كيف يعمل|كيف تعمل|explain|what is|how does)\b", normalized, re.I):
         score += 1
     if _CODE_PATTERN.search(text):
