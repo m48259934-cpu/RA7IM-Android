@@ -5,6 +5,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from .registry import TOOL_SCHEMAS, dispatch_tool, validate_tool_arguments
+from .request_complexity import response_token_budget
 
 MAX_ROUNDS = 25
 MAX_TOOL_CALLS = 64
@@ -40,7 +41,8 @@ def _call_model(endpoint, key, model, messages, tools=None):
         "model": model,
         "messages": messages,
         "tools": tools if tools is not None else TOOL_SCHEMAS,
-        "tool_choice": "auto"
+        "tool_choice": "auto",
+        "max_tokens": response_token_budget(messages)
     }, ensure_ascii=False).encode("utf-8")
 
     request = Request(
@@ -75,6 +77,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
         "messages": messages,
         "tools": tools if tools is not None else TOOL_SCHEMAS,
         "tool_choice": "auto",
+        "max_tokens": response_token_budget(messages),
         "stream": True
     }, ensure_ascii=False).encode("utf-8")
 
