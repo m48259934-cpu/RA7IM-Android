@@ -21,8 +21,8 @@ class FakeSSE:
             {"choices": [{"delta": {"content": "Visible answer"}}]},
         ]
         for chunk in chunks:
-            yield ("data: " + json.dumps(chunk) + "\\n\\n").encode()
-        yield b"data: [DONE]\\n\\n"
+            yield ("data: " + json.dumps(chunk) + "\n\n").encode()
+        yield b"data: [DONE]\n\n"
 
 
 class ReasoningStreamEventTests(unittest.TestCase):
