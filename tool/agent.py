@@ -36,14 +36,53 @@ def _message_text(content):
     return ""
 
 
-def _call_model(endpoint, key, model, messages, tools=None, complexity_messages=None):
-    body = json.dumps({
+def _is_local_llama_cpp_endpoint(endpoint):
+    """Only send llama.cpp-specific controls to the app-managed local server."""
+    from urllib.parse import urlsplit
+
+    try:
+        parsed = urlsplit(endpoint)
+        return (
+            parsed.scheme == "http"
+            and parsed.hostname == "127.0.0.1"
+            and parsed.port == 8081
+            and parsed.path.rstrip("/") == "/v1/chat/completions"
+            and parsed.username is None
+            and parsed.password is None
+        )
+    except (TypeError, ValueError):
+        return False
+
+
+def reasoning_token_budget(messages):
+    """Return a local llama.cpp reasoning budget based on the latest user request."""
+    from .request_complexity import classify_request_complexity
+
+    complexity = classify_request_complexity(messages)
+    return 16384 if complexity == "complex" else 2048
+
+
+def _model_request_payload(endpoint, model, messages, tools, complexity_messages):
+    source_messages = messages if complexity_messages is None else complexity_messages
+    payload = {
         "model": model,
         "messages": messages,
         "tools": tools if tools is not None else TOOL_SCHEMAS,
         "tool_choice": "auto",
-        "max_tokens": response_token_budget(messages if complexity_messages is None else complexity_messages)
-    }, ensure_ascii=False).encode("utf-8")
+        "max_tokens": response_token_budget(source_messages),
+    }
+    # llama.cpp documents reasoning_budget_tokens on /v1/chat/completions.
+    # Keep this extension away from unrelated OpenAI-compatible providers.
+    if _is_local_llama_cpp_endpoint(endpoint):
+        payload["reasoning_budget_tokens"] = reasoning_token_budget(source_messages)
+    return payload
+
+
+def _call_model(endpoint, key, model, messages, tools=None, complexity_messages=None):
+    body = json.dumps(
+        _model_request_payload(endpoint, model, messages, tools, complexity_messages),
+        ensure_ascii=False,
+    ).encode("utf-8")
 
     request = Request(
         endpoint,
@@ -72,14 +111,9 @@ def _call_model(endpoint, key, model, messages, tools=None, complexity_messages=
 
 def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None, complexity_messages=None):
     """Call an OpenAI-compatible streaming chat endpoint and rebuild its message."""
-    body = json.dumps({
-        "model": model,
-        "messages": messages,
-        "tools": tools if tools is not None else TOOL_SCHEMAS,
-        "tool_choice": "auto",
-        "max_tokens": response_token_budget(messages if complexity_messages is None else complexity_messages),
-        "stream": True
-    }, ensure_ascii=False).encode("utf-8")
+    payload = _model_request_payload(endpoint, model, messages, tools, complexity_messages)
+    payload["stream"] = True
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
     request = Request(
         endpoint,
