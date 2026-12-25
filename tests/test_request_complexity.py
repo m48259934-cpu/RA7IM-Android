@@ -32,6 +32,27 @@ class RequestComplexityTests(unittest.TestCase):
         self.assertEqual(classify_request_complexity(messages), "complex")
         self.assertEqual(response_token_budget(messages), COMPLEX_RESPONSE_TOKENS)
 
+    def test_long_but_simple_request_does_not_get_complex_reasoning(self):
+        verbose = (
+            "Please explain this simple everyday idea in clear language "
+            "and use a friendly tone and keep it easy to understand "
+            "and avoid technical terms and give a short answer "
+            "and do not compare alternatives and do not write code "
+            "and do not perform research and do not make a plan "
+            "and keep the explanation suitable for a beginner. "
+        ) * 2
+        messages = [{"role": "user", "content": verbose}]
+        self.assertEqual(classify_request_complexity(messages), "standard")
+        self.assertEqual(response_token_budget(messages), STANDARD_RESPONSE_TOKENS)
+
+    def test_explicit_multistep_work_still_gets_complex_budget(self):
+        messages = [{
+            "role": "user",
+            "content": "Compare the alternatives, evaluate their risks, implement the best option, and write regression tests.",
+        }]
+        self.assertEqual(classify_request_complexity(messages), "complex")
+        self.assertEqual(response_token_budget(messages), COMPLEX_RESPONSE_TOKENS)
+
     def test_only_latest_user_message_controls_classification(self):
         messages = [
             {"role": "user", "content": "مرحبا"},
