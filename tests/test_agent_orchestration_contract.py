@@ -153,5 +153,68 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(executed), 2)
 
 
+    def test_agent_requires_complete_uploaded_document_read_before_answering(self):
+        attachment_id = "a" * 32
+        turns = []
+        reads = []
+
+        def read_document(attachment_id, offset=None, limit=None):
+            reads.append((attachment_id, offset, limit))
+            content = "abcdefgh"
+            start = offset or 0
+            chunk = content[start:start + 4]
+            next_offset = start + len(chunk)
+            return {
+                "ok": True,
+                "attachment_id": attachment_id,
+                "offset": start,
+                "next_offset": next_offset,
+                "total_chars": len(content),
+                "content": chunk,
+                "eof": next_offset == len(content),
+            }
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                # The model tries to answer after seeing only the initial request.
+                return {"role": "assistant", "content": "إجابة مبكرة غير مسموحة."}
+            if len(turns) == 2:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("read-1", "read_uploaded_document", {
+                        "attachment_id": attachment_id, "offset": 0, "limit": 4
+                    })
+                ]}
+            if len(turns) == 3:
+                tool_messages = [m for m in messages if m.get("role") == "tool"]
+                self.assertEqual(len(tool_messages), 1)
+                self.assertIn('"content": "abcd"', tool_messages[0]["content"])
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("read-2", "read_uploaded_document", {
+                        "attachment_id": attachment_id, "offset": 4, "limit": 4
+                    })
+                ]}
+            tool_messages = [m for m in messages if m.get("role") == "tool"]
+            self.assertEqual(len(tool_messages), 2)
+            self.assertIn('"content": "efgh"', tool_messages[-1]["content"])
+            self.assertIn('"eof": true', tool_messages[-1]["content"])
+            return {"role": "assistant", "content": "قرأت المستند كاملًا."}
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "حلل المستند المرفق."}],
+                extra_handlers={"read_uploaded_document": read_document},
+                required_document_ids=[attachment_id],
+            )
+
+        self.assertEqual(answer, "قرأت المستند كاملًا.")
+        self.assertEqual(reads, [
+            (attachment_id, 0, 4),
+            (attachment_id, 4, 4),
+        ])
+        self.assertEqual(len(turns), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
