@@ -45,9 +45,13 @@ def classify_request_complexity(messages):
 
     score = 0
     # Message length alone is not evidence of task complexity.
-    # Long, verbose questions should not consume the complex-response budget.
+    # Negated actions describe excluded work, not requested complexity.
+    intent_text = re.sub(
+        r"\\b(?:do not|don't|never)\\s+(?:analy[sz]e|compare|evaluate|debug|implement|architect|refactor|audit|research|write code|make a plan)\\b",
+        "", normalized, flags=re.I,
+    )
 
-    if any(re.search(pattern, normalized, re.I) for pattern in _COMPLEXITY_PATTERNS):
+    if any(re.search(pattern, intent_text, re.I) for pattern in _COMPLEXITY_PATTERNS):
         score += 3
     elif re.search(r"^(اشرح|ما هو|ما هي|كيف يعمل|كيف تعمل|explain|what is|how does)\b", normalized, re.I):
         score += 1
