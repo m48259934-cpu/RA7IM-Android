@@ -271,6 +271,12 @@ body{background:#212121!important}
 .attachment-row:has(.attachment-preview){padding:8px 6px 2px}
 @media(max-width:700px){.attachment-preview{max-width:100%}.activity-feed{font-size:12px}}
 
+.jump-latest{position:absolute;z-index:6;bottom:116px;left:50%;transform:translateX(-50%) translateY(8px);opacity:0;pointer-events:none;border:1px solid #5b526f;background:#302b3b;color:#eee;border-radius:999px;padding:9px 15px;font-size:12px;box-shadow:0 5px 22px #0008;transition:opacity .18s,transform .18s}
+.jump-latest.visible{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
+.jump-latest:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+@media(max-width:760px){.jump-latest{bottom:104px}}
+@media(prefers-reduced-motion:reduce){.jump-latest{transition:none}}
+
 </style>
 </head>
 <body>
@@ -307,6 +313,7 @@ body{background:#212121!important}
   </button>
 </header>
 <main class="messages" id="messages"><div class="conversation" id="conversation"></div></main>
+<button class="jump-latest" id="jumpLatest" type="button" aria-label="الانتقال إلى أحدث رسالة" onclick="jumpToLatest()">↓ الانتقال إلى الأحدث</button>
 <div class="composer-wrap">
   <div class="composer-inner">
     <div class="composer" id="composer">
@@ -557,6 +564,7 @@ function render(){
   root.append(row);if(item.role==='assistant')addAssistantActions(row,item);
  });
  if(followOutput)scroller.scrollTop=scroller.scrollHeight;
+ updateJumpLatest();
 }
 function stateLabel(s){return({awaiting_approval:'بانتظار موافقتك',approved:'تمت الموافقة',review_required:'تحتاج الخطة إلى مراجعة',blocked:'متوقفة: متطلبات ناقصة',failed:'فشل التنفيذ',completed:'اكتملت المهمة',running:'قيد التنفيذ',verifying:'جارٍ التحقق',planning:'إعداد الخطة',analyzing:'تحليل المهارة',checking:'فحص المتطلبات'})[s]||'الحالة: '+(s||'غير معروفة')}
 function renderExecutionReview(root,item,index){const c=document.createElement('section');c.className='task-card';const head=document.createElement('div');head.className='task-head';const ico=document.createElement('div');ico.className='task-icon';ico.textContent='✦';const names=document.createElement('div');const title=document.createElement('div');title.className='task-title';title.textContent='مهمة: '+(item.skill_name||item.skill_id||'مهارة');const cap=document.createElement('div');cap.className='task-caption';cap.textContent='خطة العمل ومتابعة التنفيذ';names.append(title,cap);head.append(ico,names);const st=document.createElement('div');st.className='task-state';st.textContent=stateLabel(item.state);const summary=document.createElement('div');summary.className='task-summary';summary.textContent=item.summary||'تم استلام تقييم المهمة.';c.append(head,st,summary);if(Array.isArray(item.stages)&&item.stages.length){const list=document.createElement('div');list.className='task-stages';item.stages.forEach((s,j)=>{const r=document.createElement('div');r.className='stage '+(s.status==='verified'?'done':s.status==='running'?'active':'');const dot=document.createElement('span');dot.className='stage-dot';const t=document.createElement('span');t.textContent=(j+1)+'. '+(s.name||s.title||'مرحلة');r.append(dot,t);list.append(r)});c.append(list)}if(item.reasons?.length){const rs=document.createElement('div');rs.className='task-reasons';rs.textContent='المتطلبات والملاحظات:\\n'+item.reasons.map(x=>'• '+x).join('\\n');c.append(rs)}if(item.state==='completed'&&Array.isArray(item.outputs)&&item.outputs.length){const box=document.createElement('div');box.className='task-outputs';const h=document.createElement('div');h.className='task-outputs-title';h.textContent='الملفات الناتجة ('+item.outputs.length+')';box.append(h);item.outputs.forEach(file=>{if(!file||typeof file.download_url!=='string')return;const a=document.createElement('a');a.className='task-output-link';a.href=file.download_url.startsWith('http')?file.download_url:API+file.download_url;a.target='_self';a.rel='noopener';a.download=file.name||'output';const label=document.createElement('span');label.textContent=file.name||file.path||'ملف';const size=document.createElement('small');size.textContent=Math.max(1,Math.round((Number(file.size)||0)/1024))+' KB';a.append(label,size);box.append(a)});c.append(box)}if(item.state==='awaiting_approval'&&item.plan_status==='ready_for_review'&&!item.approving){const b=document.createElement('button');b.className='task-action';b.textContent='مراجعة الخطة والموافقة';b.onclick=()=>approveExecutionTask(index,b,st);c.append(b)}const note=document.createElement('div');note.className='task-note';note.textContent=item.state==='completed'?'تم تسجيل اكتمال المهمة.':'تعرض هذه البطاقة حالة المهمة والبيانات التي يعيدها الخادم؛ لا تُعرض مراحل غير مؤكدة على أنها منفذة.';c.append(note);root.append(c)}
@@ -702,6 +710,7 @@ async function sendMessage(){
   assistantItem.text+=piece;assistantBubble.innerHTML=renderMarkdown(assistantItem.text);
   received=true;think.remove();
   if(followOutput)scroller.scrollTop=scroller.scrollHeight;
+  updateJumpLatest();
  };
  const handleEvent=(event,sequence=null)=>{
   if(Number.isSafeInteger(sequence)&&sequence>0)lastEventSequence=Math.max(lastEventSequence,sequence);
@@ -866,6 +875,30 @@ document.getElementById('prompt').addEventListener('keydown',e=>{if(e.key==='Ent
 document.getElementById('prompt').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,145)+'px';updateSendButton()});
 async function loadHealth(){try{const r=await fetch(API+'/api/health');const d=await r.json();const ok=d.assistant==='ready';document.getElementById('connectionText').textContent=ok?'متصل':'الخادم متصل';document.getElementById('sideState').textContent=ok?'الخدمة جاهزة':'الخادم يعمل'}catch(e){document.getElementById('connectionText').textContent='غير متصل';document.getElementById('sideState').textContent='تعذر الاتصال'}}
 setFontScale(localStorage.getItem('ra7im_font_scale')||'1');loadSavedChats();refreshExecutionReviews();loadHealth();
+
+function jumpToLatest(){
+ const scroller=document.getElementById('messages');
+ scroller.scrollTo({top:scroller.scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ updateJumpLatest();
+}
+function updateJumpLatest(){
+ const scroller=document.getElementById('messages');
+ const button=document.getElementById('jumpLatest');
+ if(!scroller||!button)return;
+ const away=scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop>180;
+ button.classList.toggle('visible',away&&current.length>0);
+ button.setAttribute('aria-hidden',away&&current.length>0?'false':'true');
+}
+(function bindLatestScroll(){
+ const scroller=document.getElementById('messages');
+ if(!scroller)return;
+ let queued=false;
+ scroller.addEventListener('scroll',()=>{
+  if(queued)return;queued=true;
+  requestAnimationFrame(()=>{queued=false;updateJumpLatest()});
+ },{passive:true});
+ window.addEventListener('resize',updateJumpLatest,{passive:true});
+})();
 </script>
 </body>
 </html>
