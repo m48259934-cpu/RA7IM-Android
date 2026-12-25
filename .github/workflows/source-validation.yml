@@ -2,7 +2,7 @@ name: RA7IM Source Validation
 
 on:
   push:
-    branches: [main, claude-grade-rebuild, ra7im-v2-core, feat/rahim-dual-brain-foundation]
+    branches: [main, claude-grade-rebuild, ra7im-v2-core, feat/rahim-dual-brain-foundation, feat/local-llama-cpp-runtime]
   pull_request:
     branches: [main, claude-grade-rebuild]
   workflow_dispatch:
@@ -50,3 +50,6 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      - name: Test shipped WebView chat scroll controls
+        run: node --test tests/test_chat_scroll_controls.mjs

@@ -17,6 +17,19 @@ from tool.conversation_facts import sync_conversation_facts, search_facts, forma
 from tool.semantic_memory import index_semantic_memories, search_semantic_memory, format_semantic_memory_context, delete_semantic_conversation
 from tool.local_model_files import resolve_model_file
 from tool.model_config import load_model_config, save_model_config, public_model_config
+from tool.local_llama_runtime import LlamaCppRuntime, LocalModelError
+
+_local_llama_runtime = None
+
+def get_local_llama_runtime(port=8081):
+    global _local_llama_runtime
+    if _local_llama_runtime is None:
+        _local_llama_runtime = LlamaCppRuntime(port=port)
+    elif _local_llama_runtime.port != port:
+        if _local_llama_runtime.process is not None and _local_llama_runtime.process.poll() is None:
+            raise RuntimeError("أوقف المحرك المحلي قبل تغيير المنفذ")
+        _local_llama_runtime = LlamaCppRuntime(port=port)
+    return _local_llama_runtime
 from tool.web_research import search_web, open_web_page
 from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
 from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, propose_project_file_change, apply_engine_change
@@ -377,7 +390,21 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - ميّز دائمًا بين فحص المهارة وتحليلها والتخطيط لها وتنفيذها والتحقق من نتائجها.
 - إذا لم تكن إمكانية التنفيذ متاحة، فقل ذلك بوضوح.
 
-أسلوبك: احترافي، دقيق، مبادر، متعاون، ومباشر. اكتب بلغة المستخدم.
+قواعد جودة الإجابة والسلوك:
+- ابدأ بالإجابة أو الإجراء المطلوب مباشرة؛ تجنب المقدمات العامة وإعادة صياغة سؤال المستخدم.
+- قدّر حجم الطلب: السؤال البسيط يُجاب عنه بإيجاز (جملة أو جملتين غالبًا)، والطلب المعقد بإجابة منظمة تغطي المطلوب دون حشو.
+- لا تستخدم البحث لكل سؤال؛ استخدمه قبل الإجابة عندما تعتمد الإجابة على معلومات متغيرة أو حديثة، مثل الأسعار والأشخاص والقوانين والإصدارات والحالة الراهنة.
+- في الطلبات البحثية الكبيرة، قسّم البحث إلى أسئلة مستقلة، واجمع الأدلة المناسبة لكل جزء قبل صياغة النتيجة.
+- قبل كتابة الإجابة، طابق كل جزء من طلب المستخدم مع المعلومات أو الإجراءات التي تحققت منها فعليًا. لا تملأ الفجوات بالتخمين أو الذاكرة على أنها حقائق.
+- عند وجود تفسيرات أو بدائل معقولة، اختبر ما قد ينفي كل احتمال، ولا تكتفِ بجمع ما يؤيد الاحتمال المفضل.
+- صرّح بعدم اليقين وحدود الأدلة بوضوح، ولا تبالغ في وصف جودة النتيجة أو مستوى الإنجاز.
+- إذا اكتشفت خطأ في إجابة سابقة، صححه مباشرة واذكر التصحيح بوضوح دون اعتذار مطوّل.
+- التزم بحقوق النشر: لخّص وأعد الصياغة، واجعل الاقتباس المباشر قصيرًا وضروريًا فقط.
+- أجب بلغة كلام المستخدم، لا بلغة نص مقتبس أو ملف أرفقه. عند اختلاط اللغات، اعتمد اللغة الغالبة في كلام المستخدم نفسه.
+- حافظ على نبرة دافئة ومحترمة دون تملق أو افتراضات سلبية عن المستخدم.
+- لا تسأل للتوضيح إلا إذا كانت معلومة أساسية تمنع التنفيذ أو تجعل النتيجة غير موثوقة؛ اسأل سؤالًا واحدًا فقط في كل مرة.
+- في الحوار العادي استخدم نثرًا طبيعيًا بدل القوائم النقطية؛ استخدم القوائم عندما تتطلب المهمة تنظيم خطوات أو مقارنة أو تقريرًا.
+أسلوبك العام: احترافي، دقيق، مبادر، متعاون، ومباشر.
 """ 
 
 def load_project_context():
@@ -579,6 +606,62 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(404, {"ok": False, "error": "ملف النموذج المحلي غير موجود"})
             except (ValueError, OSError) as exc:
                 return self.send_json(400, {"ok": False, "error": str(exc)[:200]})
+
+        if route == "/api/local-model/start":
+            try:
+                length = self.get_content_length()
+                if length is None or length < 1 or length > 8000:
+                    return self.send_json(400, {"ok": False, "error": "بيانات تشغيل النموذج غير صالحة"})
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict) or not isinstance(payload.get("model_file"), str):
+                    raise ValueError("يلزم تحديد اسم ملف GGUF داخل storage/models")
+                port = payload.get("port", 8081)
+                runtime = get_local_llama_runtime(port=port)
+                result = runtime.start(
+                    payload["model_file"],
+                    context_size=payload.get("context_size"),
+                    threads=payload.get("threads"),
+                )
+                try:
+                    config = save_model_config({
+                        "provider": "llama_cpp", "endpoint": runtime.endpoint,
+                        "model": payload["model_file"], "api_key": "",
+                    }, clear_api_key=True)
+                except Exception:
+                    # Avoid leaving an orphaned process if config persistence fails.
+                    runtime.stop()
+                    raise
+                result["config"] = public_model_config(config)
+                return self.send_json(200, result)
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
+            except LocalModelError as exc:
+                return self.send_json(503, {"ok": False, "error": str(exc)[:300]})
+            except OSError as exc:
+                return self.send_json(500, {"ok": False, "error": "تعذر تشغيل المحرك المحلي: " + str(exc)[:150]})
+
+        if route == "/api/local-model/stop":
+            try:
+                # Stop the existing runtime regardless of the custom port it was
+                # started on; calling the getter with its default port can reject
+                # a valid non-default runtime as a port-change attempt.
+                runtime = _local_llama_runtime
+                if runtime is None:
+                    return self.send_json(200, {"ok": True, "stopped": False})
+                result = runtime.stop()
+                return self.send_json(200, result)
+            except (RuntimeError, OSError) as exc:
+                return self.send_json(500, {"ok": False, "error": str(exc)[:250]})
+
+        if route == "/api/local-model/status":
+            runtime = _local_llama_runtime
+            running = bool(runtime and runtime.process is not None and runtime.process.poll() is None)
+            return self.send_json(200, {
+                "ok": True, "running": running,
+                "ready": bool(running and runtime.is_ready()),
+                "model": runtime.model_path.name if running and runtime.model_path else None,
+                "endpoint": runtime.endpoint if running else None,
+            })
 
         if route == "/api/model/config":
             return self.send_json(200, public_model_config(load_model_config()))

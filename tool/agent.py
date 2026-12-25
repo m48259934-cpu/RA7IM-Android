@@ -5,8 +5,9 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from .registry import TOOL_SCHEMAS, dispatch_tool, validate_tool_arguments
+from .request_complexity import response_token_budget
 
-MAX_ROUNDS = 40
+MAX_ROUNDS = 25
 MAX_TOOL_CALLS = 64
 MAX_RESULT_CHARS = 24000
 MAX_REQUIRED_DOCUMENT_CHARS = 512000
@@ -35,13 +36,55 @@ def _message_text(content):
     return ""
 
 
-def _call_model(endpoint, key, model, messages, tools=None):
-    body = json.dumps({
+def _is_local_llama_cpp_endpoint(endpoint):
+    """Only send llama.cpp-specific controls to a loopback llama.cpp endpoint."""
+    from urllib.parse import urlsplit
+
+    try:
+        parsed = urlsplit(endpoint)
+        return (
+            parsed.scheme == "http"
+            and parsed.hostname == "127.0.0.1"
+            and parsed.port == 8081
+            and parsed.path.rstrip("/") == "/v1/chat/completions"
+            and parsed.username is None
+            and parsed.password is None
+            and not parsed.query
+            and not parsed.fragment
+        )
+    except (TypeError, ValueError):
+        return False
+
+
+def reasoning_token_budget(messages):
+    """Return a local llama.cpp reasoning budget based on the latest user request."""
+    from .request_complexity import classify_request_complexity
+
+    complexity = classify_request_complexity(messages)
+    return 16384 if complexity == "complex" else 2048
+
+
+def _model_request_payload(endpoint, model, messages, tools, complexity_messages):
+    source_messages = messages if complexity_messages is None else complexity_messages
+    payload = {
         "model": model,
         "messages": messages,
         "tools": tools if tools is not None else TOOL_SCHEMAS,
-        "tool_choice": "auto"
-    }, ensure_ascii=False).encode("utf-8")
+        "tool_choice": "auto",
+        "max_tokens": response_token_budget(source_messages),
+    }
+    # llama.cpp documents reasoning_budget_tokens on /v1/chat/completions.
+    # Keep this extension away from unrelated OpenAI-compatible providers.
+    if _is_local_llama_cpp_endpoint(endpoint):
+        payload["reasoning_budget_tokens"] = reasoning_token_budget(source_messages)
+    return payload
+
+
+def _call_model(endpoint, key, model, messages, tools=None, complexity_messages=None):
+    body = json.dumps(
+        _model_request_payload(endpoint, model, messages, tools, complexity_messages),
+        ensure_ascii=False,
+    ).encode("utf-8")
 
     request = Request(
         endpoint,
@@ -68,15 +111,11 @@ def _call_model(endpoint, key, model, messages, tools=None):
 
 
 
-def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None):
+def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None, on_reasoning_delta=None, complexity_messages=None):
     """Call an OpenAI-compatible streaming chat endpoint and rebuild its message."""
-    body = json.dumps({
-        "model": model,
-        "messages": messages,
-        "tools": tools if tools is not None else TOOL_SCHEMAS,
-        "tool_choice": "auto",
-        "stream": True
-    }, ensure_ascii=False).encode("utf-8")
+    payload = _model_request_payload(endpoint, model, messages, tools, complexity_messages)
+    payload["stream"] = True
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
     request = Request(
         endpoint,
@@ -94,6 +133,7 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
     last_tool_call_key = None
     saw_sse = False
     saw_done = False
+    finish_reason = None
 
     with _open_request(request, timeout=180) as response:
         content_type = response.headers.get("Content-Type", "").lower()
@@ -106,6 +146,8 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
             complete = choices[0].get("message")
             if not isinstance(complete, dict):
                 raise ValueError("AI provider returned an invalid message")
+            if complete.get("reasoning_content") and on_reasoning_delta:
+                on_reasoning_delta()
             content = _message_text(complete.get("content"))
             if content and on_delta:
                 on_delta(content)
@@ -130,8 +172,12 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
                 raise ValueError("AI provider stream returned an error")
             choices = chunk.get("choices") or []
             if not choices:
+                # Usage-only chunks are valid in OpenAI-compatible streams.
                 continue
-            delta = choices[0].get("delta") or {}
+            choice = choices[0]
+            if isinstance(choice, dict) and choice.get("finish_reason") is not None:
+                finish_reason = choice.get("finish_reason")
+            delta = choice.get("delta") or {};
             if not isinstance(delta, dict):
                 continue
             saw_sse = True
@@ -143,6 +189,10 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
 
             if delta.get("role"):
                 message["role"] = delta["role"]
+
+            reasoning_piece = delta.get("reasoning_content")
+            if isinstance(reasoning_piece, str) and reasoning_piece and on_reasoning_delta:
+                on_reasoning_delta()
 
             content = delta.get("content")
             if isinstance(content, str) and content:
@@ -202,6 +252,13 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
         raise ValueError("AI provider returned an empty streaming response")
     if not saw_done:
         raise ValueError("AI provider stream ended before [DONE]; response is incomplete")
+
+    # A [DONE] marker does not make a length-truncated completion complete.
+    # Never execute partially streamed tool arguments.
+    if finish_reason == "length":
+        raise ValueError("AI provider stream reached its token limit; response is incomplete")
+    if finish_reason == "content_filter":
+        raise ValueError("AI provider stream was stopped by its content filter")
 
     if tool_calls:
         # Dict insertion order preserves first-seen call order and avoids
@@ -462,6 +519,9 @@ def _accept_required_document_chunk(required_document_reads, result):
 def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None,
               question_task_reference=None, required_document_ids=None):
     history = list(messages)
+    # Keep the actual conversation input separate from synthetic orchestration
+    # messages appended during tool/document review rounds.
+    complexity_messages = list(messages)
     tool_calls_used = 0
     task_cards = []
     handlers = extra_handlers or {}
@@ -489,9 +549,19 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
 
     for round_number in range(MAX_ROUNDS):
         emit({"type": "status", "status": "thinking", "round": round_number + 1})
+        reasoning_notice_sent = False
+
+        def notify_reasoning_started():
+            nonlocal reasoning_notice_sent
+            if not reasoning_notice_sent:
+                reasoning_notice_sent = True
+                emit({"type": "thinking_delta", "text": "جارٍ تحليل الطلب وترتيب المعلومات قبل صياغة الإجابة."})
+
         message = _call_model_stream(
             endpoint, key, model, history, tools=TOOL_SCHEMAS,
-            on_delta=lambda piece: emit({"type": "delta", "text": piece})
+            on_delta=lambda piece: emit({"type": "delta", "text": piece}),
+            on_reasoning_delta=notify_reasoning_started,
+            complexity_messages=complexity_messages,
         )
         calls = message.get("tool_calls") or []
 

@@ -107,6 +107,47 @@ class AgentStreamReassemblyTests(unittest.TestCase):
                     "https://example.invalid", "key", "model", []
                 )
 
+    def test_length_finish_reason_rejects_truncated_tool_arguments_even_with_done(self):
+        response = FakeResponse([
+            {"choices": [{
+                "delta": {"tool_calls": [{
+                    "index": 0,
+                    "id": "call_partial",
+                    "function": {"name": "execute_skill_stage", "arguments": '{"stage_id":'}
+                }]},
+                "finish_reason": "length",
+            }]}
+        ])
+        with patch.object(agent, "_open_request", return_value=response):
+            with self.assertRaisesRegex(ValueError, "token limit"):
+                agent._call_model_stream(
+                    "https://example.invalid", "key", "model", []
+                )
+
+    def test_content_filter_finish_reason_is_not_reported_as_complete(self):
+        response = FakeResponse([
+            {"choices": [{
+                "delta": {"content": "partial"},
+                "finish_reason": "content_filter",
+            }]}
+        ])
+        with patch.object(agent, "_open_request", return_value=response):
+            with self.assertRaisesRegex(ValueError, "content filter"):
+                agent._call_model_stream(
+                    "https://example.invalid", "key", "model", []
+                )
+
+    def test_usage_only_chunk_does_not_break_following_content(self):
+        response = FakeResponse([
+            {"choices": [], "usage": {"completion_tokens": 4}},
+            {"choices": [{"delta": {"content": "complete"}}]},
+        ])
+        with patch.object(agent, "_open_request", return_value=response):
+            message = agent._call_model_stream(
+                "https://example.invalid", "key", "model", []
+            )
+        self.assertEqual(message["content"], "complete")
+
     def test_provider_stream_error_is_rejected(self):
         response = FakeResponse([{"error": {"message": "model overloaded"}}])
         with patch.object(agent, "_open_request", return_value=response):

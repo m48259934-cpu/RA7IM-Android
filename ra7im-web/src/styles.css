@@ -951,3 +951,6 @@ html,body,#root,.app-shell,.main-panel{background:#1b1b1b!important;color:#e8e7e
 .task-output-video{display:block;width:100%;max-height: min(56vw,420px);background:#000;border-radius:9px}
 .task-output-download{justify-self:start;color:var(--cyan);font-size:13px;text-decoration:none;padding:5px 0}
 .task-output-download:hover{text-decoration:underline}
+
+
+.thinking-summary{margin:10px auto 14px;max-width:760px;padding:10px 14px;border:1px solid rgba(139,108,255,.24);border-radius:12px;background:rgba(139,108,255,.06);font-size:13px}.thinking-summary summary{cursor:pointer;font-weight:600;list-style:none}.thinking-summary p{margin:9px 0 2px;line-height:1.7;opacity:.82}

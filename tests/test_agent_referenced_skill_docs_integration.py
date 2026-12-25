@@ -24,7 +24,7 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
         model_turns = []
         calls = []
 
-        def fake_model(endpoint, key, model, messages, tools=None, on_delta=None):
+        def fake_model(endpoint, key, model, messages, tools=None, on_delta=None, on_reasoning_delta=None, complexity_messages=None):
             model_turns.append(list(messages))
             if len(model_turns) == 1:
                 return {"role": "assistant", "content": "", "tool_calls": [tool_call]}
@@ -103,7 +103,7 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
         model_turns = []
         dispatch_calls = []
 
-        def fake_model(endpoint, key, model, messages, tools=None, on_delta=None):
+        def fake_model(endpoint, key, model, messages, tools=None, on_delta=None, on_reasoning_delta=None, complexity_messages=None):
             model_turns.append(list(messages))
             if len(model_turns) == 1:
                 return {"role": "assistant", "content": "", "tool_calls": [tool_call]}

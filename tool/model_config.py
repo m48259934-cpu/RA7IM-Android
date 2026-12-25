@@ -51,7 +51,14 @@ def _validate(data):
     key = data.get("api_key")
     if key is not None and not isinstance(key, str):
         raise ValueError("مفتاح API غير صالح")
-    return provider, endpoint, model, (key or "").strip()
+    key = (key or "").strip()
+    if provider == "llama_cpp":
+        parts = urlsplit(endpoint)
+        if parts.scheme != "http" or parts.hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise ValueError("محرك llama.cpp يجب أن يستخدم عنوان loopback محليًا")
+        if key:
+            raise ValueError("محرك llama.cpp المحلي لا يقبل مفاتيح API")
+    return provider, endpoint, model, key
 
 
 def _read_saved(path):

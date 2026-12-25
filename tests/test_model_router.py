@@ -82,6 +82,20 @@ class ModelRouterTests(unittest.TestCase):
         self.assertEqual(route.model, "moryatyx-specialist")
         self.assertEqual(route.api_key, "specialist-secret")
 
+    def test_local_llama_model_is_shared_for_offline_specialist_turns(self):
+        local = SimpleNamespace(
+            provider="llama_cpp",
+            endpoint="http://127.0.0.1:8081/v1/chat/completions",
+            model="tiny.gguf",
+            api_key="",
+        )
+        route = resolve_brain_route(SPECIALIST_ROLE, local, {})
+        self.assertTrue(route.configured)
+        self.assertEqual(route.provider, "llama_cpp")
+        self.assertEqual(route.endpoint, local.endpoint)
+        self.assertEqual(route.model, "tiny.gguf")
+        self.assertEqual(route.api_key, "")
+
     def test_unconfigured_specialist_fails_closed_without_legacy_fallback(self):
         env = {"MORYATYX5_6_ENDPOINT": "http://127.0.0.1:8082", "MORYATYX5_6_MODEL": ""}
         route = resolve_brain_route(SPECIALIST_ROLE, self.default, env)
