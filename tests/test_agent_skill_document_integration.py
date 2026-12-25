@@ -23,7 +23,7 @@ class SkillDocumentIntegrationTests(unittest.TestCase):
 
         model_history = []
 
-        def fake_model(endpoint, key, model, messages, tools=None, on_delta=None, complexity_messages=None):
+        def fake_model(endpoint, key, model, messages, tools=None, on_delta=None, on_reasoning_delta=None, complexity_messages=None):
             if not model_history:
                 model_history.append(None)
                 return {
