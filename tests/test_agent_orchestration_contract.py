@@ -123,5 +123,35 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 2)
 
 
+    def test_agent_stops_at_configured_round_limit_with_clear_message(self):
+        turns = []
+        executed = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            return {"role": "assistant", "content": "", "tool_calls": [
+                call("search-" + str(len(turns)), "search_web", {
+                    "query": "repeatable query"
+                })
+            ]}
+
+        def search(query, limit=5):
+            executed.append(query)
+            return {"query": query, "results": []}
+
+        with patch("tool.agent.MAX_ROUNDS", 2), patch(
+            "tool.agent._call_model_stream", side_effect=model
+        ):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ابحث حتى تكتمل المهمة."}],
+                extra_handlers={"search_web": search},
+            )
+
+        self.assertIn("الحد الأقصى لجولات الوكيل", answer)
+        self.assertEqual(len(turns), 2)
+        self.assertEqual(len(executed), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
