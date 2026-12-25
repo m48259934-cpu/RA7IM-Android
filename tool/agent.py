@@ -109,7 +109,7 @@ def _call_model(endpoint, key, model, messages, tools=None, complexity_messages=
 
 
 
-def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None, complexity_messages=None):
+def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None, on_reasoning_delta=None, complexity_messages=None):
     """Call an OpenAI-compatible streaming chat endpoint and rebuild its message."""
     payload = _model_request_payload(endpoint, model, messages, tools, complexity_messages)
     payload["stream"] = True
@@ -144,6 +144,8 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
             complete = choices[0].get("message")
             if not isinstance(complete, dict):
                 raise ValueError("AI provider returned an invalid message")
+            if complete.get("reasoning_content") and on_reasoning_delta:
+                on_reasoning_delta()
             content = _message_text(complete.get("content"))
             if content and on_delta:
                 on_delta(content)
@@ -185,6 +187,10 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
 
             if delta.get("role"):
                 message["role"] = delta["role"]
+
+            reasoning_piece = delta.get("reasoning_content")
+            if isinstance(reasoning_piece, str) and reasoning_piece and on_reasoning_delta:
+                on_reasoning_delta()
 
             content = delta.get("content")
             if isinstance(content, str) and content:
@@ -541,9 +547,18 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
 
     for round_number in range(MAX_ROUNDS):
         emit({"type": "status", "status": "thinking", "round": round_number + 1})
+        reasoning_notice_sent = False
+
+        def notify_reasoning_started():
+            nonlocal reasoning_notice_sent
+            if not reasoning_notice_sent:
+                reasoning_notice_sent = True
+                emit({"type": "thinking_delta", "text": "جارٍ تحليل الطلب وترتيب المعلومات قبل صياغة الإجابة."})
+
         message = _call_model_stream(
             endpoint, key, model, history, tools=TOOL_SCHEMAS,
             on_delta=lambda piece: emit({"type": "delta", "text": piece}),
+            on_reasoning_delta=notify_reasoning_started,
             complexity_messages=complexity_messages,
         )
         calls = message.get("tool_calls") or []
