@@ -541,6 +541,8 @@ function toChatHistoryMessage(item){
  return {role:item.role==='assistant'?'assistant':'user',content:item.text,...(item.attachment_id?{attachment_id:item.attachment_id,attachment_name:item.attachment_name,attachment_type:item.attachment_type}:{}),...(item.skill_attachment_id?{skill_attachment_id:item.skill_attachment_id,skill_id:item.skill_id,attachment_name:item.attachment_name,attachment_type:'skill'}:{})};
 }
 function render(){
+ const scroller=document.getElementById('messages');
+ const followOutput=scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop<120;
  const root=document.getElementById('conversation');root.replaceChildren();
  if(!current.length){const w=document.createElement('div');w.className='welcome';const logo=document.createElement('div');logo.className='hero-mark';logo.innerHTML=ra7imLogo();const h=document.createElement('h1');h.textContent='كيف يمكنني مساعدتك؟';const p=document.createElement('p');p.textContent='اسأل، أنشئ، حلّل، أو ابدأ مهمة جديدة.';const grid=document.createElement('div');grid.className='suggestions';[['تحليل مهارة وتجهيز خطة','أرفق ملف ZIP للمهارة'],['العمل على ملف صوتي','أرفق ملفك الصوتي'],['إنشاء مشروع جديد','اكتب النتيجة التي تريدها'],['فحص ملفات مشروع','اطلب تحليل ملفاتك']].forEach(([a,b])=>{const x=document.createElement('button');x.className='suggestion';x.textContent=a;x.onclick=()=>{if(b.includes('ZIP'))chooseSkill();else if(b.includes('الصوتي'))chooseAudio();else{document.getElementById('prompt').value=b;document.getElementById('prompt').focus()}};grid.append(x)});w.append(logo,h,p,grid);root.append(w)}
  current.forEach((item,i)=>{
@@ -554,7 +556,7 @@ function render(){
   if(item.role==='assistant'){const content=document.createElement('div');content.className='assistant-content';content.append(b);renderActivityFeed(content,item);row.append(content,av)}else row.append(av,b);
   root.append(row);if(item.role==='assistant')addAssistantActions(row,item);
  });
- document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;
+ if(followOutput)scroller.scrollTop=scroller.scrollHeight;
 }
 function stateLabel(s){return({awaiting_approval:'بانتظار موافقتك',approved:'تمت الموافقة',review_required:'تحتاج الخطة إلى مراجعة',blocked:'متوقفة: متطلبات ناقصة',failed:'فشل التنفيذ',completed:'اكتملت المهمة',running:'قيد التنفيذ',verifying:'جارٍ التحقق',planning:'إعداد الخطة',analyzing:'تحليل المهارة',checking:'فحص المتطلبات'})[s]||'الحالة: '+(s||'غير معروفة')}
 function renderExecutionReview(root,item,index){const c=document.createElement('section');c.className='task-card';const head=document.createElement('div');head.className='task-head';const ico=document.createElement('div');ico.className='task-icon';ico.textContent='✦';const names=document.createElement('div');const title=document.createElement('div');title.className='task-title';title.textContent='مهمة: '+(item.skill_name||item.skill_id||'مهارة');const cap=document.createElement('div');cap.className='task-caption';cap.textContent='خطة العمل ومتابعة التنفيذ';names.append(title,cap);head.append(ico,names);const st=document.createElement('div');st.className='task-state';st.textContent=stateLabel(item.state);const summary=document.createElement('div');summary.className='task-summary';summary.textContent=item.summary||'تم استلام تقييم المهمة.';c.append(head,st,summary);if(Array.isArray(item.stages)&&item.stages.length){const list=document.createElement('div');list.className='task-stages';item.stages.forEach((s,j)=>{const r=document.createElement('div');r.className='stage '+(s.status==='verified'?'done':s.status==='running'?'active':'');const dot=document.createElement('span');dot.className='stage-dot';const t=document.createElement('span');t.textContent=(j+1)+'. '+(s.name||s.title||'مرحلة');r.append(dot,t);list.append(r)});c.append(list)}if(item.reasons?.length){const rs=document.createElement('div');rs.className='task-reasons';rs.textContent='المتطلبات والملاحظات:\\n'+item.reasons.map(x=>'• '+x).join('\\n');c.append(rs)}if(item.state==='completed'&&Array.isArray(item.outputs)&&item.outputs.length){const box=document.createElement('div');box.className='task-outputs';const h=document.createElement('div');h.className='task-outputs-title';h.textContent='الملفات الناتجة ('+item.outputs.length+')';box.append(h);item.outputs.forEach(file=>{if(!file||typeof file.download_url!=='string')return;const a=document.createElement('a');a.className='task-output-link';a.href=file.download_url.startsWith('http')?file.download_url:API+file.download_url;a.target='_self';a.rel='noopener';a.download=file.name||'output';const label=document.createElement('span');label.textContent=file.name||file.path||'ملف';const size=document.createElement('small');size.textContent=Math.max(1,Math.round((Number(file.size)||0)/1024))+' KB';a.append(label,size);box.append(a)});c.append(box)}if(item.state==='awaiting_approval'&&item.plan_status==='ready_for_review'&&!item.approving){const b=document.createElement('button');b.className='task-action';b.textContent='مراجعة الخطة والموافقة';b.onclick=()=>approveExecutionTask(index,b,st);c.append(b)}const note=document.createElement('div');note.className='task-note';note.textContent=item.state==='completed'?'تم تسجيل اكتمال المهمة.':'تعرض هذه البطاقة حالة المهمة والبيانات التي يعيدها الخادم؛ لا تُعرض مراحل غير مؤكدة على أنها منفذة.';c.append(note);root.append(c)}
@@ -695,9 +697,11 @@ async function sendMessage(){
    assistantBubble=document.createElement('div');assistantBubble.className='bubble';
    row.append(assistantBubble);root.append(row);
   }
+  const scroller=document.getElementById('messages');
+  const followOutput=scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop<120;
   assistantItem.text+=piece;assistantBubble.innerHTML=renderMarkdown(assistantItem.text);
   received=true;think.remove();
-  document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;
+  if(followOutput)scroller.scrollTop=scroller.scrollHeight;
  };
  const handleEvent=(event,sequence=null)=>{
   if(Number.isSafeInteger(sequence)&&sequence>0)lastEventSequence=Math.max(lastEventSequence,sequence);
