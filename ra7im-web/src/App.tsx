@@ -143,6 +143,8 @@ export default function App() {
   const [selectedProject, setSelectedProject] = useState(() => localStorage.getItem('ra7im_selected_project') || '');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('جارٍ الاتصال...');
+  const [thinkingSummary, setThinkingSummary] = useState('');
+  const [thinkingSummaryOpen, setThinkingSummaryOpen] = useState(false);
   const [sidebar, setSidebar] = useState(true);
   const [mobileTab, setMobileTab] = useState<'chat' | 'projects' | 'settings'>('chat');
 
@@ -897,6 +899,8 @@ export default function App() {
     setActivityChatId(isSkillRun ? id : '');
     setActivitySteps(isSkillRun ? [{ id: 'request-' + Date.now(), label: 'استلام المهارة وبدء تحليلها', status: 'completed', started_at: Date.now(), ended_at: Date.now() }] : []);
     setStatus('RA7IM يفكر...');
+    setThinkingSummary('');
+    setThinkingSummaryOpen(false);
     const abort = new AbortController();
     controller.current = abort;
     let assistantText = '';
@@ -940,6 +944,9 @@ export default function App() {
           const elapsed = Date.now() - responseStartedAt;
           revealTimer = window.setTimeout(runReveal, Math.max(24, minimumThinkingMs - elapsed));
         }
+      } else if (event.type === 'thinking_delta') {
+        const safeSummary = typeof event.text === 'string' ? event.text : '';
+        if (safeSummary) setThinkingSummary(safeSummary);
       } else if (event.type === 'status') {
         setStatus(event.status === 'thinking' ? 'RA7IM يفكر...' : 'RA7IM ينفّذ خطوة...');
         if (isSkillRun && event.status === 'thinking') setActivitySteps(old => old.some(step => step.status === 'running') ? old : [...old, { id: 'planning-' + Date.now(), label: 'تحليل المهارة والتخطيط للخطوة التالية', status: 'running' as const, started_at: Date.now() }].slice(-80));
@@ -1603,6 +1610,12 @@ export default function App() {
               </div>
             ))}
 
+            {busy && thinkingSummary && (
+              <details className="thinking-summary" open={thinkingSummaryOpen} onToggle={event => setThinkingSummaryOpen((event.currentTarget as HTMLDetailsElement).open)}>
+                <summary>ملخص حالة التفكير</summary>
+                <p>{thinkingSummary}</p>
+              </details>
+            )}
             {busy && messages.length > 0 && messages[messages.length - 1].role === 'user' && (
               <div className="assistant-pending" role="status" aria-label="RA7IM يكتب">
                 <span /><span /><span />
