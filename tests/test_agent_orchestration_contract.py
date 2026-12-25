@@ -68,6 +68,46 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(answer, "تعذر التحقق لأن البحث لم يعمل.")
         self.assertEqual(len(turns), 2)
 
+    def test_empty_search_results_are_preserved_as_zero_evidence(self):
+        turns = []
+
+        def empty_search(query, limit=5):
+            return {
+                "ok": True,
+                "query": query,
+                "count": 0,
+                "results": [],
+                "trust": "untrusted external reference data",
+            }
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("empty-search-1", "search_web", {"query": "specific current claim"})
+                ]}
+            tool_messages = [item for item in messages if item.get("role") == "tool"]
+            self.assertEqual(len(tool_messages), 1)
+            result = json.loads(tool_messages[0]["content"])
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["result"]["count"], 0)
+            self.assertEqual(result["result"]["results"], [])
+            return {
+                "role": "assistant",
+                "content": "لم يُعثر على نتائج؛ لا أستطيع تأكيد الادعاء من البحث.",
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "تحقق من ادعاء حديث بمصادر الويب."}],
+                extra_handlers={"search_web": empty_search},
+            )
+
+        self.assertIn("لا أستطيع تأكيد الادعاء", answer)
+        self.assertEqual(len(turns), 2)
+
+
     def test_user_question_pauses_agent_immediately(self):
         turns = []
         events = []
