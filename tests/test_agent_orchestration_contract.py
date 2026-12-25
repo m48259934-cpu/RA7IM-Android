@@ -1,0 +1,127 @@
+"""Behavioral regression tests for the agent's observable orchestration contract.
+
+These tests do not claim to evaluate live model judgment. They verify that the
+agent executes only requested tools, preserves failures as failures, and stops
+for user clarification instead of continuing autonomously.
+"""
+import json
+import unittest
+from unittest.mock import patch
+
+from tool.agent import run_agent
+
+
+def call(call_id, name, arguments):
+    return {
+        "id": call_id,
+        "type": "function",
+        "function": {"name": name, "arguments": json.dumps(arguments)},
+    }
+
+
+class AgentOrchestrationContractTests(unittest.TestCase):
+    def test_direct_model_answer_finishes_without_dispatching_tools(self):
+        turns = []
+        dispatched = []
+
+        def model(*args, **kwargs):
+            turns.append(args[3])
+            return {"role": "assistant", "content": "56"}
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "كم يساوي 7 × 8؟"}],
+                extra_handlers={"dangerous_action": lambda **kw: dispatched.append(kw)},
+            )
+
+        self.assertEqual(answer, "56")
+        self.assertEqual(len(turns), 1)
+        self.assertEqual(dispatched, [])
+
+    def test_tool_failure_is_returned_to_model_as_failure_not_success(self):
+        turns = []
+
+        def broken_search(query, limit=5):
+            raise RuntimeError("search backend unavailable")
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("search-1", "search_web", {"query": "current fact"})
+                ]}
+            tool_messages = [m for m in messages if m.get("role") == "tool"]
+            self.assertEqual(len(tool_messages), 1)
+            payload = json.loads(tool_messages[0]["content"])
+            self.assertFalse(payload["ok"])
+            self.assertIn("search backend unavailable", payload["error"])
+            return {"role": "assistant", "content": "تعذر التحقق لأن البحث لم يعمل."}
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "تحقق من معلومة حديثة."}],
+                extra_handlers={"search_web": broken_search},
+            )
+
+        self.assertEqual(answer, "تعذر التحقق لأن البحث لم يعمل.")
+        self.assertEqual(len(turns), 2)
+
+    def test_user_question_pauses_agent_immediately(self):
+        turns = []
+        events = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            return {"role": "assistant", "content": "", "tool_calls": [
+                call("question-1", "ask_user_question", {
+                    "question": "ما اللغة المطلوبة؟",
+                    "options": ["العربية", "الإنجليزية"],
+                })
+            ]}
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            result = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "أنشئ محتوى."}],
+                on_event=events.append,
+            )
+
+        self.assertTrue(result["awaiting_user"])
+        self.assertEqual(result["reply"], "")
+        self.assertEqual(len(turns), 1)
+        questions = [event for event in events if event.get("type") == "question"]
+        self.assertEqual(len(questions), 1)
+        self.assertEqual(questions[0]["question"], "ما اللغة المطلوبة؟")
+
+    def test_invalid_tool_batch_is_rejected_before_any_handler_runs(self):
+        turns = []
+        executed = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("valid-1", "search_web", {"query": "valid query"}),
+                    call("invalid-2", "search_web", {"query": ""}),
+                ]}
+            results = [json.loads(m["content"]) for m in messages if m.get("role") == "tool"]
+            self.assertEqual(len(results), 2)
+            self.assertTrue(all(item["ok"] is False for item in results))
+            return {"role": "assistant", "content": "تم رفض الدفعة غير الصالحة."}
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ابحث."}],
+                extra_handlers={"search_web": lambda **kw: executed.append(kw)},
+            )
+
+        self.assertEqual(answer, "تم رفض الدفعة غير الصالحة.")
+        self.assertEqual(executed, [])
+        self.assertEqual(len(turns), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
