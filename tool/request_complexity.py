@@ -44,11 +44,8 @@ def classify_request_complexity(messages):
         return "standard"
 
     score = 0
-    words = re.findall(r"\w+", normalized, flags=re.UNICODE)
-    if len(words) >= 80:
-        score += 2
-    elif len(words) >= 30:
-        score += 1
+    # Message length alone is not evidence of task complexity.
+    # Long, verbose questions should not consume the complex-response budget.
 
     if any(re.search(pattern, normalized, re.I) for pattern in _COMPLEXITY_PATTERNS):
         score += 3
