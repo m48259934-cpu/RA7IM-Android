@@ -386,6 +386,7 @@ async function recoverSavedChatSession(){
      sequence=item.sequence;
      const event=item.event||{};
      if(event.type==='delta')answerText+=String(event.text||'');
+     else if(event.type==='thinking_delta')activities.push({kind:'status',label:'RA7IM يحلل الطلب ويرتب المعلومات',time:Date.now()});
      else if(event.type==='question')question={type:'requirement_question',question:String(event.question||''),options:Array.isArray(event.options)?event.options:[],task_id:event.task_id||null,skill_id:event.skill_id||null,answered:false};
      else if(event.type==='tool_start')activities.push({kind:'tool_start',label:'بدأ استخدام الأداة: '+String(event.name||'أداة'),time:Date.now()});
      else if(event.type==='tool_end')activities.push({kind:'done',label:'اكتمل تنفيذ الأداة: '+String(event.name||'أداة'),time:Date.now()});
@@ -702,9 +703,13 @@ async function sendMessage(){
   if(Number.isSafeInteger(sequence)&&sequence>0)lastEventSequence=Math.max(lastEventSequence,sequence);
   else lastEventSequence++;
   if(event.type==='delta')showDelta(event.text||'');
-  else if(event.type==='status'){
+  else if(event.type==='thinking_delta'){
    const label=document.getElementById('ra7im-thinking-label');
-   if(label)label.textContent=event.status==='thinking'?'RA7IM يفكر':'RA7IM يعمل';showActivity('status',event.status==='thinking'?'بدأ Gemini التفكير':'Gemini يعمل على المهمة');
+   if(label)label.textContent='RA7IM يحلل الطلب ويرتب المعلومات';
+   showActivity('status','RA7IM يحلل الطلب ويرتب المعلومات');
+  }else if(event.type==='status'){
+   const label=document.getElementById('ra7im-thinking-label');
+   if(label)label.textContent=event.status==='thinking'?'RA7IM يفكر':'RA7IM يعمل';showActivity('status',event.status==='thinking'?'بدأ RA7IM التفكير':'RA7IM يعمل على المهمة');
   }else if(event.type==='tool_start'){
    const label=document.getElementById('ra7im-thinking-label');
    if(label)label.textContent='RA7IM يستخدم الأداة: '+(event.name||'');showActivity('tool_start','بدأ استخدام الأداة: '+(event.name||'أداة'));
