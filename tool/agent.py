@@ -44,8 +44,8 @@ def _is_local_llama_cpp_endpoint(endpoint):
         parsed = urlsplit(endpoint)
         return (
             parsed.scheme == "http"
-            and parsed.hostname in ("127.0.0.1", "localhost", "::1")
-            and parsed.port is not None
+            and parsed.hostname == "127.0.0.1"
+            and parsed.port == 8081
             and parsed.path.rstrip("/") == "/v1/chat/completions"
             and parsed.username is None
             and parsed.password is None
