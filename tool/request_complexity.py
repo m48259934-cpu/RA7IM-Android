@@ -47,7 +47,7 @@ def classify_request_complexity(messages):
     # Message length alone is not evidence of task complexity.
     # Negated actions describe excluded work, not requested complexity.
     intent_text = re.sub(
-        r"\\b(?:do not|don't|never)\\s+(?:analy[sz]e|compare|evaluate|debug|implement|architect|refactor|audit|research|write code|make a plan)\\b",
+        r"\b(?:do not|don't|never)\s+(?:analy[sz]e|compare|evaluate|debug|implement|architect|refactor|audit|research|write code|make a plan)\b",
         "", normalized, flags=re.I,
     )
 
