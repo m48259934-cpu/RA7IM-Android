@@ -65,7 +65,9 @@ test('latest button stays hidden for an empty conversation', () => {
 test('jump action scrolls to the actual bottom with smooth behavior', () => {
   const { context, scroller } = harness({ scrollTop: 100, scrollHeight: 1800, clientHeight: 500 });
   context.jumpToLatest();
-  assert.deepEqual(scroller.calls, [{ top: 1800, behavior: 'smooth' }]);
+  assert.equal(scroller.calls.length, 1);
+  assert.equal(scroller.calls[0].top, 1800);
+  assert.equal(scroller.calls[0].behavior, 'smooth');
   assert.equal(scroller.scrollTop, 1800);
 });
 
