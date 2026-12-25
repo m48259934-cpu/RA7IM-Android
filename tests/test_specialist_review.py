@@ -79,7 +79,7 @@ class SpecialistReviewIntegrationTests(unittest.TestCase):
             },
         }
 
-        def model_turn(endpoint, key, model, history, tools=None, on_delta=None, complexity_messages=None):
+        def model_turn(endpoint, key, model, history, tools=None, on_delta=None, on_reasoning_delta=None, complexity_messages=None):
             captured_histories.append(list(history))
             if len(captured_histories) == 1:
                 return {"role": "assistant", "content": None, "tool_calls": [tool_call]}
