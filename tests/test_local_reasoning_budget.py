@@ -52,9 +52,22 @@ class LocalReasoningBudgetTests(unittest.TestCase):
         self.assertTrue(_is_local_llama_cpp_endpoint(
             "http://127.0.0.1:8081/v1/chat/completions"
         ))
-        self.assertFalse(_is_local_llama_cpp_endpoint(
+        self.assertTrue(_is_local_llama_cpp_endpoint(
             "http://localhost:8081/v1/chat/completions"
         ))
+        self.assertTrue(_is_local_llama_cpp_endpoint(
+            "http://127.0.0.1:9123/v1/chat/completions"
+        ))
+        self.assertTrue(_is_local_llama_cpp_endpoint(
+            "http://[::1]:9123/v1/chat/completions"
+        ))
+        for endpoint in (
+            "https://127.0.0.1:8081/v1/chat/completions",
+            "http://192.168.1.2:8081/v1/chat/completions",
+            "http://127.0.0.1/v1/chat/completions",
+            "http://127.0.0.1:8081/v1/chat/completions?x=1",
+        ):
+            self.assertFalse(_is_local_llama_cpp_endpoint(endpoint))
 
 
 if __name__ == "__main__":
