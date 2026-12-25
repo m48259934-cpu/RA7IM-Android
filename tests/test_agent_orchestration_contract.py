@@ -216,5 +216,34 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 4)
 
 
+    def test_tool_call_budget_stops_before_executing_over_budget_batch(self):
+        turns = []
+        executed = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            return {"role": "assistant", "content": "", "tool_calls": [
+                call("budget-1", "search_web", {"query": "first"}),
+                call("budget-2", "search_web", {"query": "second"}),
+            ]}
+
+        def search(query, limit=5):
+            executed.append(query)
+            return {"query": query, "results": []}
+
+        with patch("tool.agent.MAX_TOOL_CALLS", 1), patch(
+            "tool.agent._call_model_stream", side_effect=model
+        ):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ابحث عن الموضوع."}],
+                extra_handlers={"search_web": search},
+            )
+
+        self.assertIn("تجاوز الحد المسموح", answer)
+        self.assertEqual(len(turns), 1)
+        self.assertEqual(executed, [])
+
+
 if __name__ == "__main__":
     unittest.main()
