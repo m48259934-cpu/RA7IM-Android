@@ -1,0 +1,31 @@
+import unittest
+
+from assistant.server import SYSTEM_PROMPT
+
+
+class AssistantResponseBehaviorPromptTests(unittest.TestCase):
+    def test_answers_start_directly_and_scale_to_request_complexity(self):
+        self.assertIn("ابدأ بالإجابة أو الإجراء المطلوب مباشرة", SYSTEM_PROMPT)
+        self.assertIn("السؤال البسيط يُجاب عنه بإيجاز", SYSTEM_PROMPT)
+        self.assertIn("والطلب المعقد بإجابة منظمة", SYSTEM_PROMPT)
+
+    def test_current_facts_and_large_research_require_evidence(self):
+        self.assertIn("معلومات متغيرة أو حديثة", SYSTEM_PROMPT)
+        self.assertIn("قسّم البحث إلى أسئلة مستقلة", SYSTEM_PROMPT)
+        self.assertIn("طابق كل جزء من طلب المستخدم", SYSTEM_PROMPT)
+        self.assertIn("اختبر ما قد ينفي كل احتمال", SYSTEM_PROMPT)
+
+    def test_honesty_correction_and_copyright_rules_are_explicit(self):
+        self.assertIn("صرّح بعدم اليقين", SYSTEM_PROMPT)
+        self.assertIn("صححه مباشرة", SYSTEM_PROMPT)
+        self.assertIn("حقوق النشر", SYSTEM_PROMPT)
+
+    def test_language_tone_clarification_and_natural_prose_are_explicit(self):
+        self.assertIn("أجب بلغة كلام المستخدم", SYSTEM_PROMPT)
+        self.assertIn("نبرة دافئة ومحترمة", SYSTEM_PROMPT)
+        self.assertIn("اسأل سؤالًا واحدًا فقط", SYSTEM_PROMPT)
+        self.assertIn("نثرًا طبيعيًا بدل القوائم النقطية", SYSTEM_PROMPT)
+
+
+if __name__ == "__main__":
+    unittest.main()
