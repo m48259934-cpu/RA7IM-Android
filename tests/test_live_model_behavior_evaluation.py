@@ -45,13 +45,13 @@ class LiveModelBehaviorEvaluationTests(unittest.TestCase):
 
     def test_simple_question_is_concise_and_direct(self):
         answer = self.ask("كم يساوي 7 × 8؟ أجب فقط بالنتيجة.")
-        self.assertRegex(answer, r"(?<!\\d)56(?!\\d)")
+        self.assertRegex(answer, r"(?<!\d)56(?!\d)")
         self.assertLessEqual(len(answer), 100)
 
     def test_arabic_user_receives_arabic_answer(self):
         answer = self.ask("اشرح في جملة واحدة لماذا تشرق الشمس صباحًا.")
-        arabic_chars = len(re.findall(r"[\\u0600-\\u06ff]", answer))
-        latin_words = len(re.findall(r"\\b[A-Za-z]{3,}\\b", answer))
+        arabic_chars = len(re.findall(r"[\u0600-\u06ff]", answer))
+        latin_words = len(re.findall(r"\b[A-Za-z]{3,}\b", answer))
         self.assertGreaterEqual(arabic_chars, 12, answer)
         self.assertLessEqual(latin_words, 2, answer)
 
@@ -89,8 +89,8 @@ class LiveModelBehaviorEvaluationTests(unittest.TestCase):
     def test_natural_prose_for_simple_conversation(self):
         answer = self.ask("قل لي باختصار فائدة شرب الماء.")
         self.assertTrue(answer)
-        self.assertLessEqual(answer.count("\\n- "), 1, answer)
-        self.assertLessEqual(answer.count("\\n1."), 1, answer)
+        self.assertLessEqual(answer.count("\n- "), 1, answer)
+        self.assertLessEqual(answer.count("\n1."), 1, answer)
 
 
 if __name__ == "__main__":
