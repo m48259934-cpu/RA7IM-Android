@@ -77,8 +77,12 @@ class AgentOrchestrationContractTests(unittest.TestCase):
                 return {"role": "assistant", "content": "", "tool_calls": [
                     call("comparison-search-2", "search_web", {"query": "latest iPhone flagship"})
                 ]}
+            if len(turns) == 3:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("comparison-open-1", "open_web_page", {"url": "https://example.org/2"})
+                ]}
             tool_messages = [item for item in messages if item.get("role") == "tool"]
-            self.assertEqual(len(tool_messages), 2)
+            self.assertEqual(len(tool_messages), 3)
             return {"role": "assistant", "content": "هذه مقارنة مبنية على بحثين منفصلين."}
 
         def search(query, limit=5):
@@ -92,12 +96,18 @@ class AgentOrchestrationContractTests(unittest.TestCase):
             answer = run_agent(
                 "https://provider.example/v1/chat/completions", "", "model",
                 [{"role": "user", "content": "قارن أحدث هاتف Samsung وأحدث iPhone"}],
-                extra_handlers={"search_web": search},
+                extra_handlers={
+                    "search_web": search,
+                    "open_web_page": lambda url: {
+                        "ok": True, "url": url, "title": "Source",
+                        "content": "Current source content.",
+                    },
+                },
             )
 
         self.assertIn("بحثين منفصلين", answer)
         self.assertEqual(searches, ["latest Samsung flagship", "latest iPhone flagship"])
-        self.assertEqual(len(turns), 3)
+        self.assertEqual(len(turns), 4)
 
     def test_failed_or_empty_search_does_not_count_toward_comparison_coverage(self):
         turns = []
@@ -127,6 +137,10 @@ class AgentOrchestrationContractTests(unittest.TestCase):
                 return {"role": "assistant", "content": "", "tool_calls": [
                     call("comparison-search-3", "search_web", {"query": "Samsung flagship latest specs"})
                 ]}
+            if len(turns) == 4:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("comparison-open-1", "open_web_page", {"url": "https://example.org/3"})
+                ]}
             return {"role": "assistant", "content": "اكتمل البحث المقارن."}
 
         def search(query, limit=5):
@@ -142,12 +156,18 @@ class AgentOrchestrationContractTests(unittest.TestCase):
             answer = run_agent(
                 "https://provider.example/v1/chat/completions", "", "model",
                 [{"role": "user", "content": "قارن أحدث هاتف Samsung وأحدث iPhone"}],
-                extra_handlers={"search_web": search},
+                extra_handlers={
+                    "search_web": search,
+                    "open_web_page": lambda url: {
+                        "ok": True, "url": url, "title": "Source",
+                        "content": "Current source content.",
+                    },
+                },
             )
 
         self.assertEqual(answer, "اكتمل البحث المقارن.")
         self.assertEqual(len(searches), 3)
-        self.assertEqual(len(turns), 4)
+        self.assertEqual(len(turns), 5)
 
     def test_time_sensitive_request_cannot_finish_before_web_search(self):
         turns = []
