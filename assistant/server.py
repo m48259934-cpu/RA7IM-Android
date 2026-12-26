@@ -2841,16 +2841,26 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("X-Accel-Buffering", "no")
                 self.end_headers()
 
+                stream_connected = [True]
+
                 def emit(event):
                     sequence = append_event(request_id, event) if chat_session is not None else None
+                    if not stream_connected[0]:
+                        return
                     packet_text = ""
                     if sequence is not None:
                         packet_text += "id: " + str(sequence) + "\n"
                     packet_text += "data: " + json.dumps(
                         event, ensure_ascii=False, separators=(",", ":")
                     ) + "\n\n"
-                    self.wfile.write(packet_text.encode("utf-8"))
-                    self.wfile.flush()
+                    try:
+                        self.wfile.write(packet_text.encode("utf-8"))
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                        # A lost SSE client must not turn a successfully completed
+                        # agent task into a failed durable session. Keep persisting
+                        # subsequent events so the client can replay them on reconnect.
+                        stream_connected[0] = False
 
                 try:
                     answer = run_agent(
