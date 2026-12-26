@@ -566,6 +566,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
     web_search_returned_sources = False
     discovered_web_source_urls = set()
     attempted_web_source_urls = set()
+    web_source_open_attempt_count = 0
     web_source_open_attempted = False
     web_source_open_succeeded = False
     must_search_fresh_information = requires_fresh_web_search(messages)
@@ -690,7 +691,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 must_search_fresh_information
                 and web_search_returned_sources
                 and not web_source_open_succeeded
-                and len(attempted_web_source_urls) < 2
+                and web_source_open_attempt_count < 2
             ):
                 history.append({
                     "role": "assistant",
@@ -890,6 +891,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                         )
                     # Track provenance and attempts separately from successful reads.
                     web_source_open_attempted = True
+                    web_source_open_attempt_count += 1
                     attempted_web_source_urls.add(source_url)
                 result = dispatch_tool(name, arguments, handlers)
                 if name == "open_web_page" and isinstance(result, dict):
