@@ -20,6 +20,12 @@ class AssistantResponseBehaviorPromptTests(unittest.TestCase):
         self.assertIn("صححه مباشرة", SYSTEM_PROMPT)
         self.assertIn("حقوق النشر", SYSTEM_PROMPT)
 
+    def test_tool_success_is_not_misrepresented_as_verified_evidence(self):
+        self.assertIn("نجاح استدعاء الأداة وصحة المعلومة", SYSTEM_PROMPT)
+        self.assertIn("لا يثبت وحده صحة الادعاء أو حداثته", SYSTEM_PROMPT)
+        self.assertIn("لا تصف نتيجة البحث بأنها متحققة اعتمادًا على مقتطف البحث وحده", SYSTEM_PROMPT)
+        self.assertIn("إذا كانت النتائج فارغة", SYSTEM_PROMPT)
+
     def test_language_tone_clarification_and_natural_prose_are_explicit(self):
         self.assertIn("أجب بلغة كلام المستخدم", SYSTEM_PROMPT)
         self.assertIn("نبرة دافئة ومحترمة", SYSTEM_PROMPT)
