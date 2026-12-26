@@ -562,6 +562,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
     web_search_attempted = False
     # Count only distinct queries that actually returned usable source records.
     distinct_web_search_queries = set()
+    attempted_web_search_queries = set()
     must_run_multiple_web_searches = requires_multiple_web_searches(messages)
     web_search_returned_sources = False
     discovered_web_source_urls = set()
@@ -650,6 +651,15 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     ),
                 })
                 continue
+            if (
+                must_search_fresh_information
+                and web_search_attempted
+                and not web_search_returned_sources
+                and len(attempted_web_search_queries) >= 2
+            ):
+                answer = "تعذر الوصول إلى مصدر قابل للفحص بعد محاولتي بحث بعبارتين مختلفتين؛ لذلك لا أستطيع تأكيد المعلومة."
+                emit({"type": "delta", "text": answer})
+                return {"reply": answer, "task_cards": task_cards} if task_cards else answer
             if (
                 must_search_fresh_information
                 and web_search_attempted
@@ -892,6 +902,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     query = arguments.get("query")
                     if isinstance(query, str) and query.strip():
                         search_query = re.sub(r"\s+", " ", query).strip().casefold()
+                        attempted_web_search_queries.add(search_query)
                 if name == "open_web_page":
                     if (
                         must_search_fresh_information
