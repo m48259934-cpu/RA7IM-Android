@@ -1213,5 +1213,60 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 3)
 
 
+    def test_alternative_search_failure_is_reported_without_claiming_verification(self):
+        turns = []
+        queries = []
+
+        def search(query, limit=5):
+            queries.append(query)
+            raise RuntimeError("search backend unavailable")
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("first-search", "search_web", {"query": "latest official result"})
+                ]}
+            if len(turns) == 2:
+                first_result = [
+                    item for item in messages
+                    if item.get("role") == "tool"
+                    and item.get("tool_call_id") == "first-search"
+                ]
+                self.assertEqual(len(first_result), 1)
+                self.assertFalse(json.loads(first_result[0]["content"])["ok"])
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("alternative-search", "search_web", {
+                        "query": "official announcement alternative source"
+                    })
+                ]}
+            alternative_result = [
+                item for item in messages
+                if item.get("role") == "tool"
+                and item.get("tool_call_id") == "alternative-search"
+            ]
+            self.assertEqual(len(alternative_result), 1)
+            self.assertFalse(json.loads(alternative_result[0]["content"])["ok"])
+            return {
+                "role": "assistant",
+                "content": "تعذر الوصول إلى نتائج البحث، لذلك لا أستطيع تأكيد آخر تحديث.",
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ما آخر تحديث رسمي منشور؟"}],
+                extra_handlers={"search_web": search},
+            )
+
+        self.assertIn("تعذر الوصول", answer)
+        self.assertIn("لا أستطيع تأكيد", answer)
+        self.assertEqual(queries, [
+            "latest official result",
+            "official announcement alternative source",
+        ])
+        self.assertEqual(len(turns), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
