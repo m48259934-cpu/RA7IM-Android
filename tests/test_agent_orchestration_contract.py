@@ -185,7 +185,7 @@ class AgentOrchestrationContractTests(unittest.TestCase):
                 ]}
             if len(turns) == 4:
                 return {"role": "assistant", "content": "", "tool_calls": [
-                    call("comparison-open-4", "open_web_page", {"url": "https://example.org/source"})
+                    call("comparison-open-4", "open_web_page", {"url": "https://example.org/3"})
                 ]}
             return {"role": "assistant", "content": "اكتملت المقارنة بعد بحثين مستقلين."}
 
