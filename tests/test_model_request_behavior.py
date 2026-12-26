@@ -28,6 +28,12 @@ class ModelRequestBehaviorTests(unittest.TestCase):
             ("اشرح مفهوم الحوسبة السحابية", False),
             ("ما عاصمة الجزائر؟", False),
             ("ما أحدث إصدار؟ أجب بدون إنترنت", False),
+            ("لا تستخدم الإنترنت، ما آخر الأخبار؟", False),
+            ("What is the latest version? Do not use the web.", False),
+            ("اشرح وضع العمل دون اتصال في التطبيق", False),
+            ("من كان رئيس الجزائر عام 1962؟", False),
+            ("Who was the president of France in 1800?", False),
+            ("Who is the CEO of OpenAI?", True),
         )
         for request, expected in cases:
             with self.subTest(request=request):
