@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, claude-grade-rebuild, ra7im-v2-core, feat/rahim-dual-brain-foundation, feat/local-llama-cpp-runtime]
   pull_request:
-    branches: [main, claude-grade-rebuild]
+    branches: [main, claude-grade-rebuild, feat/local-llama-cpp-runtime]
   workflow_dispatch:
 
 permissions:

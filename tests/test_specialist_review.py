@@ -119,5 +119,64 @@ class SpecialistReviewIntegrationTests(unittest.TestCase):
         ))
 
 
+    def test_failed_specialist_result_is_preserved_and_never_reported_as_completed(self):
+        histories = []
+        delegate = {
+            "id": "failed-delegate",
+            "type": "function",
+            "function": {
+                "name": "delegate_to_specialist",
+                "arguments": json.dumps({
+                    "goal": "تحقق من خطة",
+                    "context": "اختبار فشل التنفيذ",
+                    "constraints": ["لا تدّع نجاحًا غير مثبت"],
+                    "expected_output": "نتيجة التحقق",
+                }, ensure_ascii=False),
+            },
+        }
+        failed_result = {
+            "ok": False,
+            "error": "specialist execution unavailable",
+            "result": "لم تُنفذ المهمة",
+        }
+
+        def model_turn(endpoint, key, model, history, **kwargs):
+            histories.append(list(history))
+            if len(histories) == 1:
+                return {"role": "assistant", "content": None, "tool_calls": [delegate]}
+            tool_results = [
+                item for item in history
+                if item.get("role") == "tool"
+                and item.get("tool_call_id") == "failed-delegate"
+            ]
+            self.assertEqual(len(tool_results), 1)
+            payload = json.loads(tool_results[0]["content"])
+            self.assertFalse(payload["ok"])
+            self.assertIn("specialist execution unavailable", payload["error"])
+            self.assertFalse(any(
+                item.get("role") == "user"
+                and "مراجعة داخلية إلزامية من RAHIM" in item.get("content", "")
+                for item in history
+            ))
+            return {
+                "role": "assistant",
+                "content": "تعذر تنفيذ المهمة بواسطة المتخصص؛ لم يتم إنجازها أو التحقق منها.",
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model_turn), patch(
+            "tool.agent.dispatch_tool", return_value=failed_result
+        ):
+            answer = run_agent(
+                "https://rahim.invalid/v1/chat/completions",
+                "", "rahim",
+                [{"role": "user", "content": "نفّذ المهمة وتحقق من النتيجة."}],
+                extra_handlers={"delegate_to_specialist": lambda **kwargs: failed_result},
+            )
+
+        self.assertIn("تعذر تنفيذ المهمة", answer)
+        self.assertIn("لم يتم إنجازها أو التحقق منها", answer)
+        self.assertEqual(len(histories), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

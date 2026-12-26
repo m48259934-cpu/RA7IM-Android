@@ -64,7 +64,11 @@ class AgentRoundLimitTests(unittest.TestCase):
         self.assertEqual(first_context, original_messages)
         self.assertEqual(second_context, original_messages)
         self.assertEqual(first_context, second_context)
-        self.assertEqual(len(model.call_args_list[1].args[3]), 3)
+        second_history = model.call_args_list[1].args[3]
+        self.assertEqual(
+            [item["role"] for item in second_history],
+            ["system", "user", "assistant", "tool"],
+        )
 
 
 if __name__ == "__main__":

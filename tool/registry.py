@@ -1,3 +1,5 @@
+import math
+
 from .filesystem import TOOLS as FILESYSTEM_TOOLS
 from .web_research import WEB_TOOL_SCHEMAS
 
@@ -368,6 +370,8 @@ def _validate_schema_value(value, schema, path):
         raise ValueError(f"قيمة غير مسموحة للمعامل: {path}")
 
     if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if not math.isfinite(value):
+            raise ValueError(f"قيمة رقمية غير محدودة للمعامل: {path}")
         if value < schema.get("minimum", float("-inf")):
             raise ValueError(f"قيمة أقل من الحد للمعامل: {path}")
         if value > schema.get("maximum", float("inf")):

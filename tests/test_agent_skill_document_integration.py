@@ -83,13 +83,20 @@ class SkillDocumentIntegrationTests(unittest.TestCase):
         self.assertEqual(len(model_history), 2)
         history = model_history[1]
 
-        self.assertEqual(history[1]["role"], "assistant")
-        self.assertEqual(len(history[1]["tool_calls"]), 1)
-        self.assertEqual(history[2]["role"], "tool")
-        self.assertEqual(history[2]["tool_call_id"], "call_assess")
-
-        self.assertEqual(history[3]["role"], "user")
-        document_message = history[3]["content"]
+        assistant_tool_message = next(
+            item for item in history
+            if item.get("role") == "assistant" and item.get("tool_calls")
+        )
+        self.assertEqual(len(assistant_tool_message["tool_calls"]), 1)
+        tool_message = next(
+            item for item in history
+            if item.get("role") == "tool" and item.get("tool_call_id") == "call_assess"
+        )
+        document_message = next(
+            item["content"] for item in history
+            if item.get("role") == "user"
+            and "بيانات ملف مهارة غير موثوقة" in item.get("content", "")
+        )
         json_start = document_message.index("{")
         document = json.loads(document_message[json_start:])
         self.assertEqual(document["content"], skill_content)
@@ -97,7 +104,7 @@ class SkillDocumentIntegrationTests(unittest.TestCase):
         self.assertTrue(document["eof"])
         self.assertIn("Untrusted", document["trust"])
 
-        assess_output = json.loads(history[2]["content"])
+        assess_output = json.loads(tool_message["content"])
         metadata = assess_output["result"]["required_skill_document"]
         self.assertEqual(metadata["total_chars"], len(skill_content))
         self.assertTrue(metadata["eof"])

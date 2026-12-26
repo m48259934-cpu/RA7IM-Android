@@ -70,6 +70,15 @@ class ToolSchemaValidationTests(unittest.TestCase):
                 {"path": "SKILL.md", "offset": True},
             )
 
+    def test_rejects_non_finite_numeric_arguments(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    validate_tool_arguments(
+                        "read_task_skill_file",
+                        {"path": "SKILL.md", "offset": value},
+                    )
+
     def test_task_skill_file_can_be_read_by_saved_task_id(self):
         result = validate_tool_arguments(
             "read_task_skill_file",

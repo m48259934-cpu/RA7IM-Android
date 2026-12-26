@@ -5,6 +5,8 @@ from tool.request_complexity import (
     MIN_RESPONSE_TOKENS,
     STANDARD_RESPONSE_TOKENS,
     classify_request_complexity,
+    requires_fresh_web_search,
+    requires_multiple_web_searches,
     response_token_budget,
 )
 
@@ -63,7 +65,6 @@ class RequestComplexityTests(unittest.TestCase):
     def test_empty_history_uses_safe_standard_budget(self):
         self.assertEqual(response_token_budget([]), STANDARD_RESPONSE_TOKENS)
 
-
     def test_text_parts_in_multimodal_user_message_drive_classification(self):
         messages = [{
             "role": "user",
@@ -90,6 +91,71 @@ class RequestComplexityTests(unittest.TestCase):
         self.assertEqual(classify_request_complexity(messages), "simple")
         self.assertEqual(response_token_budget(messages), MIN_RESPONSE_TOKENS)
 
+    def test_arabic_negated_actions_do_not_raise_complexity(self):
+        messages = [{
+            "role": "user",
+            "content": "لا تحلل ولا تقارن ولا تنفذ ولا تكتب اختبارات؛ فقط أجب بكلمة واحدة.",
+        }]
+        self.assertEqual(classify_request_complexity(messages), "simple")
+        self.assertEqual(response_token_budget(messages), MIN_RESPONSE_TOKENS)
+
+    def test_common_arabic_negation_forms_do_not_trigger_complexity(self):
+        examples = (
+            "لا أريدك أن تحلل أو تقارن أو تنفذ؛ أجب باختصار.",
+            "لن تراجع الملفات ولن تكتب اختبارات؛ أخبرني بالمعنى فقط.",
+            "ما تبحث عن مصادر ولا تشرح بالتفصيل؛ أعطني تعريفًا قصيرًا.",
+        )
+        for request in examples:
+            with self.subTest(request=request):
+                messages = [{"role": "user", "content": request}]
+                self.assertNotEqual(
+                    classify_request_complexity(messages),
+                    "complex",
+                )
+
+    def test_negated_clause_does_not_hide_a_later_positive_request(self):
+        messages = [{
+            "role": "user",
+            "content": "لا أريدك أن تنفذ الآن، لكن حلل سبب الخطأ وقارن الحلول.",
+        }]
+        self.assertEqual(classify_request_complexity(messages), "complex")
+        self.assertEqual(response_token_budget(messages), COMPLEX_RESPONSE_TOKENS)
+
+    def test_positive_actions_after_arabic_negation_still_raise_complexity(self):
+        messages = [{
+            "role": "user",
+            "content": "لا تنفذ الكود الآن، لكن حلل الأخطاء وقارن البدائل واكتب خطة إصلاح.",
+        }]
+        self.assertEqual(classify_request_complexity(messages), "complex")
+        self.assertEqual(response_token_budget(messages), COMPLEX_RESPONSE_TOKENS)
+
+
+    def test_current_english_comparison_requires_multiple_searches(self):
+        messages = [{"role": "user", "content": "Compare Samsung and iPhone prices today."}]
+        self.assertTrue(requires_fresh_web_search(messages))
+        self.assertTrue(requires_multiple_web_searches(messages))
+
+    def test_current_arabic_comparison_requires_multiple_searches(self):
+        messages = [{"role": "user", "content": "قارن بين سامسونج وآيفون اليوم."}]
+        self.assertTrue(requires_fresh_web_search(messages))
+        self.assertTrue(requires_multiple_web_searches(messages))
+
+    def test_natural_arabic_comparison_without_bain_requires_multiple_searches(self):
+        messages = [{
+            "role": "user",
+            "content": "قارن أحدث هاتف Samsung وأحدث iPhone اليوم.",
+        }]
+        self.assertTrue(requires_fresh_web_search(messages))
+        self.assertTrue(requires_multiple_web_searches(messages))
+
+    def test_comparison_without_freshness_does_not_force_web_search(self):
+        messages = [{"role": "user", "content": "Compare the history of these two devices."}]
+        self.assertFalse(requires_multiple_web_searches(messages))
+
+    def test_explicit_no_web_overrides_current_comparison(self):
+        messages = [{"role": "user", "content": "Compare Samsung and iPhone prices today without internet."}]
+        self.assertFalse(requires_fresh_web_search(messages))
+        self.assertFalse(requires_multiple_web_searches(messages))
 
 if __name__ == "__main__":
     unittest.main()

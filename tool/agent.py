@@ -5,12 +5,16 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from .registry import TOOL_SCHEMAS, dispatch_tool, validate_tool_arguments
-from .request_complexity import response_token_budget
+from .request_complexity import adaptive_execution_policy, requires_fresh_web_search, requires_multiple_web_searches, response_token_budget
 
 MAX_ROUNDS = 25
 MAX_TOOL_CALLS = 64
 MAX_RESULT_CHARS = 24000
 MAX_REQUIRED_DOCUMENT_CHARS = 512000
+
+MIN_REASONING_TOKENS = 2048
+STANDARD_REASONING_TOKENS = 8192
+COMPLEX_REASONING_TOKENS = 16384
 
 
 def _open_request(request, timeout):
@@ -22,6 +26,10 @@ def _open_request(request, timeout):
             f"AI provider HTTP {exc.code}: {detail[:3000]}"
         ) from exc
 
+
+
+def _reject_nonstandard_json_constant(value):
+    raise ValueError("Non-standard JSON numeric constant is not allowed: " + value)
 
 
 def _message_text(content):
@@ -61,7 +69,11 @@ def reasoning_token_budget(messages):
     from .request_complexity import classify_request_complexity
 
     complexity = classify_request_complexity(messages)
-    return 16384 if complexity == "complex" else 2048
+    return {
+        "simple": MIN_REASONING_TOKENS,
+        "standard": STANDARD_REASONING_TOKENS,
+        "complex": COMPLEX_REASONING_TOKENS,
+    }[complexity]
 
 
 def _model_request_payload(endpoint, model, messages, tools, complexity_messages):
@@ -165,21 +177,30 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
 
             try:
                 chunk = json.loads(payload)
-            except ValueError:
-                continue
+            except ValueError as exc:
+                # A malformed data event can contain missing content or a
+                # truncated tool-call fragment. Never silently accept the
+                # remaining stream as a complete assistant response.
+                raise ValueError("AI provider stream contained malformed JSON data") from exc
+            if not isinstance(chunk, dict):
+                raise ValueError("AI provider stream chunk must be a JSON object")
 
             if isinstance(chunk, dict) and chunk.get("error"):
                 raise ValueError("AI provider stream returned an error")
-            choices = chunk.get("choices") or []
+            choices = chunk.get("choices", [])
+            if not isinstance(choices, list):
+                raise ValueError("AI provider stream choices must be a list")
             if not choices:
                 # Usage-only chunks are valid in OpenAI-compatible streams.
                 continue
             choice = choices[0]
-            if isinstance(choice, dict) and choice.get("finish_reason") is not None:
+            if not isinstance(choice, dict):
+                raise ValueError("AI provider stream choice must be an object")
+            if choice.get("finish_reason") is not None:
                 finish_reason = choice.get("finish_reason")
-            delta = choice.get("delta") or {};
+            delta = choice.get("delta", {})
             if not isinstance(delta, dict):
-                continue
+                raise ValueError("AI provider stream delta must be an object")
             saw_sse = True
 
             # Preserve provider-specific metadata such as tool-call signatures.
@@ -519,12 +540,46 @@ def _accept_required_document_chunk(required_document_reads, result):
 def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None,
               question_task_reference=None, required_document_ids=None):
     history = list(messages)
+    # Adapt execution guidance to the user's actual request, while keeping the
+    # original messages untouched for stable complexity/budget decisions.
+    execution_policy = adaptive_execution_policy(messages)
+    policy_instruction = (
+        "سياسة التنفيذ التكيفية للطلب الحالي (لا تكشف التفكير الداخلي): "
+        + execution_policy["instruction"]
+        + " تظل حدود الأدوات وقراءة المرفقات الإلزامية والتحقق الأمني نافذة "
+        "بغض النظر عن مستوى التعقيد."
+    )
+    system_index = next(
+        (index for index, item in enumerate(history)
+         if isinstance(item, dict) and item.get("role") == "system"),
+        None,
+    )
+    if system_index is None:
+        history.insert(0, {"role": "system", "content": policy_instruction})
+    else:
+        existing = history[system_index].get("content", "")
+        if isinstance(existing, str):
+            history[system_index] = dict(history[system_index])
+            history[system_index]["content"] = existing + "\n\n" + policy_instruction
     # Keep the actual conversation input separate from synthetic orchestration
     # messages appended during tool/document review rounds.
     complexity_messages = list(messages)
     tool_calls_used = 0
     task_cards = []
     handlers = extra_handlers or {}
+    web_search_attempted = False
+    # Count only distinct queries that actually returned usable source records.
+    distinct_web_search_queries = set()
+    attempted_web_search_queries = set()
+    web_search_attempt_count = 0
+    must_run_multiple_web_searches = requires_multiple_web_searches(messages)
+    web_search_returned_sources = False
+    discovered_web_source_urls = set()
+    attempted_web_source_urls = set()
+    web_source_open_attempt_count = 0
+    web_source_open_attempted = False
+    web_source_open_succeeded = False
+    must_search_fresh_information = requires_fresh_web_search(messages)
     if required_document_ids is None:
         required_document_ids = []
     if (
@@ -590,6 +645,104 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     ),
                 })
                 continue
+            if must_search_fresh_information and not web_search_attempted:
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "لا تجب اعتمادًا على المعرفة المخزنة وحدها؛ طلب المستخدم "
+                        "يتعلق بمعلومة متغيرة أو راهنة. استخدم search_web مرة واحدة "
+                        "على الأقل للحصول على أدلة حديثة. إذا فشل البحث أو لم يقدم "
+                        "مصادر كافية، صرّح بهذا القيد ولا تخمّن."
+                    ),
+                })
+                continue
+            if (
+                must_search_fresh_information
+                and web_search_attempted
+                and not web_search_returned_sources
+                and web_search_attempt_count < 2
+            ):
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "لم ينتج البحث السابق مصدرًا قابلًا للفحص، سواء فشل "
+                        "الاستدعاء أو أعاد مقتطفات بلا روابط صالحة. لا تنه الإجابة "
+                        "بعد محاولة واحدة؛ أجرِ محاولة بحث ثانية بعبارة مختلفة "
+                        "أو بمصدر رسمي. إذا لم تنجح المحاولة الثانية، صرّح بتعذر "
+                        "التحقق ولا تؤكد المعلومة."
+                    ),
+                })
+                continue
+            if (
+                must_search_fresh_information
+                and web_search_attempted
+                and not web_search_returned_sources
+                and web_search_attempt_count >= 2
+            ):
+                answer = "تعذر الوصول إلى مصدر قابل للفحص بعد محاولتي بحث بعبارتين مختلفتين؛ لذلك لا أستطيع تأكيد المعلومة."
+                emit({"type": "delta", "text": answer})
+                return {"reply": answer, "task_cards": task_cards} if task_cards else answer
+            if (
+                must_run_multiple_web_searches
+                and len(distinct_web_search_queries) < 2
+            ):
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "طلب المستخدم مقارنة عدة موضوعات حديثة. لم تنفذ بعد "
+                        "عمليتي بحث مستقلتين على الأقل بعبارتي بحث مختلفتين. "
+                        "نفّذ بحثًا منفصلًا لكل طرف قبل المقارنة، ولا تكرر "
+                        "العبارة نفسها أو تعتبر نتائج بحث واحد تغطية للطرفين."
+                    ),
+                })
+                continue
+            if (
+                must_search_fresh_information
+                and web_search_returned_sources
+                and not web_source_open_succeeded
+                and web_source_open_attempt_count >= 2
+            ):
+                answer = (
+                    "تعذر التحقق من المعلومة عبر قراءة مصدر قابل للفحص بعد "
+                    "محاولتين على رابطين مختلفين. لذلك لن أقدّمها على أنها "
+                    "معلومة مؤكدة؛ يلزم مصدر يمكن الوصول إلى محتواه."
+                )
+                emit({"type": "delta", "text": answer})
+                return {"reply": answer, "task_cards": task_cards} if task_cards else answer
+            if (
+                must_search_fresh_information
+                and web_search_returned_sources
+                and not web_source_open_succeeded
+                and web_source_open_attempt_count < 2
+            ):
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "لم تنجح قراءة أي صفحة مصدر حتى الآن. لا تعتبر مجرد محاولة "
+                        "فتح الصفحة تحققًا. جرّب open_web_page على رابط مختلف من "
+                        "نتائج البحث لم يُفتح سابقًا. إذا لم يوجد رابط آخر، أجرِ "
+                        "بحثًا إضافيًا للحصول على مصدر بديل. لا تذكر أن المعلومة "
+                        "متحققة إلا بعد استلام محتوى صفحة بنجاح؛ وإذا فشلت محاولتان "
+                        "فصرّح بتعذر التحقق ولا تخمّن."
+                    ),
+                })
+                continue
             answer = _message_text(message.get("content"))
             if not answer.strip():
                 raise ValueError("AI returned an empty response")
@@ -647,9 +800,9 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     "ok": False,
                     "error": (
                         "يجب استدعاء أدوات التحكم ask_user_question وexecute_skill_stage و"
-                        "verify_skill_task وdelegate_to_specialist كلٌّ بمفرده "
-                        "في رسالة أدوات مستقلة. لا تخلط سؤال المستخدم أو تنفيذ "
-                        "مرحلة أو تفويض المتخصص مع استدعاءات أدوات أخرى."
+                        "verify_skill_task وdelegate_to_specialist وwrite_project_file "
+                        "كلٌّ بمفرده في رسالة أدوات مستقلة. لا تخلط سؤال المستخدم أو تنفيذ "
+                        "مرحلة أو تفويض المتخصص أو تعديل ملفات المشروع مع أدوات أخرى."
                     )
                 }
                 emit({"type": "tool_start", "name": name or "tool"})
@@ -673,7 +826,10 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
             try:
                 if not isinstance(raw_arguments, str):
                     raise ValueError("Invalid tool arguments")
-                arguments = json.loads(raw_arguments)
+                arguments = json.loads(
+                    raw_arguments,
+                    parse_constant=_reject_nonstandard_json_constant,
+                )
                 validate_tool_arguments(name, arguments)
                 prepared_arguments.append(arguments)
             except Exception as exc:
@@ -751,7 +907,73 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     skill_documents = _read_skill_document_bundle(reader, skill_id)
                     pending_skill_documents.extend(skill_documents)
 
+                search_query = None
+                if name == "search_web":
+                    web_search_attempted = True
+                    web_search_attempt_count += 1
+                    query = arguments.get("query")
+                    if isinstance(query, str) and query.strip():
+                        search_query = re.sub(r"\s+", " ", query).strip().casefold()
+                        attempted_web_search_queries.add(search_query)
+                if name == "open_web_page":
+                    if (
+                        must_search_fresh_information
+                        and web_search_returned_sources
+                        and not web_source_open_succeeded
+                        and web_source_open_attempt_count >= 2
+                    ):
+                        raise ValueError(
+                            "استُنفدت محاولتا قراءة المصدر؛ لا تفتح صفحات إضافية "
+                            "في هذه الجلسة، وصرّح بتعذر التحقق."
+                        )
+                    source_url = arguments.get("url")
+                    if (
+                        not isinstance(source_url, str)
+                        or source_url not in discovered_web_source_urls
+                    ):
+                        raise ValueError(
+                            "لا يمكن اعتبار الصفحة مصدرًا للتحقق لأنها لم تظهر "
+                            "ضمن نتائج بحث ناجح في هذه الجلسة."
+                        )
+                    # A retry must inspect a different discovered URL. Repeated
+                    # URLs are rejected without consuming the bounded attempt budget.
+                    if source_url in attempted_web_source_urls:
+                        raise ValueError(
+                            "تمت محاولة فتح هذا الرابط سابقًا؛ اختر رابطًا مختلفًا "
+                            "من نتائج البحث أو ابحث عن مصدر بديل."
+                        )
+                    web_source_open_attempted = True
+                    attempted_web_source_urls.add(source_url)
+                    web_source_open_attempt_count += 1
                 result = dispatch_tool(name, arguments, handlers)
+                if name == "open_web_page" and isinstance(result, dict):
+                    page_content = result.get("content")
+                    web_source_open_succeeded = web_source_open_succeeded or (
+                        result.get("ok") is True
+                        and isinstance(page_content, str)
+                        and bool(page_content.strip())
+                    )
+                if name == "search_web" and isinstance(result, dict):
+                    items = result.get("results")
+                    usable_source_urls = {
+                        item.get("url").strip()
+                        for item in items
+                        if (
+                            isinstance(item, dict)
+                            and isinstance(item.get("url"), str)
+                            and item.get("url").strip()
+                        )
+                    } if isinstance(items, list) else set()
+                    # A non-empty result list is not source coverage unless it
+                    # contains at least one concrete URL that can be inspected.
+                    returned_sources = (
+                        result.get("ok") is not False
+                        and bool(usable_source_urls)
+                    )
+                    web_search_returned_sources = web_search_returned_sources or returned_sources
+                    if returned_sources and search_query:
+                        distinct_web_search_queries.add(search_query)
+                        discovered_web_source_urls.update(usable_source_urls)
                 if name == "read_uploaded_document" and required_document_reads:
                     _accept_required_document_chunk(required_document_reads, result)
                 if name == "propose_project_file_change" and isinstance(result, dict):
@@ -794,7 +1016,15 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                         ):
                             task_cards.append(card)
 
-                output = {"ok": True, "result": result}
+                # A handler may return a structured failure without raising.
+                # Preserve that failure instead of wrapping it as a successful tool call.
+                output = {
+                    "ok": not (isinstance(result, dict) and result.get("ok") is False),
+                    "result": result,
+                }
+                if output["ok"] is False:
+                    detail = result.get("error") or result.get("message") or "Tool reported failure"
+                    output["error"] = str(detail)[:1000]
 
             except Exception as exc:
                 output = {"ok": False, "error": str(exc)[:1000]}
@@ -813,6 +1043,104 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 "tool_call_id": call_id,
                 "content": serialized
             })
+            # A second failed source read is a terminal verification failure.
+            # Stop here instead of asking the model to produce an unsupported answer.
+            if (
+                name == "open_web_page"
+                and output.get("ok") is False
+                and must_search_fresh_information
+                and web_source_open_attempt_count >= 2
+                and not web_source_open_succeeded
+            ):
+                answer = (
+                    "تعذر التحقق من المعلومة عبر قراءة مصدر قابل للفحص بعد "
+                    "محاولتين على رابطين مختلفين. لذلك لن أقدّمها على أنها "
+                    "معلومة مؤكدة؛ يلزم مصدر يمكن الوصول إلى محتواه."
+                )
+                emit({"type": "delta", "text": answer})
+                return {"reply": answer, "task_cards": task_cards} if task_cards else answer
+            if name == "search_web" and output.get("ok") is True:
+                search_result = output.get("result")
+                search_items = (
+                    search_result.get("results")
+                    if isinstance(search_result, dict) else None
+                )
+                if (
+                    isinstance(search_result, dict)
+                    and (
+                        search_result.get("count") == 0
+                        or not isinstance(search_items, list)
+                        or not search_items
+                    )
+                ):
+                    history.append({
+                        "role": "user",
+                        "content": (
+                            "تنبيه تحقق إلزامي: أداة البحث أعادت صفر نتائج أو لم "
+                            "تُعد قائمة مصادر قابلة للفحص. هذه نتيجة بلا دليل، "
+                            "وليست تأكيدًا للادعاء. لا تذكر مصدرًا ولا تصف المعلومة "
+                            "بأنها متحققة؛ صرّح بأن البحث لم يوفر دليلًا، واطلب "
+                            "مصدرًا أو اقترح متابعة البحث إذا كان ذلك مفيدًا."
+                        ),
+                    })
+            if name == "open_web_page" and output.get("ok") is False:
+                if (
+                    must_search_fresh_information
+                    and web_source_open_attempt_count < 2
+                ):
+                    history.append({
+                        "role": "user",
+                        "content": (
+                            "فشلت قراءة صفحة المصدر. جرّب open_web_page على رابط مختلف "
+                            "من نتائج البحث الناجح لم تتم محاولة فتحه سابقًا. إذا لم يوجد "
+                            "رابط آخر، أجرِ بحثًا جديدًا بعبارة مختلفة للحصول على مصدر بديل، "
+                            "ثم افتح الرابط الجديد. لا تعتبر المحاولة الفاشلة تحققًا "
+                            "ولا تخمّن محتوى الصفحة."
+                        ),
+                    })
+
+            if name == "search_web":
+                # Feed an explicit orchestration constraint back immediately after
+                # each search result. Waiting for a no-tool model turn lets the
+                # model finish prematurely before the coverage guard can act.
+                if must_run_multiple_web_searches and len(distinct_web_search_queries) < 2:
+                    history.append({
+                        "role": "user",
+                        "content": (
+                            "طلب المستخدم مقارنة موضوعات حديثة. لم تكتمل التغطية بعد: "
+                            "نفّذ عمليتي بحث مستقلتين على الأقل بعبارتي بحث مختلفتين "
+                            "وأعد البحث إذا كانت النتيجة فارغة أو فاشلة. لا تعتبر "
+                            "البحث الفاشل أو المكرر دليلًا ولا تبدأ المقارنة بعد."
+                        ),
+                    })
+                elif (
+                    must_search_fresh_information
+                    and web_search_attempted
+                    and not web_search_returned_sources
+                    and web_search_attempt_count < 2
+                ):
+                    history.append({
+                        "role": "user",
+                        "content": (
+                            "لم ينتج البحث مصدرًا قابلًا للفحص، سواء فشل الاستدعاء "
+                            "أو أعاد مقتطفات بلا روابط صالحة. أجرِ محاولة بحث ثانية "
+                            "بعبارة مختلفة أو بمصدر رسمي. إذا لم تنجح المحاولة الثانية، "
+                            "صرّح بتعذر التحقق ولا تؤكد المعلومة."
+                        ),
+                    })
+                elif (
+                    must_search_fresh_information
+                    and web_search_returned_sources
+                    and not web_source_open_succeeded
+                ):
+                    history.append({
+                        "role": "user",
+                        "content": (
+                            "استخدم open_web_page لقراءة محتوى رابط من نتائج البحث "
+                            "الناجح قبل الإجابة. لا تعتبر مقتطف البحث تحققًا."
+                        ),
+                    })
+
             if name == "delegate_to_specialist" and output.get("ok") is True:
                 # Require RAHIM to independently assess the specialist output on
                 # the next model turn; this is an internal orchestration instruction,
