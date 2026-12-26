@@ -73,5 +73,54 @@ class ModelRequestBehaviorTests(unittest.TestCase):
         self.assertEqual(payload["reasoning_budget_tokens"], 16384)
 
 
+    def test_agent_preserves_original_user_request_budget_across_tool_rounds(self):
+        from unittest.mock import patch
+        from tool import agent
+
+        original = [
+            {"role": "user", "content": "حلل المشروع بالكامل، قارن البدائل، واكتب اختبارات regression خطوة بخطوة."}
+        ]
+        observed_complexity_messages = []
+        responses = [
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{
+                    "id": "call_list_files",
+                    "type": "function",
+                    "function": {"name": "list_project_files", "arguments": "{}"},
+                }],
+            },
+            {"role": "assistant", "content": "اكتمل الفحص."},
+        ]
+
+        def fake_stream(*args, complexity_messages=None, on_delta=None, **kwargs):
+            observed_complexity_messages.append(complexity_messages)
+            return responses.pop(0)
+
+        with patch.object(agent, "_call_model_stream", side_effect=fake_stream), patch.object(
+            agent, "dispatch_tool", return_value={"ok": True, "files": []}
+        ):
+            result = agent.run_agent(
+                LOCAL_ENDPOINT, "", "local-model", original
+            )
+
+        self.assertEqual(result, "اكتمل الفحص.")
+        self.assertEqual(len(observed_complexity_messages), 2)
+        self.assertEqual(observed_complexity_messages[0], original)
+        self.assertEqual(observed_complexity_messages[1], original)
+        self.assertEqual(
+            _model_request_payload(
+                LOCAL_ENDPOINT, "local-model",
+                original + [
+                    {"role": "assistant", "content": ""},
+                    {"role": "tool", "tool_call_id": "call_list_files", "content": "{\\"ok\\": true}"},
+                ],
+                [], observed_complexity_messages[1],
+            )["reasoning_budget_tokens"],
+            16384,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
