@@ -34,6 +34,25 @@ class ModelStreamParserTests(unittest.TestCase):
                     "", "model", [{"role": "user", "content": "run"}],
                 )
 
+    def test_invalid_choice_and_delta_shapes_reject_stream(self):
+        malformed_events = (
+            ('{"choices":{}}', "choices must be a list"),
+            ('{"choices":["not-an-object"]}', "choice must be an object"),
+            ('{"choices":[{"delta":"not-an-object"}]}', "delta must be an object"),
+        )
+        for event, expected_error in malformed_events:
+            with self.subTest(event=event):
+                response = FakeStreamingResponse([
+                    "data: " + event + "\\n",
+                    "data: [DONE]\\n",
+                ])
+                with patch("tool.agent._open_request", return_value=response):
+                    with self.assertRaisesRegex(ValueError, expected_error):
+                        _call_model_stream(
+                            "https://provider.example/v1/chat/completions",
+                            "", "model", [{"role": "user", "content": "run"}],
+                        )
+
     def test_valid_stream_reassembles_content_and_finish(self):
         response = FakeStreamingResponse([
             'data: {"choices":[{"delta":{"role":"assistant","content":"hello"},"finish_reason":"stop"}]}\n',
