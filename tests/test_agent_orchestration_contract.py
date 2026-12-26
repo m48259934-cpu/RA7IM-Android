@@ -119,6 +119,53 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(searches, ["latest official AI regulation update"])
         self.assertEqual(len(turns), 4)
 
+    def test_fresh_search_source_open_failure_is_visible_before_final_answer(self):
+        turns = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("fresh-search-fail-1", "search_web", {"query": "latest official policy"})
+                ]}
+            if len(turns) == 2:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("open-source-fail-1", "open_web_page", {
+                        "url": "https://example.org/policy"
+                    })
+                ]}
+            tool_messages = [item for item in messages if item.get("role") == "tool"]
+            self.assertEqual(len(tool_messages), 2)
+            opened = json.loads(tool_messages[-1]["content"])
+            self.assertFalse(opened["ok"])
+            self.assertIn("page unavailable", opened["error"])
+            return {
+                "role": "assistant",
+                "content": "تعذر فتح المصدر؛ لا أستطيع تأكيد المعلومة.",
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ما آخر سياسة منشورة اليوم؟"}],
+                extra_handlers={
+                    "search_web": lambda query, limit=5: {
+                        "ok": True, "query": query, "count": 1,
+                        "results": [{
+                            "title": "Policy", "url": "https://example.org/policy",
+                            "snippet": "Recent policy",
+                        }],
+                    },
+                    "open_web_page": lambda url: (_ for _ in ()).throw(
+                        RuntimeError("page unavailable")
+                    ),
+                },
+            )
+
+        self.assertIn("لا أستطيع تأكيد", answer)
+        self.assertEqual(len(turns), 3)
+
+
     def test_tool_failure_is_returned_to_model_as_failure_not_success(self):
         turns = []
 
