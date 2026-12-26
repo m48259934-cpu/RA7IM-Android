@@ -1082,5 +1082,80 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 4)
 
 
+    def test_agent_recovers_from_failed_search_using_an_alternative_query_and_source(self):
+        turns = []
+        queries = []
+        opened = []
+
+        def search(query, limit=5):
+            queries.append(query)
+            if len(queries) == 1:
+                raise RuntimeError("primary search provider unavailable")
+            return {
+                "ok": True,
+                "query": query,
+                "count": 1,
+                "results": [{
+                    "title": "Alternative official source",
+                    "url": "https://official.example/alternative",
+                    "snippet": "Alternative source result",
+                }],
+            }
+
+        def open_page(url):
+            opened.append(url)
+            return {
+                "ok": True,
+                "url": url,
+                "title": "Alternative official source",
+                "content": "The alternative official source confirms the published update.",
+            }
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("primary-search", "search_web", {"query": "latest official update"})
+                ]}
+            if len(turns) == 2:
+                tool_messages = [item for item in messages if item.get("role") == "tool"]
+                self.assertEqual(len(tool_messages), 1)
+                failure = json.loads(tool_messages[0]["content"])
+                self.assertFalse(failure["ok"])
+                self.assertIn("primary search provider unavailable", failure["error"])
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("alternative-search", "search_web", {
+                        "query": "official update published announcement"
+                    })
+                ]}
+            if len(turns) == 3:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("alternative-open", "open_web_page", {
+                        "url": "https://official.example/alternative"
+                    })
+                ]}
+            tool_messages = [item for item in messages if item.get("role") == "tool"]
+            self.assertTrue(json.loads(tool_messages[-1]["content"])["ok"])
+            return {
+                "role": "assistant",
+                "content": "تعافيت من فشل البحث الأول، وراجعت المصدر الرسمي البديل.",
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "تحقق من آخر تحديث رسمي منشور اليوم."}],
+                extra_handlers={"search_web": search, "open_web_page": open_page},
+            )
+
+        self.assertIn("المصدر الرسمي البديل", answer)
+        self.assertEqual(queries, [
+            "latest official update",
+            "official update published announcement",
+        ])
+        self.assertEqual(opened, ["https://official.example/alternative"])
+        self.assertEqual(len(turns), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
