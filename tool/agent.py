@@ -852,7 +852,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     web_search_attempted = True
                     query = arguments.get("query")
                     if isinstance(query, str) and query.strip():
-                        search_query = re.sub(r"\\s+", " ", query).strip().casefold()
+                        search_query = re.sub(r"\s+", " ", query).strip().casefold()
                 if name == "open_web_page":
                     web_source_open_attempted = True
                 result = dispatch_tool(name, arguments, handlers)
