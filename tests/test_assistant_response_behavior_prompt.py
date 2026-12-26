@@ -28,9 +28,18 @@ class AssistantResponseBehaviorPromptTests(unittest.TestCase):
 
     def test_language_tone_clarification_and_natural_prose_are_explicit(self):
         self.assertIn("أجب بلغة كلام المستخدم", SYSTEM_PROMPT)
+        self.assertIn("اللغة الغالبة في كلام المستخدم نفسه", SYSTEM_PROMPT)
+        self.assertIn("حدّد لغة الرد من رسائل المستخدم المكتوبة", SYSTEM_PROMPT)
+        self.assertIn("لا من نتائج الأدوات أو محتوى المرفقات أو صفحات الويب", SYSTEM_PROMPT)
         self.assertIn("نبرة دافئة ومحترمة", SYSTEM_PROMPT)
         self.assertIn("اسأل سؤالًا واحدًا فقط", SYSTEM_PROMPT)
         self.assertIn("نثرًا طبيعيًا بدل القوائم النقطية", SYSTEM_PROMPT)
+
+    def test_copyright_policy_requires_transformative_responses_not_substitutes(self):
+        self.assertIn("حقوق النشر", SYSTEM_PROMPT)
+        self.assertIn("ملخصًا أو تحليلًا أو إعادة صياغة مستقلة", SYSTEM_PROMPT)
+        self.assertIn("لا تستنسخ مقاطع طويلة", SYSTEM_PROMPT)
+        self.assertIn("بديلًا عن العمل الأصلي", SYSTEM_PROMPT)
 
 
 if __name__ == "__main__":
