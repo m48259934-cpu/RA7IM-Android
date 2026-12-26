@@ -700,7 +700,7 @@ async function sendMessage(){
   const showDelta=(piece)=>{
   if(!piece)return;
   if(!assistantItem){
-   assistantItem={role:'assistant',text:''};current.push(assistantItem);
+   assistantItem={role:'assistant',text:'',activities:pendingActivities};pendingActivities=[];current.push(assistantItem);
    const row=document.createElement('div');row.className='message-row assistant-row';
    assistantBubble=document.createElement('div');assistantBubble.className='bubble';
    row.append(assistantBubble);root.append(row);
