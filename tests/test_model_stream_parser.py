@@ -43,7 +43,7 @@ class ModelStreamParserTests(unittest.TestCase):
         for event, expected_error in malformed_events:
             with self.subTest(event=event):
                 response = FakeStreamingResponse([
-                    "data: " + event + "\\n",
+                    "data: " + event + "\n",
                     "data: [DONE]\\n",
                 ])
                 with patch("tool.agent._open_request", return_value=response):
