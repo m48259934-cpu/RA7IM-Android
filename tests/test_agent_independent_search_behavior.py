@@ -259,11 +259,20 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
                 return {"role": "assistant", "content": "", "tool_calls": [
                     tool_call("failed-search", "current official release")
                 ]}
-            tool_results = [item for item in messages if item.get("role") == "tool"]
-            self.assertEqual(len(tool_results), 1)
-            self.assertIn('"ok": false', tool_results[0]["content"])
-            self.assertIn("مصدر البحث غير متاح", tool_results[0]["content"])
-            return {"role": "assistant", "content": "تعذر الوصول إلى مصدر البحث؛ لم أتحقق من المعلومة."}
+            if len(model_turns) == 2:
+                tool_results = [item for item in messages if item.get("role") == "tool"]
+                self.assertEqual(len(tool_results), 1)
+                self.assertIn('"ok": false', tool_results[0]["content"])
+                self.assertIn("مصدر البحث غير متاح", tool_results[0]["content"])
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "محاولة بحث ثانية" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("failed-search-retry", "different official current release source")
+                ]}
+            return {"role": "assistant", "content": "تعذر الوصول إلى مصدر البحث مرتين؛ لم أتحقق من المعلومة."}
 
         with patch("tool.agent._call_model_stream", side_effect=fake_model):
             result = run_agent(
@@ -275,7 +284,7 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
             )
 
         self.assertEqual(result, "تعذر الوصول إلى مصدر البحث؛ لم أتحقق من المعلومة.")
-        self.assertEqual(len(model_turns), 2)
+        self.assertEqual(len(model_turns), 3)
         self.assertTrue(any(
             event.get("type") == "tool_end"
             and event.get("name") == "search_web"
@@ -296,8 +305,13 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
         def fake_model(endpoint, key, model, messages, **kwargs):
             turns.append(messages)
             if len(turns) == 1:
-                return {"role": "assistant", "content": "قد تكون المعلومة كذا."}
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("first-failed-search", "current official release query")
+                ]}
             if len(turns) == 2:
+                self.assertEqual(len([
+                    item for item in messages if item.get("role") == "tool"
+                ]), 1)
                 self.assertTrue(any(
                     item.get("role") == "user"
                     and "محاولة بحث ثانية" in item.get("content", "")
@@ -342,6 +356,9 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
                     tool_call("snippet-search", "latest official status")
                 ]}
             if len(turns) == 2:
+                self.assertEqual(len([
+                    item for item in messages if item.get("role") == "tool"
+                ]), 1)
                 self.assertTrue(any(
                     item.get("role") == "user"
                     and "مصدرًا قابلًا للفحص" in item.get("content", "")
