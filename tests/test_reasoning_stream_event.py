@@ -79,5 +79,84 @@ class ReasoningStreamEventTests(unittest.TestCase):
         self.assertNotIn("reasoning_content", notices[0])
 
 
+    def test_non_sse_fallback_streams_only_visible_answer_once(self):
+        import json
+
+        class NonStreamingResponse:
+            headers = {"Content-Type": "application/json"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": "الرد الكامل",
+                            "reasoning_content": "سر داخلي لا يعرض",
+                        }
+                    }]
+                }).encode("utf-8")
+
+        visible = []
+        reasoning = []
+        with patch("tool.agent._open_request", return_value=NonStreamingResponse()):
+            message = _call_model_stream(
+                "https://provider.example/v1/chat/completions",
+                "", "model", [{"role": "user", "content": "اشرح"}],
+                tools=[], on_delta=visible.append,
+                on_reasoning_delta=lambda: reasoning.append("started"),
+            )
+
+        self.assertEqual(visible, ["الرد الكامل"])
+        self.assertEqual(reasoning, ["started"])
+        self.assertEqual(message["content"], "الرد الكامل")
+        self.assertNotIn("سر داخلي لا يعرض", "".join(visible))
+
+    def test_reasoning_and_provider_signatures_never_enter_visible_delta(self):
+        import json
+
+        class MetadataSSE:
+            headers = {"Content-Type": "text/event-stream"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def __iter__(self):
+                chunks = [
+                    {"choices": [{"delta": {
+                        "reasoning_content": "PRIVATE-REASONING",
+                        "thought_signature": "PRIVATE-SIGNATURE",
+                    }}]},
+                    {"choices": [{"delta": {"content": "visible"}}]},
+                ]
+                for item in chunks:
+                    yield ("data: " + json.dumps(item) + "\\n").encode("utf-8")
+                yield b"data: [DONE]\\n"
+
+        visible = []
+        notices = []
+        with patch("tool.agent._open_request", return_value=MetadataSSE()):
+            message = _call_model_stream(
+                "https://provider.example/v1/chat/completions",
+                "", "model", [{"role": "user", "content": "اشرح"}],
+                tools=[], on_delta=visible.append,
+                on_reasoning_delta=lambda: notices.append("started"),
+            )
+
+        self.assertEqual(visible, ["visible"])
+        self.assertEqual(notices, ["started"])
+        self.assertNotIn("PRIVATE-REASONING", "".join(visible))
+        self.assertNotIn("PRIVATE-SIGNATURE", "".join(visible))
+        self.assertEqual(message["thought_signature"], "PRIVATE-SIGNATURE")
+
+
 if __name__ == "__main__":
     unittest.main()
