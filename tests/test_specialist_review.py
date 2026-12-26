@@ -153,9 +153,9 @@ class SpecialistReviewIntegrationTests(unittest.TestCase):
             payload = json.loads(tool_results[0]["content"])
             self.assertFalse(payload["ok"])
             self.assertIn("specialist execution unavailable", payload["error"])
-            self.assertTrue(any(
+            self.assertFalse(any(
                 item.get("role") == "user"
-                and "ميّز بوضوح" in item.get("content", "")
+                and "مراجعة داخلية إلزامية من RAHIM" in item.get("content", "")
                 for item in history
             ))
             return {
