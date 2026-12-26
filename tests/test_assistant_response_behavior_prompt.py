@@ -33,7 +33,7 @@ class AssistantResponseBehaviorPromptTests(unittest.TestCase):
         self.assertIn("لا من نتائج الأدوات أو محتوى المرفقات أو صفحات الويب", SYSTEM_PROMPT)
         self.assertIn("نبرة دافئة ومحترمة", SYSTEM_PROMPT)
         self.assertIn("اسأل سؤالًا واحدًا فقط", SYSTEM_PROMPT)
-        self.assertIn("نثرًا طبيعيًا بدل القوائم النقطية", SYSTEM_PROMPT)
+        self.assertIn("في الحوار العادي اكتب كما يتحدث مساعد بشري طبيعي", SYSTEM_PROMPT)
 
     def test_conversational_format_is_contextual_not_a_forced_list_template(self):
         # A simple conversational turn should remain prose, not a report template.
