@@ -44,7 +44,7 @@ class ModelStreamParserTests(unittest.TestCase):
             with self.subTest(event=event):
                 response = FakeStreamingResponse([
                     "data: " + event + "\n",
-                    "data: [DONE]\\n",
+                    "data: [DONE]\n",
                 ])
                 with patch("tool.agent._open_request", return_value=response):
                     with self.assertRaisesRegex(ValueError, expected_error):
