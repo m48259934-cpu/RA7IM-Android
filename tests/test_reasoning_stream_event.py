@@ -49,5 +49,35 @@ class ReasoningStreamEventTests(unittest.TestCase):
         }]), 16384)
 
 
+    def test_agent_emits_one_safe_progress_notice_for_multiple_reasoning_chunks(self):
+        from tool import agent
+
+        events = []
+
+        def fake_stream(*args, on_reasoning_delta=None, on_delta=None, **kwargs):
+            if on_reasoning_delta:
+                on_reasoning_delta()
+                on_reasoning_delta()
+            if on_delta:
+                on_delta("الإجابة")
+            return {"role": "assistant", "content": "الإجابة"}
+
+        with patch.object(agent, "_call_model_stream", side_effect=fake_stream):
+            result = agent.run_agent(
+                "https://example.invalid", "", "model",
+                [{"role": "user", "content": "اشرح"}],
+                on_event=events.append,
+            )
+
+        self.assertEqual(result, "الإجابة")
+        notices = [event for event in events if event.get("type") == "thinking_delta"]
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(
+            notices[0]["text"],
+            "جارٍ تحليل الطلب وترتيب المعلومات قبل صياغة الإجابة."
+        )
+        self.assertNotIn("reasoning_content", notices[0])
+
+
 if __name__ == "__main__":
     unittest.main()
