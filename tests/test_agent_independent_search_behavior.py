@@ -114,5 +114,71 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
         self.assertEqual(len(turns), 3)
 
 
+    def test_agent_opens_search_sources_before_forming_final_research_answer(self):
+        turns = []
+        opened = []
+        source_url = "https://example.org/primary-source"
+
+        def fake_search(query, limit=5):
+            self.assertIn("current policy", query)
+            return {
+                "ok": True,
+                "query": query,
+                "count": 1,
+                "results": [{
+                    "title": "Primary policy source",
+                    "url": source_url,
+                    "snippet": "Search snippet only; details require opening the source.",
+                }],
+                "trust": "untrusted external reference data",
+            }
+
+        def fake_open(url):
+            opened.append(url)
+            return {
+                "ok": True,
+                "url": url,
+                "title": "Primary policy source",
+                "content": "The policy takes effect on 1 January.",
+                "trust": "untrusted external reference data",
+            }
+
+        def fake_model(endpoint, key, model, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("fresh-search", "current policy effective date")
+                ]}
+            if len(turns) == 2:
+                results = [item for item in messages if item.get("role") == "tool"]
+                self.assertEqual(len(results), 1)
+                self.assertIn(source_url, results[0]["content"])
+                return {"role": "assistant", "content": "", "tool_calls": [{
+                    "id": "open-primary-source",
+                    "type": "function",
+                    "function": {
+                        "name": "open_web_page",
+                        "arguments": json.dumps({"url": source_url}),
+                    },
+                }]}
+            results = [item for item in messages if item.get("role") == "tool"]
+            self.assertEqual(len(results), 2)
+            self.assertIn("1 January", results[-1]["content"])
+            return {"role": "assistant", "content": "المصدر المفتوح يذكر أن السياسة تبدأ في 1 يناير."}
+
+        with patch("tool.agent._call_model_stream", side_effect=fake_model):
+            result = run_agent(
+                "https://provider.example/v1/chat/completions",
+                "", "test-model",
+                [{"role": "user", "content": "ما تاريخ سريان السياسة الحالية؟"}],
+                extra_handlers={"search_web": fake_search, "open_web_page": fake_open},
+            )
+
+        self.assertEqual(result, "المصدر المفتوح يذكر أن السياسة تبدأ في 1 يناير.")
+        self.assertEqual(opened, [source_url])
+        self.assertEqual(len(turns), 3)
+
+
+
 if __name__ == "__main__":
     unittest.main()
