@@ -283,7 +283,7 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
                 on_event=events.append,
             )
 
-        self.assertEqual(result, "تعذر الوصول إلى مصدر البحث؛ لم أتحقق من المعلومة.")
+        self.assertEqual(result, "تعذر الوصول إلى مصدر قابل للفحص بعد محاولتي بحث بعبارتين مختلفتين؛ لذلك لا أستطيع تأكيد المعلومة.")
         self.assertEqual(len(model_turns), 3)
         self.assertTrue(any(
             event.get("type") == "tool_end"
@@ -331,7 +331,7 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
                 extra_handlers={"search_web": failing_search},
             )
 
-        self.assertEqual(result, "فشل البحث مرتين؛ لم أتمكن من التحقق.")
+        self.assertEqual(result, "تعذر الوصول إلى مصدر قابل للفحص بعد محاولتي بحث بعبارتين مختلفتين؛ لذلك لا أستطيع تأكيد المعلومة.")
         self.assertEqual(len(attempts), 2)
         self.assertNotEqual(attempts[0], attempts[1])
         self.assertEqual(len(turns), 3)
@@ -378,7 +378,7 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
                 extra_handlers={"search_web": snippet_only_search},
             )
 
-        self.assertEqual(result, "لم توفر المحاولتان رابط مصدر يمكن فحصه.")
+        self.assertEqual(result, "تعذر الوصول إلى مصدر قابل للفحص بعد محاولتي بحث بعبارتين مختلفتين؛ لذلك لا أستطيع تأكيد المعلومة.")
         self.assertEqual(len(attempts), 2)
         self.assertNotEqual(attempts[0], attempts[1])
         self.assertEqual(len(turns), 3)
@@ -416,7 +416,7 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
                 extra_handlers={"search_web": empty_search},
             )
 
-        self.assertEqual(result, "لم أعثر على نتائج بعد محاولتين؛ لا أستطيع تأكيد الحالة الحالية.")
+        self.assertEqual(result, "تعذر الوصول إلى مصدر قابل للفحص بعد محاولتي بحث بعبارتين مختلفتين؛ لذلك لا أستطيع تأكيد المعلومة.")
         self.assertEqual(len(turns), 3)
 
     def test_agent_replaces_oversized_tool_output_with_explicit_limit_error(self):
