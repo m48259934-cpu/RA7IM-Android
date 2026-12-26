@@ -156,6 +156,18 @@ def requires_fresh_web_search(messages):
     return any(re.search(pattern, text, re.I) for pattern in _FRESH_INFO_PATTERNS)
 
 
+def requires_multiple_web_searches(messages):
+    """Require separate search queries for explicit, current multi-subject comparisons."""
+    text = re.sub(r"\\s+", " ", latest_user_text(messages)).strip()
+    if not text or not requires_fresh_web_search(messages):
+        return False
+    patterns = (
+        r"\\bcompare\\b.{0,180}\\b(?:and|versus|vs\\.?|with)\\b",
+        r"(?:قارن|مقارنة)\\s+(?:بين|ما بين).{1,180}(?:و|مقابل)",
+    )
+    return any(re.search(pattern, text, re.I) for pattern in patterns)
+
+
 def response_token_budget(messages):
     """Choose a bounded output-token ceiling; never a hidden reasoning setting."""
     complexity = classify_request_complexity(messages)
