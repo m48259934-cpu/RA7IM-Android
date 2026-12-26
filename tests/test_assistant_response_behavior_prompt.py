@@ -35,6 +35,24 @@ class AssistantResponseBehaviorPromptTests(unittest.TestCase):
         self.assertIn("اسأل سؤالًا واحدًا فقط", SYSTEM_PROMPT)
         self.assertIn("نثرًا طبيعيًا بدل القوائم النقطية", SYSTEM_PROMPT)
 
+    def test_conversational_format_is_contextual_not_a_forced_list_template(self):
+        # A simple conversational turn should remain prose, not a report template.
+        self.assertIn("لا تحوّل كل رد إلى تقرير", SYSTEM_PROMPT)
+        self.assertIn("لا تضف عنوانًا أو ملخصًا أو مقدمة أو خاتمة شكلية إلى سؤال بسيط", SYSTEM_PROMPT)
+        self.assertIn("لا تبدأ كل إجابة بقائمة", SYSTEM_PROMPT)
+        self.assertIn("لا تستخدم التعداد النقطي أو الرقمي لمجرد تقسيم جملة", SYSTEM_PROMPT)
+
+        # Lists and headings remain available when they genuinely improve structure.
+        self.assertIn("خطوات متعددة", SYSTEM_PROMPT)
+        self.assertIn("مقارنة بين خيارات", SYSTEM_PROMPT)
+        self.assertIn("عناوين فرعية عند الحاجة الفعلية", SYSTEM_PROMPT)
+        self.assertIn("لا تختصر على حساب اكتمال الإجابة", SYSTEM_PROMPT)
+        self.assertIn("إذا طلب المستخدم تقريرًا أو قائمة أو تنسيقًا محددًا، التزم به", SYSTEM_PROMPT)
+
+        # Follow-up turns should continue naturally without redundant recaps.
+        self.assertIn("لا تعِد سرد ما يعرفه المستخدم", SYSTEM_PROMPT)
+        self.assertIn("رد محادثي للسؤال البسيط، فقرات تفسيرية للشرح", SYSTEM_PROMPT)
+
     def test_clarification_is_essential_context_aware_and_one_requirement_at_a_time(self):
         self.assertIn("تمنع تنفيذ الطلب أو تغيّر نتيجته جوهريًا", SYSTEM_PROMPT)
         self.assertIn("عن معلومة واحدة فقط", SYSTEM_PROMPT)
