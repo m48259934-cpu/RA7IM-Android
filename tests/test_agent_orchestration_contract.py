@@ -875,5 +875,67 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 4)
 
 
+    def test_search_results_without_inspectable_urls_do_not_count_as_coverage(self):
+        turns = []
+        queries = []
+        opened = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("no-url-search", "search_web", {"query": "latest official update"})
+                ]}
+            if len(turns) == 2:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "رابط مصدر قابلًا للفتح والتحقق" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("usable-url-search", "search_web", {"query": "official update source"})
+                ]}
+            if len(turns) == 3:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("open-usable-source", "open_web_page", {"url": "https://official.example/update"})
+                ]}
+            return {"role": "assistant", "content": "تحققت من المصدر القابل للفتح."}
+
+        def search(query, limit=5):
+            queries.append(query)
+            if len(queries) == 1:
+                return {
+                    "ok": True, "query": query, "count": 1,
+                    "results": [{"title": "Snippet only", "snippet": "No source URL"}],
+                }
+            return {
+                "ok": True, "query": query, "count": 1,
+                "results": [{
+                    "title": "Official update",
+                    "url": "https://official.example/update",
+                    "snippet": "Official source result",
+                }],
+            }
+
+        def open_page(url):
+            opened.append(url)
+            return {
+                "ok": True, "url": url, "title": "Official update",
+                "content": "Official update details.",
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ما آخر تحديث رسمي اليوم؟"}],
+                extra_handlers={"search_web": search, "open_web_page": open_page},
+            )
+
+        self.assertEqual(answer, "تحققت من المصدر القابل للفتح.")
+        self.assertEqual(queries, ["latest official update", "official update source"])
+        self.assertEqual(opened, ["https://official.example/update"])
+        self.assertEqual(len(turns), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
