@@ -817,5 +817,63 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 4)
 
 
+    def test_open_web_page_must_use_url_returned_by_successful_search(self):
+        turns = []
+        opened = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("provenance-search", "search_web", {"query": "latest official announcement"})
+                ]}
+            if len(turns) == 2:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("unverified-open", "open_web_page", {"url": "https://unrelated.example/fabricated"})
+                ]}
+            if len(turns) == 3:
+                tool_messages = [item for item in messages if item.get("role") == "tool"]
+                rejected = json.loads(tool_messages[-1]["content"])
+                self.assertFalse(rejected["ok"])
+                self.assertIn("لم تظهر ضمن نتائج بحث ناجح", rejected["error"])
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "استخدم open_web_page" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("verified-open", "open_web_page", {"url": "https://official.example/announcement"})
+                ]}
+            return {"role": "assistant", "content": "راجعت المصدر الذي أعاده البحث."}
+
+        def open_page(url):
+            opened.append(url)
+            return {
+                "ok": True, "url": url, "title": "Official announcement",
+                "content": "The official announcement confirms the update.",
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ما آخر إعلان رسمي اليوم؟"}],
+                extra_handlers={
+                    "search_web": lambda query, limit=5: {
+                        "ok": True, "query": query, "count": 1,
+                        "results": [{
+                            "title": "Official announcement",
+                            "url": "https://official.example/announcement",
+                            "snippet": "Latest official update",
+                        }],
+                    },
+                    "open_web_page": open_page,
+                },
+            )
+
+        self.assertEqual(answer, "راجعت المصدر الذي أعاده البحث.")
+        self.assertEqual(opened, ["https://official.example/announcement"])
+        self.assertEqual(len(turns), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
