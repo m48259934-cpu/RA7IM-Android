@@ -285,6 +285,87 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
 
 
 
+    def test_agent_retries_failed_fresh_search_before_answering(self):
+        turns = []
+        attempts = []
+
+        def failing_search(query, limit=5):
+            attempts.append(query)
+            raise RuntimeError("search provider unavailable")
+
+        def fake_model(endpoint, key, model, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "قد تكون المعلومة كذا."}
+            if len(turns) == 2:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "محاولة بحث ثانية" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("retry-search", "different official current source query")
+                ]}
+            self.assertEqual(len(attempts), 2)
+            return {"role": "assistant", "content": "فشل البحث مرتين؛ لم أتمكن من التحقق."}
+
+        with patch("tool.agent._call_model_stream", side_effect=fake_model):
+            result = run_agent(
+                "https://provider.example/v1/chat/completions",
+                "", "test-model",
+                [{"role": "user", "content": "ما أحدث إصدار رسمي حاليًا؟"}],
+                extra_handlers={"search_web": failing_search},
+            )
+
+        self.assertEqual(result, "فشل البحث مرتين؛ لم أتمكن من التحقق.")
+        self.assertEqual(len(attempts), 2)
+        self.assertNotEqual(attempts[0], attempts[1])
+        self.assertEqual(len(turns), 3)
+
+    def test_agent_retries_search_results_without_inspectable_urls(self):
+        turns = []
+        attempts = []
+
+        def snippet_only_search(query, limit=5):
+            attempts.append(query)
+            return {
+                "ok": True,
+                "query": query,
+                "count": 1,
+                "results": [{"title": "Recent result", "snippet": "Snippet without source URL"}],
+            }
+
+        def fake_model(endpoint, key, model, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("snippet-search", "latest official status")
+                ]}
+            if len(turns) == 2:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "مصدرًا قابلًا للفحص" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("snippet-retry", "latest official status primary source")
+                ]}
+            self.assertEqual(len(attempts), 2)
+            return {"role": "assistant", "content": "لم توفر المحاولتان رابط مصدر يمكن فحصه."}
+
+        with patch("tool.agent._call_model_stream", side_effect=fake_model):
+            result = run_agent(
+                "https://provider.example/v1/chat/completions",
+                "", "test-model",
+                [{"role": "user", "content": "ما آخر حالة رسمية اليوم؟"}],
+                extra_handlers={"search_web": snippet_only_search},
+            )
+
+        self.assertEqual(result, "لم توفر المحاولتان رابط مصدر يمكن فحصه.")
+        self.assertEqual(len(attempts), 2)
+        self.assertNotEqual(attempts[0], attempts[1])
+        self.assertEqual(len(turns), 3)
+
     def test_agent_does_not_treat_empty_search_results_as_verified_evidence(self):
         turns = []
 
