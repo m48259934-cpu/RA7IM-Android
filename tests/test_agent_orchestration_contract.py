@@ -1043,7 +1043,7 @@ class AgentOrchestrationContractTests(unittest.TestCase):
             if len(turns) == 2:
                 self.assertTrue(any(
                     item.get("role") == "user"
-                    and "رابط مصدر قابلًا للفتح والتحقق" in item.get("content", "")
+                    and "محاولة بحث ثانية" in item.get("content", "")
                     for item in messages
                 ))
                 return {"role": "assistant", "content": "", "tool_calls": [
