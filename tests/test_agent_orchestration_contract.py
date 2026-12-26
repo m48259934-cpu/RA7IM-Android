@@ -1157,5 +1157,61 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 4)
 
 
+    def test_two_failed_source_reads_stop_with_an_unverified_answer(self):
+        turns = []
+        opened = []
+
+        def search(query, limit=5):
+            return {
+                "ok": True,
+                "query": query,
+                "count": 2,
+                "results": [
+                    {"title": "Source one", "url": "https://one.example/news", "snippet": "Result one"},
+                    {"title": "Source two", "url": "https://two.example/news", "snippet": "Result two"},
+                ],
+            }
+
+        def open_page(url):
+            opened.append(url)
+            return {"ok": False, "url": url, "error": "page content unavailable"}
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("failed-coverage-search", "search_web", {"query": "latest official news"})
+                ]}
+            if len(turns) == 2:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("failed-source-one", "open_web_page", {"url": "https://one.example/news"})
+                ]}
+            if len(turns) == 3:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "رابط مختلف" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("failed-source-two", "open_web_page", {"url": "https://two.example/news"})
+                ]}
+            self.fail("The agent must stop before asking the model for an unverified answer.")
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ما آخر خبر رسمي اليوم؟"}],
+                extra_handlers={"search_web": search, "open_web_page": open_page},
+            )
+
+        self.assertIn("تعذر التحقق", answer)
+        self.assertIn("لن أقدّمها", answer)
+        self.assertEqual(opened, [
+            "https://one.example/news",
+            "https://two.example/news",
+        ])
+        self.assertEqual(len(turns), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
