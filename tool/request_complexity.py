@@ -167,7 +167,7 @@ def requires_multiple_web_searches(messages):
         r"(?:أيهما|ايهما)\s+.{1,160}(?:أفضل|افضل|أحسن|احسن)",
         r"(?:الفرق|مقارنة)\s+بين.{1,180}(?:و|مقابل)",
         # Common Arabic wording also omits "بين": "قارن أحدث هاتف A وأحدث هاتف B".
-        r"(?:قارن|مقارنة)\s+.{1,180}(?:\s+و\s+|\s+مقابل\s+)",
+        r"(?:قارن|مقارنة)\s+.{1,180}(?:\s+و\S|\s+مقابل\s+)",
     )
     return any(re.search(pattern, text, re.I) for pattern in patterns)
 
