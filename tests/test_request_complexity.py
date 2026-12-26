@@ -130,5 +130,24 @@ class RequestComplexityTests(unittest.TestCase):
         self.assertEqual(response_token_budget(messages), COMPLEX_RESPONSE_TOKENS)
 
 
+    def test_current_english_comparison_requires_multiple_searches(self):
+        messages = [{"role": "user", "content": "Compare Samsung and iPhone prices today."}]
+        self.assertTrue(requires_fresh_web_search(messages))
+        self.assertTrue(requires_multiple_web_searches(messages))
+
+    def test_current_arabic_comparison_requires_multiple_searches(self):
+        messages = [{"role": "user", "content": "قارن بين سامسونج وآيفون اليوم."}]
+        self.assertTrue(requires_fresh_web_search(messages))
+        self.assertTrue(requires_multiple_web_searches(messages))
+
+    def test_comparison_without_freshness_does_not_force_web_search(self):
+        messages = [{"role": "user", "content": "Compare the history of these two devices."}]
+        self.assertFalse(requires_multiple_web_searches(messages))
+
+    def test_explicit_no_web_overrides_current_comparison(self):
+        messages = [{"role": "user", "content": "Compare Samsung and iPhone prices today without internet."}]
+        self.assertFalse(requires_fresh_web_search(messages))
+        self.assertFalse(requires_multiple_web_searches(messages))
+
 if __name__ == "__main__":
     unittest.main()
