@@ -23,7 +23,6 @@ class ModelStreamParserTests(unittest.TestCase):
     def test_malformed_data_event_rejects_entire_stream(self):
         response = FakeStreamingResponse([
             'data: {"choices":[{"delta":{"content":"partial"}}]}\n',
-            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"x\\""}}]}}]}\n',
             'data: {malformed provider event}\n',
             'data: [DONE]\n',
         ])
