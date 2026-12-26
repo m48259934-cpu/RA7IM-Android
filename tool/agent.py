@@ -565,7 +565,9 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
     must_run_multiple_web_searches = requires_multiple_web_searches(messages)
     web_search_returned_sources = False
     discovered_web_source_urls = set()
+    attempted_web_source_urls = set()
     web_source_open_attempted = False
+    web_source_open_succeeded = False
     must_search_fresh_information = requires_fresh_web_search(messages)
     if required_document_ids is None:
         required_document_ids = []
@@ -687,7 +689,8 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
             if (
                 must_search_fresh_information
                 and web_search_returned_sources
-                and not web_source_open_attempted
+                and not web_source_open_succeeded
+                and len(attempted_web_source_urls) < 2
             ):
                 history.append({
                     "role": "assistant",
@@ -696,10 +699,12 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 history.append({
                     "role": "user",
                     "content": (
-                        "وجد البحث مصادر، فلا تنه الإجابة اعتمادًا على مقتطفاتها فقط. "
-                        "استخدم open_web_page لقراءة مصدر مناسب واحد على الأقل، "
-                        "ثم اربط ادعاءك بالنص الذي قرأته. إذا تعذر فتح المصدر فاذكر "
-                        "ذلك ولا تصف المعلومة بأنها متحققة."
+                        "لم تنجح قراءة أي صفحة مصدر حتى الآن. لا تعتبر مجرد محاولة "
+                        "فتح الصفحة تحققًا. جرّب open_web_page على رابط مختلف من "
+                        "نتائج البحث لم يُفتح سابقًا. إذا لم يوجد رابط آخر، أجرِ "
+                        "بحثًا إضافيًا للحصول على مصدر بديل. لا تذكر أن المعلومة "
+                        "متحققة إلا بعد استلام محتوى صفحة بنجاح؛ وإذا فشلت محاولتان "
+                        "فصرّح بتعذر التحقق ولا تخمّن."
                     ),
                 })
                 continue
@@ -883,9 +888,17 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                             "لا يمكن اعتبار الصفحة مصدرًا للتحقق لأنها لم تظهر "
                             "ضمن نتائج بحث ناجح في هذه الجلسة."
                         )
-                    # Count only attempts to inspect a URL actually returned by search.
+                    # Track provenance and attempts separately from successful reads.
                     web_source_open_attempted = True
+                    attempted_web_source_urls.add(source_url)
                 result = dispatch_tool(name, arguments, handlers)
+                if name == "open_web_page" and isinstance(result, dict):
+                    page_content = result.get("content")
+                    web_source_open_succeeded = (
+                        result.get("ok") is True
+                        and isinstance(page_content, str)
+                        and bool(page_content.strip())
+                    )
                 if name == "search_web" and isinstance(result, dict):
                     items = result.get("results")
                     usable_source_urls = {
