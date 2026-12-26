@@ -338,8 +338,9 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(searches, ["latest official AI regulation update"])
         self.assertEqual(len(turns), 4)
 
-    def test_fresh_search_source_open_failure_is_visible_before_final_answer(self):
+    def test_fresh_search_source_open_failure_is_retried_on_an_alternate_source(self):
         turns = []
+        opened = []
 
         def model(endpoint, key, name, messages, **kwargs):
             turns.append(messages)
@@ -353,14 +354,38 @@ class AgentOrchestrationContractTests(unittest.TestCase):
                         "url": "https://example.org/policy"
                     })
                 ]}
+            if len(turns) == 3:
+                tool_messages = [item for item in messages if item.get("role") == "tool"]
+                self.assertEqual(len(tool_messages), 2)
+                failed_open = json.loads(tool_messages[-1]["content"])
+                self.assertFalse(failed_open["ok"])
+                self.assertIn("page unavailable", failed_open["error"])
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "رابط مختلف" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("open-source-alternate", "open_web_page", {
+                        "url": "https://example.org/policy-details"
+                    })
+                ]}
             tool_messages = [item for item in messages if item.get("role") == "tool"]
-            self.assertEqual(len(tool_messages), 2)
-            opened = json.loads(tool_messages[-1]["content"])
-            self.assertFalse(opened["ok"])
-            self.assertIn("page unavailable", opened["error"])
+            successful_open = json.loads(tool_messages[-1]["content"])
+            self.assertTrue(successful_open["ok"])
+            self.assertIn("Policy details", successful_open["result"]["content"])
             return {
                 "role": "assistant",
-                "content": "تعذر فتح المصدر؛ لا أستطيع تأكيد المعلومة.",
+                "content": "راجعت صفحة المصدر البديلة وتأكدت من التفاصيل.",
+            }
+
+        def open_page(url):
+            opened.append(url)
+            if url.endswith("/policy"):
+                raise RuntimeError("page unavailable")
+            return {
+                "ok": True, "url": url, "title": "Policy details",
+                "content": "Policy details from the official page.",
             }
 
         with patch("tool.agent._call_model_stream", side_effect=model):
@@ -369,21 +394,24 @@ class AgentOrchestrationContractTests(unittest.TestCase):
                 [{"role": "user", "content": "ما آخر سياسة منشورة اليوم؟"}],
                 extra_handlers={
                     "search_web": lambda query, limit=5: {
-                        "ok": True, "query": query, "count": 1,
-                        "results": [{
-                            "title": "Policy", "url": "https://example.org/policy",
-                            "snippet": "Recent policy",
-                        }],
+                        "ok": True, "query": query, "count": 2,
+                        "results": [
+                            {"title": "Policy", "url": "https://example.org/policy",
+                             "snippet": "Recent policy"},
+                            {"title": "Policy details", "url": "https://example.org/policy-details",
+                             "snippet": "Official details"},
+                        ],
                     },
-                    "open_web_page": lambda url: (_ for _ in ()).throw(
-                        RuntimeError("page unavailable")
-                    ),
+                    "open_web_page": open_page,
                 },
             )
 
-        self.assertIn("لا أستطيع تأكيد", answer)
-        self.assertEqual(len(turns), 3)
-
+        self.assertIn("تأكدت من التفاصيل", answer)
+        self.assertEqual(opened, [
+            "https://example.org/policy",
+            "https://example.org/policy-details",
+        ])
+        self.assertEqual(len(turns), 4)
 
     def test_tool_failure_is_returned_to_model_as_failure_not_success(self):
         turns = []
