@@ -527,7 +527,9 @@ class AgentOrchestrationContractTests(unittest.TestCase):
             "https://example.org/first",
             "https://example.org/second",
         ])
-        self.assertEqual(len(turns), 4)
+        # Search + two failed source reads are terminal; no model turn may
+        # be requested to fabricate an answer after verification has failed.
+        self.assertEqual(len(turns), 3)
 
 
     def test_tool_failure_is_returned_to_model_as_failure_not_success(self):
