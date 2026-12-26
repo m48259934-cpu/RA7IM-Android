@@ -560,6 +560,8 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
     task_cards = []
     handlers = extra_handlers or {}
     web_search_attempted = False
+    distinct_web_search_queries = set()
+    must_run_multiple_web_searches = requires_multiple_web_searches(messages)
     web_search_returned_sources = False
     web_source_open_attempted = False
     must_search_fresh_information = requires_fresh_web_search(messages)
@@ -640,6 +642,24 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                         "يتعلق بمعلومة متغيرة أو راهنة. استخدم search_web مرة واحدة "
                         "على الأقل للحصول على أدلة حديثة. إذا فشل البحث أو لم يقدم "
                         "مصادر كافية، صرّح بهذا القيد ولا تخمّن."
+                    ),
+                })
+                continue
+            if (
+                must_run_multiple_web_searches
+                and len(distinct_web_search_queries) < 2
+            ):
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "طلب المستخدم مقارنة عدة موضوعات حديثة. لم تنفذ بعد "
+                        "عمليتي بحث مستقلتين على الأقل بعبارتي بحث مختلفتين. "
+                        "نفّذ بحثًا منفصلًا لكل طرف قبل المقارنة، ولا تكرر "
+                        "العبارة نفسها أو تعتبر نتائج بحث واحد تغطية للطرفين."
                     ),
                 })
                 continue
@@ -828,6 +848,9 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
 
                 if name == "search_web":
                     web_search_attempted = True
+                    query = arguments.get("query")
+                    if isinstance(query, str) and query.strip():
+                        distinct_web_search_queries.add(re.sub(r"\\s+", " ", query).strip().casefold())
                 if name == "open_web_page":
                     web_source_open_attempted = True
                 result = dispatch_tool(name, arguments, handlers)
