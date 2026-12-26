@@ -18,16 +18,19 @@ _COMPLEXITY_PATTERNS = (
 )
 _CODE_PATTERN = re.compile(r"(^\s{0,3}(```|~~~)|\b(def |class |import |SELECT |CREATE TABLE|function ))", re.I | re.M)
 
-# Remove only explicitly negated Arabic actions. A later positive action in
-# the same sentence remains available to the complexity classifier.
-_ARABIC_NEGATED_ACTION = re.compile(
-    r"(?:لا|ليس|لن|ما)\s*"
-    r"(?:(?:أريدك|اريدك|أريد|اريد|تريد|ترغب)\s*(?:أن\s*)?)?"
-    r"(?:أن\s*)?"
-    r"(?:ت|ن)?"
+# Remove explicitly negated Arabic action chains. Coordinated verbs inherit
+# the negation ("لا أريدك أن تحلل أو تقارن") until a contrast such as "لكن".
+_ARABIC_ACTION = (
     r"(?:حلل|حلّل|تحلل|تحلّل|قارن|تقارن|قيّم|تقيّم|قيم|تصمم|صمّم|"
     r"تنفذ|نفذ|تنفّذ|نفّذ|تبرمج|برمج|تراجع|راجع|تدقق|دقق|"
     r"تبحث|ابحث|تشرح|اشرح|تكتب|اكتب|تخطط|خطط)"
+)
+_ARABIC_NEGATED_ACTION = re.compile(
+    r"(?:^|(?<=[\\s؛،]))(?:و)?(?:لا|ليس|لن|ما)\\s*"
+    r"(?:(?:أريدك|اريدك|أريد|اريد|تريد|ترغب)\\s*(?:أن\\s*)?)?"
+    r"(?:أن\\s*)?(?:" + _ARABIC_ACTION + r")"
+    r"(?:\\s+(?:أو|و)\\s*(?:" + _ARABIC_ACTION + r"))*"
+    r"(?=\\s*(?:لكن|ولكن|بل|؛|[.!؟]|$)|\\s)"
 )
 
 
