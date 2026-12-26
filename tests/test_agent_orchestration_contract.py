@@ -1277,5 +1277,109 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 3)
 
 
+    def test_failed_source_read_triggers_alternative_search_when_no_other_result_exists(self):
+        turns = []
+        queries = []
+        opened = []
+
+        def search(query, limit=5):
+            queries.append(query)
+            if len(queries) == 1:
+                return {
+                    "ok": True, "query": query, "count": 1,
+                    "results": [{
+                        "title": "Primary update",
+                        "url": "https://primary.example/update",
+                        "snippet": "Primary result",
+                    }],
+                }
+            return {
+                "ok": True, "query": query, "count": 1,
+                "results": [{
+                    "title": "Alternative official update",
+                    "url": "https://alternative.example/update",
+                    "snippet": "Alternative result",
+                }],
+            }
+
+        def open_page(url):
+            opened.append(url)
+            if url == "https://primary.example/update":
+                return {"ok": False, "url": url, "error": "primary page unavailable"}
+            return {
+                "ok": True, "url": url, "title": "Alternative official update",
+                "content": "The alternative official source confirms the update.",
+            }
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("primary-search-only", "search_web", {
+                        "query": "latest official update"
+                    })
+                ]}
+            if len(turns) == 2:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("primary-open-fails", "open_web_page", {
+                        "url": "https://primary.example/update"
+                    })
+                ]}
+            if len(turns) == 3:
+                tool_messages = [item for item in messages if item.get("role") == "tool"]
+                failed = json.loads(tool_messages[-1]["content"])
+                self.assertFalse(failed["ok"])
+                self.assertIn("primary page unavailable", failed["error"])
+                guidance = "\\n".join(
+                    item.get("content", "") for item in messages
+                    if item.get("role") == "user"
+                )
+                self.assertIn("مصدر بديل", guidance)
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("alternative-search-after-open-failure", "search_web", {
+                        "query": "official update alternative source"
+                    })
+                ]}
+            if len(turns) == 4:
+                tool_messages = [item for item in messages if item.get("role") == "tool"]
+                second_search = [
+                    item for item in tool_messages
+                    if item.get("tool_call_id") == "alternative-search-after-open-failure"
+                ]
+                self.assertEqual(len(second_search), 1)
+                self.assertTrue(json.loads(second_search[0]["content"])["ok"])
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("open-newly-discovered-alternative", "open_web_page", {
+                        "url": "https://alternative.example/update"
+                    })
+                ]}
+            tool_messages = [item for item in messages if item.get("role") == "tool"]
+            successful = json.loads(tool_messages[-1]["content"])
+            self.assertTrue(successful["ok"])
+            self.assertIn("confirms the update", successful["result"]["content"])
+            return {
+                "role": "assistant",
+                "content": "فشل المصدر الأول، فبحثت عن مصدر بديل وفتحته وتحققت من محتواه.",
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "تحقق من آخر تحديث رسمي منشور اليوم."}],
+                extra_handlers={"search_web": search, "open_web_page": open_page},
+            )
+
+        self.assertIn("مصدر بديل", answer)
+        self.assertEqual(queries, [
+            "latest official update",
+            "official update alternative source",
+        ])
+        self.assertEqual(opened, [
+            "https://primary.example/update",
+            "https://alternative.example/update",
+        ])
+        self.assertEqual(len(turns), 5)
+
+
 if __name__ == "__main__":
     unittest.main()
