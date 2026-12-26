@@ -648,6 +648,25 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 })
                 continue
             if (
+                must_search_fresh_information
+                and web_search_attempted
+                and not web_search_returned_sources
+            ):
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "محاولة البحث لم تُرجع رابط مصدر قابلًا للفتح والتحقق. "
+                        "لا تعتمد على مقتطفات أو نتائج بلا URL؛ أعد البحث بعبارة "
+                        "أدق أو بمصدر رسمي. إذا لم تجد رابطًا صالحًا بعد المحاولة "
+                        "الإضافية، صرّح بوضوح أن التحقق تعذر ولا تخمّن."
+                    ),
+                })
+                continue
+            if (
                 must_run_multiple_web_searches
                 and len(distinct_web_search_queries) < 2
             ):
