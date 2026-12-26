@@ -1049,6 +1049,46 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                             "مصدرًا أو اقترح متابعة البحث إذا كان ذلك مفيدًا."
                         ),
                     })
+            if name == "search_web":
+                # Feed an explicit orchestration constraint back immediately after
+                # each search result. Waiting for a no-tool model turn lets the
+                # model finish prematurely before the coverage guard can act.
+                if must_run_multiple_web_searches and len(distinct_web_search_queries) < 2:
+                    history.append({
+                        "role": "user",
+                        "content": (
+                            "طلب المستخدم مقارنة موضوعات حديثة. لم تكتمل التغطية بعد: "
+                            "نفّذ عمليتي بحث مستقلتين على الأقل بعبارتي بحث مختلفتين "
+                            "وأعد البحث إذا كانت النتيجة فارغة أو فاشلة. لا تعتبر "
+                            "البحث الفاشل أو المكرر دليلًا ولا تبدأ المقارنة بعد."
+                        ),
+                    })
+                elif (
+                    must_search_fresh_information
+                    and web_search_attempted
+                    and not web_search_returned_sources
+                    and web_search_attempt_count < 2
+                ):
+                    history.append({
+                        "role": "user",
+                        "content": (
+                            "لم يوفر البحث رابطًا صالحًا قابلًا للفحص. أعد البحث "
+                            "بعبارة مختلفة أو بمصدر رسمي؛ لا تخمّن ولا تدّعِ التحقق."
+                        ),
+                    })
+                elif (
+                    must_search_fresh_information
+                    and web_search_returned_sources
+                    and not web_source_open_succeeded
+                ):
+                    history.append({
+                        "role": "user",
+                        "content": (
+                            "استخدم open_web_page لقراءة محتوى رابط من نتائج البحث "
+                            "الناجح قبل الإجابة. لا تعتبر مقتطف البحث تحققًا."
+                        ),
+                    })
+
             if name == "delegate_to_specialist" and output.get("ok") is True:
                 # Require RAHIM to independently assess the specialist output on
                 # the next model turn; this is an internal orchestration instruction,
