@@ -58,6 +58,97 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 1)
         dispatch.assert_not_called()
 
+    def test_comparison_requires_two_successful_distinct_searches(self):
+        turns = []
+        searches = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("comparison-search-1", "search_web", {"query": "latest Samsung flagship"})
+                ]}
+            if len(turns) == 2:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "عمليتي بحث مستقلتين" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("comparison-search-2", "search_web", {"query": "latest iPhone flagship"})
+                ]}
+            tool_messages = [item for item in messages if item.get("role") == "tool"]
+            self.assertEqual(len(tool_messages), 2)
+            return {"role": "assistant", "content": "هذه مقارنة مبنية على بحثين منفصلين."}
+
+        def search(query, limit=5):
+            searches.append(query)
+            return {
+                "ok": True, "query": query, "count": 1,
+                "results": [{"title": query, "url": "https://example.org/" + str(len(searches)), "snippet": "current result"}],
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "قارن أحدث هاتف Samsung وأحدث iPhone"}],
+                extra_handlers={"search_web": search},
+            )
+
+        self.assertIn("بحثين منفصلين", answer)
+        self.assertEqual(searches, ["latest Samsung flagship", "latest iPhone flagship"])
+        self.assertEqual(len(turns), 3)
+
+    def test_failed_or_empty_search_does_not_count_toward_comparison_coverage(self):
+        turns = []
+        searches = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("comparison-empty-1", "search_web", {"query": "latest Samsung flagship"})
+                ]}
+            if len(turns) == 2:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "عمليتي بحث مستقلتين" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("comparison-search-2", "search_web", {"query": "latest iPhone flagship"})
+                ]}
+            if len(turns) == 3:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "عمليتي بحث مستقلتين" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("comparison-search-3", "search_web", {"query": "Samsung flagship latest specs"})
+                ]}
+            return {"role": "assistant", "content": "اكتمل البحث المقارن."}
+
+        def search(query, limit=5):
+            searches.append(query)
+            if len(searches) == 1:
+                return {"ok": True, "query": query, "count": 0, "results": []}
+            return {
+                "ok": True, "query": query, "count": 1,
+                "results": [{"title": query, "url": "https://example.org/" + str(len(searches)), "snippet": "result"}],
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "قارن أحدث هاتف Samsung وأحدث iPhone"}],
+                extra_handlers={"search_web": search},
+            )
+
+        self.assertEqual(answer, "اكتمل البحث المقارن.")
+        self.assertEqual(len(searches), 3)
+        self.assertEqual(len(turns), 4)
+
     def test_time_sensitive_request_cannot_finish_before_web_search(self):
         turns = []
         searches = []
