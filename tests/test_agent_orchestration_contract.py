@@ -135,6 +135,40 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(questions), 1)
         self.assertEqual(questions[0]["question"], "ما اللغة المطلوبة؟")
 
+    def test_clarification_question_cannot_be_batched_with_side_effect_tools(self):
+        turns = []
+        dispatched = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("question-1", "ask_user_question", {
+                        "question": "ما الصيغة التي تريدها؟"
+                    }),
+                    call("write-1", "write_project_file", {
+                        "path": "draft.txt", "content": "must not run"
+                    }),
+                ]}
+            tool_results = [
+                json.loads(item["content"])
+                for item in messages if item.get("role") == "tool"
+            ]
+            self.assertEqual(len(tool_results), 2)
+            self.assertTrue(all(item["ok"] is False for item in tool_results))
+            return {"role": "assistant", "content": "رُفض التنفيذ المختلط."}
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "أنشئ ملفًا لكن اسألني أولًا عن الصيغة."}],
+                extra_handlers={"write_project_file": lambda **kw: dispatched.append(kw)},
+            )
+
+        self.assertEqual(answer, "رُفض التنفيذ المختلط.")
+        self.assertEqual(dispatched, [])
+        self.assertEqual(len(turns), 2)
+
     def test_invalid_tool_batch_is_rejected_before_any_handler_runs(self):
         turns = []
         executed = []
