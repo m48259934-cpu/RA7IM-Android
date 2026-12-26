@@ -269,6 +269,16 @@ ALLOWED_LOCAL_ORIGINS = {
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _write_sse_packet(wfile, packet_text):
+    """Write one SSE packet; return False when the client has disconnected."""
+    try:
+        wfile.write(packet_text.encode("utf-8"))
+        wfile.flush()
+        return True
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+        return False
+
+
 def is_trusted_local_request(host, origin):
     """Allow only requests addressed to this loopback service from its local app origins."""
     if not isinstance(host, str) or host.strip().lower() not in ALLOWED_LOCAL_HOSTS:
@@ -2853,14 +2863,10 @@ class Handler(BaseHTTPRequestHandler):
                     packet_text += "data: " + json.dumps(
                         event, ensure_ascii=False, separators=(",", ":")
                     ) + "\n\n"
-                    try:
-                        self.wfile.write(packet_text.encode("utf-8"))
-                        self.wfile.flush()
-                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
-                        # A lost SSE client must not turn a successfully completed
-                        # agent task into a failed durable session. Keep persisting
-                        # subsequent events so the client can replay them on reconnect.
-                        stream_connected[0] = False
+                    # A lost SSE client must not turn a successfully completed
+                    # agent task into a failed durable session. Keep persisting
+                    # subsequent events so the client can replay them on reconnect.
+                    stream_connected[0] = _write_sse_packet(self.wfile, packet_text)
 
                 try:
                     answer = run_agent(
