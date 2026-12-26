@@ -35,6 +35,15 @@ class AssistantResponseBehaviorPromptTests(unittest.TestCase):
         self.assertIn("اسأل سؤالًا واحدًا فقط", SYSTEM_PROMPT)
         self.assertIn("نثرًا طبيعيًا بدل القوائم النقطية", SYSTEM_PROMPT)
 
+    def test_clarification_is_essential_context_aware_and_one_requirement_at_a_time(self):
+        self.assertIn("تمنع تنفيذ الطلب أو تغيّر نتيجته جوهريًا", SYSTEM_PROMPT)
+        self.assertIn("عن معلومة واحدة فقط", SYSTEM_PROMPT)
+        self.assertIn("افحص رسائل المحادثة والمرفقات والملفات المقروءة والمدخلات السابقة", SYSTEM_PROMPT)
+        self.assertIn("لا تسأل عن معلومة موجودة", SYSTEM_PROMPT)
+        self.assertIn("لا تطلب تفاصيل تفضيلية غير ضرورية", SYSTEM_PROMPT)
+        self.assertIn("لا تؤخر التنفيذ بأسئلة احتياطية إذا كانت المعلومات كافية", SYSTEM_PROMPT)
+        self.assertIn("تابع المهمة نفسها", SYSTEM_PROMPT)
+
     def test_copyright_policy_requires_transformative_responses_not_substitutes(self):
         self.assertIn("حقوق النشر", SYSTEM_PROMPT)
         self.assertIn("ملخصًا أو تحليلًا أو إعادة صياغة مستقلة", SYSTEM_PROMPT)
