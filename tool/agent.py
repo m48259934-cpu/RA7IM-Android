@@ -1014,6 +1014,22 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 "tool_call_id": call_id,
                 "content": serialized
             })
+            # A second failed source read is a terminal verification failure.
+            # Stop here instead of asking the model to produce an unsupported answer.
+            if (
+                name == "open_web_page"
+                and output.get("ok") is False
+                and must_search_fresh_information
+                and web_source_open_attempt_count >= 2
+                and not web_source_open_succeeded
+            ):
+                answer = (
+                    "تعذر التحقق من المعلومة عبر قراءة مصدر قابل للفحص بعد "
+                    "محاولتين على رابطين مختلفين. لذلك لن أقدّمها على أنها "
+                    "معلومة مؤكدة؛ يلزم مصدر يمكن الوصول إلى محتواه."
+                )
+                emit({"type": "delta", "text": answer})
+                return {"reply": answer, "task_cards": task_cards} if task_cards else answer
             if name == "search_web" and output.get("ok") is True:
                 search_result = output.get("result")
                 search_items = (
