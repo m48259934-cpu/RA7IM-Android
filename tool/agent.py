@@ -894,7 +894,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 result = dispatch_tool(name, arguments, handlers)
                 if name == "open_web_page" and isinstance(result, dict):
                     page_content = result.get("content")
-                    web_source_open_succeeded = (
+                    web_source_open_succeeded = web_source_open_succeeded or (
                         result.get("ok") is True
                         and isinstance(page_content, str)
                         and bool(page_content.strip())
