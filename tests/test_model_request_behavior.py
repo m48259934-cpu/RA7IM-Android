@@ -114,7 +114,7 @@ class ModelRequestBehaviorTests(unittest.TestCase):
             LOCAL_ENDPOINT, "local-model", messages, [], messages
         )
         self.assertEqual(payload["max_tokens"], STANDARD_RESPONSE_TOKENS)
-        self.assertEqual(payload["reasoning_budget_tokens"], 2048)
+        self.assertEqual(payload["reasoning_budget_tokens"], 8192)
 
     def test_complex_multistep_request_gets_larger_budgets(self):
         messages = [{
