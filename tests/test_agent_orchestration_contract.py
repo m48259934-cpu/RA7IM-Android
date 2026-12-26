@@ -806,7 +806,7 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         with patch("tool.agent._call_model_stream", side_effect=model):
             answer = run_agent(
                 "https://provider.example/v1/chat/completions", "", "model",
-                [{"role": "user", "content": "قارن موضوعين حديثين بالبحث."}],
+                [{"role": "user", "content": "قارن بين أحدث سياسة وأحدث تقنية بالبحث."}],
                 extra_handlers={"search_web": search},
             )
 
