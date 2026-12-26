@@ -291,6 +291,59 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 4)
 
 
+    def test_nonstandard_json_constants_reject_entire_tool_batch(self):
+        turns = []
+        executed = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    {
+                        "id": "numeric-1",
+                        "type": "function",
+                        "function": {
+                            "name": "search_web",
+                            "arguments": '{"query":"valid query"}',
+                        },
+                    },
+                    {
+                        "id": "numeric-2",
+                        "type": "function",
+                        "function": {
+                            "name": "search_web",
+                            "arguments": '{"query":"NaN"}',
+                        },
+                    },
+                ]}
+            results = [
+                json.loads(item["content"])
+                for item in messages if item.get("role") == "tool"
+            ]
+            self.assertEqual(len(results), 2)
+            self.assertTrue(all(item["ok"] is False for item in results))
+            return {"role": "assistant", "content": "رُفضت الدفعة."}
+
+        # Inject the non-standard constant directly into the raw provider payload.
+        original_model = model
+        def provider(endpoint, key, name, messages, **kwargs):
+            response = original_model(endpoint, key, name, messages, **kwargs)
+            if len(turns) == 1:
+                response["tool_calls"][1]["function"]["arguments"] = '{"query":NaN}'
+            return response
+
+        with patch("tool.agent._call_model_stream", side_effect=provider):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ابحث."}],
+                extra_handlers={"search_web": lambda **kw: executed.append(kw)},
+            )
+
+        self.assertEqual(answer, "رُفضت الدفعة.")
+        self.assertEqual(executed, [])
+        self.assertEqual(len(turns), 2)
+
+
     def test_tool_call_budget_stops_before_executing_over_budget_batch(self):
         turns = []
         executed = []
