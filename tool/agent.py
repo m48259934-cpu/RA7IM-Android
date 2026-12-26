@@ -24,6 +24,10 @@ def _open_request(request, timeout):
 
 
 
+def _reject_nonstandard_json_constant(value):
+    raise ValueError("Non-standard JSON numeric constant is not allowed: " + value)
+
+
 def _message_text(content):
     if isinstance(content, str):
         return content
@@ -694,7 +698,10 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
             try:
                 if not isinstance(raw_arguments, str):
                     raise ValueError("Invalid tool arguments")
-                arguments = json.loads(raw_arguments)
+                arguments = json.loads(
+                    raw_arguments,
+                    parse_constant=_reject_nonstandard_json_constant,
+                )
                 validate_tool_arguments(name, arguments)
                 prepared_arguments.append(arguments)
             except Exception as exc:
