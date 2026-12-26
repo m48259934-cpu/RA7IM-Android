@@ -39,6 +39,50 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 1)
         self.assertEqual(dispatched, [])
 
+    def test_time_sensitive_request_cannot_finish_before_web_search(self):
+        turns = []
+        searches = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "إجابة قديمة من الذاكرة."}
+            if len(turns) == 2:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "يتعلق بمعلومة متغيرة أو راهنة" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("fresh-search-1", "search_web", {
+                        "query": "latest official AI regulation update"
+                    })
+                ]}
+            tool_messages = [item for item in messages if item.get("role") == "tool"]
+            self.assertEqual(len(tool_messages), 1)
+            self.assertIn("2026", tool_messages[0]["content"])
+            return {"role": "assistant", "content": "راجعت المصدر الحديث."}
+
+        def search(query, limit=5):
+            searches.append(query)
+            return {
+                "ok": True,
+                "query": query,
+                "count": 1,
+                "results": [{"title": "Official update", "url": "https://example.org/update", "snippet": "2026 update"}],
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ما آخر تحديث اليوم بشأن تنظيم الذكاء الاصطناعي؟"}],
+                extra_handlers={"search_web": search},
+            )
+
+        self.assertEqual(answer, "راجعت المصدر الحديث.")
+        self.assertEqual(searches, ["latest official AI regulation update"])
+        self.assertEqual(len(turns), 3)
+
     def test_tool_failure_is_returned_to_model_as_failure_not_success(self):
         turns = []
 
