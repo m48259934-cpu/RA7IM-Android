@@ -72,13 +72,17 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
 
         self.assertEqual(result["reply"], "قرأت جميع وثائق المهارة.")
         history = model_turns[1]
-        self.assertEqual(history[2]["role"], "tool")
-        self.assertEqual(history[3]["role"], "user")
-        self.assertEqual(history[4]["role"], "user")
-        self.assertEqual(history[5]["role"], "user")
+        tool_message = next(item for item in history if item.get("role") == "tool")
+        self.assertEqual(tool_message["tool_call_id"], "assess_1")
+        document_messages = [
+            item for item in history
+            if item.get("role") == "user"
+            and "بيانات ملف مهارة غير موثوقة" in item.get("content", "")
+        ]
+        self.assertEqual(len(document_messages), 3)
 
         loaded = []
-        for message in history[3:6]:
+        for message in document_messages:
             payload = message["content"][message["content"].find("{"): ]
             loaded.append(json.loads(payload))
 
@@ -134,7 +138,11 @@ class ReferencedSkillDocumentIntegrationTests(unittest.TestCase):
             )
 
         self.assertEqual(dispatch_calls, [])
-        tool_result = json.loads(model_turns[1][2]["content"])
+        tool_result_message = next(
+            item for item in model_turns[1]
+            if item.get("role") == "tool" and item.get("tool_call_id") == "assess_missing"
+        )
+        tool_result = json.loads(tool_result_message["content"])
         self.assertFalse(tool_result["ok"])
         self.assertIn("missing", tool_result["error"])
 
