@@ -131,8 +131,16 @@ _FRESH_INFO_PATTERNS = (
     r"(حالي(?:اً|ا)?|الآن|اليوم|هذه الليلة|هذا الأسبوع|هذا الشهر|هذا العام|آخر تحديث|أحدث|الجديد|مؤخرًا|مؤخرا|مباشر|عاجل|سعر|الأسعار|تكلفة|سعر الصرف|الطقس|حالة الطقس|توقعات|جدول|مواعيد|متاح|التوفر|إصدار|نسخة|تحديث|إطلاق|انتخابات|استطلاع|أخبار|قانون|تشريع|لائحة|رئيس|وزير|المدير التنفيذي)",
 )
 _NO_WEB_PATTERNS = (
-    r"\b(without (?:the )?internet|no web|don't search|do not search|offline only)\b",
+    r"\b(without (?:the )?internet|no web|don't (?:search|use the web|use internet)|do not (?:search|use the web|use internet)|offline only)\b",
     r"(?:^|[.!؟؛،]\s*|\s)(?:(?:أجب|أجيبي|رد|جاوب|أجبني)\s*)?(?:بدون (?:إنترنت|انترنت|الإنترنت|الانترنت)|لا تبحث في الويب|لا تستخدم الإنترنت|دون اتصال)(?:[.!؟؛،]|$|\s)",
+)
+
+
+_HISTORICAL_CONTEXT_PATTERNS = (
+    r"\b(?:in|during|by|before|after)\s+(?:the year\s+)?(?:1[0-9]{3}|20[0-2][0-9])\b",
+    r"(?:عام|سنة|في عام|في سنة|خلال عام|خلال سنة)\s*(?:1[0-9]{3}|20[0-2][0-9])",
+    r"\b(?:historically|history of|former|past)\b",
+    r"(?:تاريخيًا|تاريخيا|سابقًا|سابقا|في الماضي|التاريخية)",
 )
 
 
@@ -142,6 +150,8 @@ def requires_fresh_web_search(messages):
     if not text:
         return False
     if any(re.search(pattern, text, re.I) for pattern in _NO_WEB_PATTERNS):
+        return False
+    if any(re.search(pattern, text, re.I) for pattern in _HISTORICAL_CONTEXT_PATTERNS):
         return False
     return any(re.search(pattern, text, re.I) for pattern in _FRESH_INFO_PATTERNS)
 
