@@ -5,7 +5,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from .registry import TOOL_SCHEMAS, dispatch_tool, validate_tool_arguments
-from .request_complexity import adaptive_execution_policy, response_token_budget
+from .request_complexity import adaptive_execution_policy, requires_fresh_web_search, response_token_budget
 
 MAX_ROUNDS = 25
 MAX_TOOL_CALLS = 64
@@ -559,6 +559,8 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
     tool_calls_used = 0
     task_cards = []
     handlers = extra_handlers or {}
+    web_search_attempted = False
+    must_search_fresh_information = requires_fresh_web_search(messages)
     if required_document_ids is None:
         required_document_ids = []
     if (
@@ -621,6 +623,21 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                         "من offset المحدد، ثم تابع next_offset حتى eof=true. "
                         "لا تلخص ولا تستنتج من معاينة جزئية. المرفقات المتبقية: "
                         + json.dumps(offsets, ensure_ascii=False)
+                    ),
+                })
+                continue
+            if must_search_fresh_information and not web_search_attempted:
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "لا تجب اعتمادًا على المعرفة المخزنة وحدها؛ طلب المستخدم "
+                        "يتعلق بمعلومة متغيرة أو راهنة. استخدم search_web مرة واحدة "
+                        "على الأقل للحصول على أدلة حديثة. إذا فشل البحث أو لم يقدم "
+                        "مصادر كافية، صرّح بهذا القيد ولا تخمّن."
                     ),
                 })
                 continue
@@ -788,6 +805,8 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     skill_documents = _read_skill_document_bundle(reader, skill_id)
                     pending_skill_documents.extend(skill_documents)
 
+                if name == "search_web":
+                    web_search_attempted = True
                 result = dispatch_tool(name, arguments, handlers)
                 if name == "read_uploaded_document" and required_document_reads:
                     _accept_required_document_chunk(required_document_reads, result)
