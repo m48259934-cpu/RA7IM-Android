@@ -155,6 +155,11 @@ class AgentOrchestrationContractTests(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertEqual(result["result"]["count"], 0)
             self.assertEqual(result["result"]["results"], [])
+            self.assertTrue(any(
+                item.get("role") == "user"
+                and "هذه نتيجة بلا دليل" in item.get("content", "")
+                for item in messages
+            ))
             return {
                 "role": "assistant",
                 "content": "لم يُعثر على نتائج؛ لا أستطيع تأكيد الادعاء من البحث.",
