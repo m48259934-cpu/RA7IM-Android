@@ -3,6 +3,7 @@ import unittest
 from tool.agent import _model_request_payload
 from tool.request_complexity import (
     adaptive_execution_policy,
+    requires_fresh_web_search,
     COMPLEX_RESPONSE_TOKENS,
     MIN_RESPONSE_TOKENS,
     STANDARD_RESPONSE_TOKENS,
@@ -14,6 +15,22 @@ REMOTE_ENDPOINT = "https://api.example.test/v1/chat/completions"
 
 
 class ModelRequestBehaviorTests(unittest.TestCase):
+
+    def test_freshness_guard_detects_time_sensitive_requests(self):
+        cases = (
+            ("ما آخر أخبار الذكاء الاصطناعي اليوم؟", True),
+            ("What is the latest Python release?", True),
+            ("كم سعر صرف اليورو الآن؟", True),
+            ("اشرح مفهوم الحوسبة السحابية", False),
+            ("ما عاصمة الجزائر؟", False),
+            ("ما أحدث إصدار؟ أجب بدون إنترنت", False),
+        )
+        for request, expected in cases:
+            with self.subTest(request=request):
+                self.assertEqual(
+                    requires_fresh_web_search([{"role": "user", "content": request}]),
+                    expected,
+                )
 
     def test_adaptive_policy_selects_direct_focused_and_multistep_modes(self):
         cases = (
