@@ -691,6 +691,19 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 must_search_fresh_information
                 and web_search_returned_sources
                 and not web_source_open_succeeded
+                and web_source_open_attempt_count >= 2
+            ):
+                answer = (
+                    "تعذر التحقق من المعلومة عبر قراءة مصدر قابل للفحص بعد "
+                    "محاولتين على رابطين مختلفين. لذلك لن أقدّمها على أنها "
+                    "معلومة مؤكدة؛ يلزم مصدر يمكن الوصول إلى محتواه."
+                )
+                emit({"type": "delta", "text": answer})
+                return {"reply": answer, "task_cards": task_cards} if task_cards else answer
+            if (
+                must_search_fresh_information
+                and web_search_returned_sources
+                and not web_source_open_succeeded
                 and web_source_open_attempt_count < 2
             ):
                 history.append({
@@ -880,6 +893,16 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     if isinstance(query, str) and query.strip():
                         search_query = re.sub(r"\s+", " ", query).strip().casefold()
                 if name == "open_web_page":
+                    if (
+                        must_search_fresh_information
+                        and web_search_returned_sources
+                        and not web_source_open_succeeded
+                        and web_source_open_attempt_count >= 2
+                    ):
+                        raise ValueError(
+                            "استُنفدت محاولتا قراءة المصدر؛ لا تفتح صفحات إضافية "
+                            "في هذه الجلسة، وصرّح بتعذر التحقق."
+                        )
                     source_url = arguments.get("url")
                     if (
                         not isinstance(source_url, str)
