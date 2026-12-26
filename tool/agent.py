@@ -869,6 +869,30 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 "tool_call_id": call_id,
                 "content": serialized
             })
+            if name == "search_web" and output.get("ok") is True:
+                search_result = output.get("result")
+                search_items = (
+                    search_result.get("results")
+                    if isinstance(search_result, dict) else None
+                )
+                if (
+                    isinstance(search_result, dict)
+                    and (
+                        search_result.get("count") == 0
+                        or not isinstance(search_items, list)
+                        or not search_items
+                    )
+                ):
+                    history.append({
+                        "role": "user",
+                        "content": (
+                            "تنبيه تحقق إلزامي: أداة البحث أعادت صفر نتائج أو لم "
+                            "تُعد قائمة مصادر قابلة للفحص. هذه نتيجة بلا دليل، "
+                            "وليست تأكيدًا للادعاء. لا تذكر مصدرًا ولا تصف المعلومة "
+                            "بأنها متحققة؛ صرّح بأن البحث لم يوفر دليلًا، واطلب "
+                            "مصدرًا أو اقترح متابعة البحث إذا كان ذلك مفيدًا."
+                        ),
+                    })
             if name == "delegate_to_specialist" and output.get("ok") is True:
                 # Require RAHIM to independently assess the specialist output on
                 # the next model turn; this is an internal orchestration instruction,
