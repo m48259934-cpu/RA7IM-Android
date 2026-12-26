@@ -724,5 +724,53 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(executed, [])
 
 
+    def test_agent_executes_multiple_independent_searches_and_returns_each_result(self):
+        turns = []
+        searched = []
+
+        def search(query, limit=5):
+            searched.append(query)
+            return {
+                "ok": True,
+                "query": query,
+                "count": 1,
+                "results": [{"title": "Source for " + query, "url": "https://example.org/" + str(len(searched)), "snippet": "Evidence " + query}],
+            }
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("multi-search-1", "search_web", {"query": "official policy"}),
+                    call("multi-search-2", "search_web", {"query": "latest implementation"}),
+                    call("multi-search-3", "search_web", {"query": "independent analysis"}),
+                ]}
+            tool_messages = [item for item in messages if item.get("role") == "tool"]
+            self.assertEqual(len(tool_messages), 3)
+            by_id = {item["tool_call_id"]: json.loads(item["content"]) for item in tool_messages}
+            self.assertEqual(set(by_id), {"multi-search-1", "multi-search-2", "multi-search-3"})
+            self.assertEqual(
+                [by_id[key]["result"]["query"] for key in (
+                    "multi-search-1", "multi-search-2", "multi-search-3"
+                )],
+                ["official policy", "latest implementation", "independent analysis"],
+            )
+            self.assertTrue(all(by_id[key]["ok"] for key in by_id))
+            return {"role": "assistant", "content": "قارنت نتائج عمليات البحث الثلاث."}
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ابحث في ثلاثة جوانب مستقلة وقارن النتائج."}],
+                extra_handlers={"search_web": search},
+            )
+
+        self.assertEqual(answer, "قارنت نتائج عمليات البحث الثلاث.")
+        self.assertEqual(searched, [
+            "official policy", "latest implementation", "independent analysis"
+        ])
+        self.assertEqual(len(turns), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
