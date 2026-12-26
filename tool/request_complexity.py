@@ -164,6 +164,8 @@ def requires_multiple_web_searches(messages):
     patterns = (
         r"\bcompare\b.{0,180}\b(?:and|versus|vs\.?|with)\b",
         r"(?:قارن|مقارنة)\s+(?:بين|ما بين).{1,180}(?:و|مقابل)",
+        # Common Arabic wording also omits "بين": "قارن أحدث هاتف A وأحدث هاتف B".
+        r"(?:قارن|مقارنة)\s+.{1,180}(?:\s+و\s+|\s+مقابل\s+)",
     )
     return any(re.search(pattern, text, re.I) for pattern in patterns)
 
