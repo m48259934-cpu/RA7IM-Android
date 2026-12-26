@@ -662,25 +662,6 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 emit({"type": "delta", "text": answer})
                 return {"reply": answer, "task_cards": task_cards} if task_cards else answer
             if (
-                must_search_fresh_information
-                and web_search_attempted
-                and not web_search_returned_sources
-            ):
-                history.append({
-                    "role": "assistant",
-                    "content": _message_text(message.get("content")) or None,
-                })
-                history.append({
-                    "role": "user",
-                    "content": (
-                        "محاولة البحث لم تُرجع رابط مصدر قابلًا للفتح والتحقق. "
-                        "لا تعتمد على مقتطفات أو نتائج بلا URL؛ أعد البحث بعبارة "
-                        "أدق أو بمصدر رسمي. إذا لم تجد رابطًا صالحًا بعد المحاولة "
-                        "الإضافية، صرّح بوضوح أن التحقق تعذر ولا تخمّن."
-                    ),
-                })
-                continue
-            if (
                 must_run_multiple_web_searches
                 and len(distinct_web_search_queries) < 2
             ):
@@ -957,7 +938,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     # A non-empty result list is not source coverage unless it
                     # contains at least one concrete URL that can be inspected.
                     returned_sources = (
-                        result.get("ok") is True
+                        result.get("ok") is not False
                         and bool(usable_source_urls)
                     )
                     web_search_returned_sources = web_search_returned_sources or returned_sources
