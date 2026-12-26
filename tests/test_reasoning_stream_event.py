@@ -138,8 +138,8 @@ class ReasoningStreamEventTests(unittest.TestCase):
                     {"choices": [{"delta": {"content": "visible"}}]},
                 ]
                 for item in chunks:
-                    yield ("data: " + json.dumps(item) + "\\n").encode("utf-8")
-                yield b"data: [DONE]\\n"
+                    yield ("data: " + json.dumps(item) + "\n").encode("utf-8")
+                yield b"data: [DONE]\n"
 
         visible = []
         notices = []
