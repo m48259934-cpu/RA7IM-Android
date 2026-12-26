@@ -169,8 +169,13 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
 
             try:
                 chunk = json.loads(payload)
-            except ValueError:
-                continue
+            except ValueError as exc:
+                # A malformed data event can contain missing content or a
+                # truncated tool-call fragment. Never silently accept the
+                # remaining stream as a complete assistant response.
+                raise ValueError("AI provider stream contained malformed JSON data") from exc
+            if not isinstance(chunk, dict):
+                raise ValueError("AI provider stream chunk must be a JSON object")
 
             if isinstance(chunk, dict) and chunk.get("error"):
                 raise ValueError("AI provider stream returned an error")
