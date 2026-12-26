@@ -109,6 +109,63 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(searches, ["latest Samsung flagship", "latest iPhone flagship"])
         self.assertEqual(len(turns), 4)
 
+    def test_whitespace_variant_of_same_query_does_not_count_as_distinct_search(self):
+        turns = []
+        searches = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("same-query-1", "search_web", {"query": "latest Samsung flagship"})
+                ]}
+            if len(turns) == 2:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("same-query-2", "search_web", {"query": "latest   Samsung   flagship"})
+                ]}
+            if len(turns) == 3:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "عمليتي بحث مستقلتين" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("distinct-query-3", "search_web", {"query": "latest iPhone flagship"})
+                ]}
+            if len(turns) == 4:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("comparison-open-4", "open_web_page", {"url": "https://example.org/source"})
+                ]}
+            return {"role": "assistant", "content": "اكتملت المقارنة بعد بحثين مستقلين."}
+
+        def search(query, limit=5):
+            searches.append(query)
+            return {
+                "ok": True, "query": query, "count": 1,
+                "results": [{
+                    "title": query,
+                    "url": "https://example.org/" + str(len(searches)),
+                    "snippet": "current result",
+                }],
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "قارن أحدث هاتف Samsung وأحدث iPhone اليوم."}],
+                extra_handlers={
+                    "search_web": search,
+                    "open_web_page": lambda url: {
+                        "ok": True, "url": url, "title": "Source",
+                        "content": "Current source content.",
+                    },
+                },
+            )
+
+        self.assertIn("بحثين مستقلين", answer)
+        self.assertEqual(len(searches), 3)
+        self.assertEqual(len(turns), 5)
+
     def test_failed_or_empty_search_does_not_count_toward_comparison_coverage(self):
         turns = []
         searches = []
