@@ -140,6 +140,14 @@ class RequestComplexityTests(unittest.TestCase):
         self.assertTrue(requires_fresh_web_search(messages))
         self.assertTrue(requires_multiple_web_searches(messages))
 
+    def test_natural_arabic_comparison_without_bain_requires_multiple_searches(self):
+        messages = [{
+            "role": "user",
+            "content": "قارن أحدث هاتف Samsung وأحدث iPhone اليوم.",
+        }]
+        self.assertTrue(requires_fresh_web_search(messages))
+        self.assertTrue(requires_multiple_web_searches(messages))
+
     def test_comparison_without_freshness_does_not_force_web_search(self):
         messages = [{"role": "user", "content": "Compare the history of these two devices."}]
         self.assertFalse(requires_multiple_web_searches(messages))
