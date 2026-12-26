@@ -42,6 +42,23 @@ class ModelRequestBehaviorTests(unittest.TestCase):
                     expected,
                 )
 
+    def test_multiple_search_guard_detects_explicit_fresh_comparisons_only(self):
+        from tool.request_complexity import requires_multiple_web_searches
+
+        cases = (
+            ("قارن بين أحدث هواتف سامسونج وآيفون هذا العام", True),
+            ("Compare the latest Python and JavaScript releases", True),
+            ("ما آخر أخبار الذكاء الاصطناعي اليوم؟", False),
+            ("قارن بين فلسفة أفلاطون وأرسطو تاريخيًا", False),
+            ("قارن بين المنتجين دون استخدام الإنترنت", False),
+        )
+        for request, expected in cases:
+            with self.subTest(request=request):
+                self.assertEqual(
+                    requires_multiple_web_searches([{"role": "user", "content": request}]),
+                    expected,
+                )
+
     def test_adaptive_policy_selects_direct_focused_and_multistep_modes(self):
         cases = (
             ("مرحبا", "direct", "بسيط"),
