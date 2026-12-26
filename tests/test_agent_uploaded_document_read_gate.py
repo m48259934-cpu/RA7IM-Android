@@ -150,7 +150,7 @@ class UploadedDocumentReadGateTests(unittest.TestCase):
                     "arguments": json.dumps({
                         "attachment_id": "b" * 32,
                         "offset": 0,
-                        "limit": 8,
+                        "limit": 32,
                     }),
                 },
             }],
