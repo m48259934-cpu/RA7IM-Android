@@ -889,10 +889,16 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                             "لا يمكن اعتبار الصفحة مصدرًا للتحقق لأنها لم تظهر "
                             "ضمن نتائج بحث ناجح في هذه الجلسة."
                         )
-                    # Track provenance and attempts separately from successful reads.
+                    # A retry must inspect a different discovered URL. Repeated
+                    # URLs are rejected without consuming the bounded attempt budget.
+                    if source_url in attempted_web_source_urls:
+                        raise ValueError(
+                            "تمت محاولة فتح هذا الرابط سابقًا؛ اختر رابطًا مختلفًا "
+                            "من نتائج البحث أو ابحث عن مصدر بديل."
+                        )
                     web_source_open_attempted = True
-                    web_source_open_attempt_count += 1
                     attempted_web_source_urls.add(source_url)
+                    web_source_open_attempt_count += 1
                 result = dispatch_tool(name, arguments, handlers)
                 if name == "open_web_page" and isinstance(result, dict):
                     page_content = result.get("content")
