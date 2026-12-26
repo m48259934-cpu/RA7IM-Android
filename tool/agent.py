@@ -5,7 +5,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from .registry import TOOL_SCHEMAS, dispatch_tool, validate_tool_arguments
-from .request_complexity import response_token_budget
+from .request_complexity import adaptive_execution_policy, response_token_budget
 
 MAX_ROUNDS = 25
 MAX_TOOL_CALLS = 64
@@ -519,6 +519,27 @@ def _accept_required_document_chunk(required_document_reads, result):
 def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None,
               question_task_reference=None, required_document_ids=None):
     history = list(messages)
+    # Adapt execution guidance to the user's actual request, while keeping the
+    # original messages untouched for stable complexity/budget decisions.
+    execution_policy = adaptive_execution_policy(messages)
+    policy_instruction = (
+        "سياسة التنفيذ التكيفية للطلب الحالي (لا تكشف التفكير الداخلي): "
+        + execution_policy["instruction"]
+        + " تظل حدود الأدوات وقراءة المرفقات الإلزامية والتحقق الأمني نافذة "
+        "بغض النظر عن مستوى التعقيد."
+    )
+    system_index = next(
+        (index for index, item in enumerate(history)
+         if isinstance(item, dict) and item.get("role") == "system"),
+        None,
+    )
+    if system_index is None:
+        history.insert(0, {"role": "system", "content": policy_instruction})
+    else:
+        existing = history[system_index].get("content", "")
+        if isinstance(existing, str):
+            history[system_index] = dict(history[system_index])
+            history[system_index]["content"] = existing + "\\n\\n" + policy_instruction
     # Keep the actual conversation input separate from synthetic orchestration
     # messages appended during tool/document review rounds.
     complexity_messages = list(messages)
