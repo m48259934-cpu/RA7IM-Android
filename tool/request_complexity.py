@@ -85,6 +85,43 @@ def classify_request_complexity(messages):
     return "simple"
 
 
+
+def adaptive_execution_policy(messages):
+    """Return a bounded execution strategy for the latest user request.
+
+    This is orchestration guidance, not a hidden-reasoning disclosure or a
+    replacement for the agent's global safety and document-completeness guards.
+    """
+    complexity = classify_request_complexity(messages)
+    if complexity == "complex":
+        return {
+            "complexity": complexity,
+            "mode": "multi_step",
+            "instruction": (
+                "تعامل مع الطلب كمهمة متعددة المراحل: جزّئه إلى خطوات لازمة، "
+                "واستخدم الأدوات المناسبة لكل خطوة، ثم راجع الأدلة والنتيجة قبل "
+                "الإجابة. لا تنفذ بحثًا أو أداة لا تخدم الطلب."
+            ),
+        }
+    if complexity == "standard":
+        return {
+            "complexity": complexity,
+            "mode": "focused",
+            "instruction": (
+                "تعامل مع الطلب بطريقة مركزة: نفّذ الخطوات الضرورية فقط، "
+                "واستخدم أداة عند الحاجة الفعلية، ثم أجب بوضوح."
+            ),
+        }
+    return {
+        "complexity": complexity,
+        "mode": "direct",
+        "instruction": (
+            "الطلب بسيط: أجب مباشرة وباختصار دون تخطيط أو بحث أو استدعاء أدوات "
+            "غير لازمة. إذا تطلب الطلب أداة أو قراءة مرفق إلزامي، فنفّذ ذلك "
+            "ولا تتجاوز متطلبات الاكتمال أو الأمان."
+        ),
+    }
+
 def response_token_budget(messages):
     """Choose a bounded output-token ceiling; never a hidden reasoning setting."""
     complexity = classify_request_complexity(messages)
