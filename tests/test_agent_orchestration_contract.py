@@ -39,6 +39,25 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 1)
         self.assertEqual(dispatched, [])
 
+    def test_historical_office_holder_question_does_not_force_web_search(self):
+        turns = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            return {"role": "assistant", "content": "كان أحمد بن بلة أول رئيس للجزائر بعد الاستقلال."}
+
+        with patch("tool.agent._call_model_stream", side_effect=model), patch(
+            "tool.agent.dispatch_tool"
+        ) as dispatch:
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "من كان رئيس الجزائر عام 1962؟"}],
+            )
+
+        self.assertIn("أول رئيس", answer)
+        self.assertEqual(len(turns), 1)
+        dispatch.assert_not_called()
+
     def test_time_sensitive_request_cannot_finish_before_web_search(self):
         turns = []
         searches = []
