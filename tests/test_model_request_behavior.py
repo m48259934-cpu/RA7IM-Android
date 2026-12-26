@@ -114,7 +114,7 @@ class ModelRequestBehaviorTests(unittest.TestCase):
                 LOCAL_ENDPOINT, "local-model",
                 original + [
                     {"role": "assistant", "content": ""},
-                    {"role": "tool", "tool_call_id": "call_list_files", "content": "{\\"ok\\": true}"},
+                    {"role": "tool", "tool_call_id": "call_list_files", "content": "tool result"},
                 ],
                 [], observed_complexity_messages[1],
             )["reasoning_budget_tokens"],
