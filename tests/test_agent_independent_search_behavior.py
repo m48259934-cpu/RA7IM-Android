@@ -395,11 +395,18 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
                 return {"role": "assistant", "content": "", "tool_calls": [
                     tool_call("empty-search", "official current status")
                 ]}
-            tool_results = [item for item in messages if item.get("role") == "tool"]
-            self.assertEqual(len(tool_results), 1)
-            self.assertIn('"count": 0', tool_results[0]["content"])
-            self.assertIn('"results": []', tool_results[0]["content"])
-            return {"role": "assistant", "content": "لم أعثر على نتائج؛ لا أستطيع تأكيد الحالة الحالية."}
+            if len(turns) == 2:
+                tool_results = [item for item in messages if item.get("role") == "tool"]
+                self.assertEqual(len(tool_results), 1)
+                self.assertIn('"count": 0', tool_results[0]["content"])
+                self.assertIn('"results": []', tool_results[0]["content"])
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("empty-search-retry", "different official current status source")
+                ]}
+            self.assertEqual(len([
+                item for item in messages if item.get("role") == "tool"
+            ]), 2)
+            return {"role": "assistant", "content": "لم أعثر على نتائج بعد محاولتين؛ لا أستطيع تأكيد الحالة الحالية."}
 
         with patch("tool.agent._call_model_stream", side_effect=fake_model):
             result = run_agent(
@@ -409,8 +416,8 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
                 extra_handlers={"search_web": empty_search},
             )
 
-        self.assertEqual(result, "لم أعثر على نتائج؛ لا أستطيع تأكيد الحالة الحالية.")
-        self.assertEqual(len(turns), 2)
+        self.assertEqual(result, "لم أعثر على نتائج بعد محاولتين؛ لا أستطيع تأكيد الحالة الحالية.")
+        self.assertEqual(len(turns), 3)
 
     def test_agent_replaces_oversized_tool_output_with_explicit_limit_error(self):
         turns = []
