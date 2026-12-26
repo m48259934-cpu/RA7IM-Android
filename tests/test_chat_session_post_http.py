@@ -107,6 +107,21 @@ class ChatSessionPostHttpTests(unittest.TestCase):
         connection.close()
         return status, result
 
+    def test_chat_system_prompt_is_forwarded_to_agent(self):
+        with patch.object(
+            server, "load_project_context", return_value="SYSTEM_PROMPT_SENTINEL"
+        ):
+            status, stream = self.post_chat(self.payload)
+
+        self.assertEqual(status, 200)
+        self.assertIn('"type":"done"', stream)
+        self.agent.assert_called_once()
+        messages = self.agent.call_args.kwargs["messages"]
+        self.assertGreaterEqual(len(messages), 2)
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertEqual(messages[0]["content"], "SYSTEM_PROMPT_SENTINEL")
+        self.assertEqual(messages[1], {"role": "user", "content": "hello"})
+
     def test_post_repeated_request_id_returns_conflict_without_reexecuting_agent(self):
         status, stream = self.post_chat(self.payload)
         self.assertEqual(status, 200)
