@@ -547,7 +547,31 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         None,
     )
     if system_index is None:
-        history.insert(0, {"role": "system", "content": policy_instruction})
+        # Keep the provider's original message ordering stable. Some chat
+        # backends and tool-call adapters rely on the first user turn remaining
+        # at index zero; inject bounded policy text into that turn rather than
+        # manufacturing a new system message mid-conversation.
+        first_user_index = next(
+            (index for index, item in enumerate(history)
+             if isinstance(item, dict) and item.get("role") == "user"),
+            None,
+        )
+        if first_user_index is None:
+            history.insert(0, {"role": "system", "content": policy_instruction})
+        else:
+            original = history[first_user_index].get("content", "")
+            history[first_user_index] = dict(history[first_user_index])
+            if isinstance(original, str):
+                history[first_user_index]["content"] = (
+                    policy_instruction + "\\n\\n" + original
+                )
+            elif isinstance(original, list):
+                history[first_user_index]["content"] = [
+                    {"type": "text", "text": policy_instruction},
+                    *original,
+                ]
+            else:
+                raise ValueError("Unsupported user message content for execution policy")
     else:
         existing = history[system_index].get("content", "")
         if isinstance(existing, str):
