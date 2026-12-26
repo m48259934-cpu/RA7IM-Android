@@ -136,5 +136,66 @@ class UploadedDocumentReadGateTests(unittest.TestCase):
         self.assertEqual(calls["count"], 3)
 
 
+    def test_direct_policy_still_reads_required_document_before_answering(self):
+        import json
+
+        read_call = {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "read-required",
+                "type": "function",
+                "function": {
+                    "name": "read_uploaded_document",
+                    "arguments": json.dumps({
+                        "attachment_id": "b" * 32,
+                        "offset": 0,
+                        "limit": 8,
+                    }),
+                },
+            }],
+        }
+        responses = [
+            {"role": "assistant", "content": "مرحبًا!"},
+            read_call,
+            {"role": "assistant", "content": "تمت قراءة المرفق كاملًا."},
+        ]
+        reads = []
+
+        def reader(attachment_id, offset=0, limit=8000):
+            reads.append((attachment_id, offset))
+            return {
+                "ok": True,
+                "attachment_id": attachment_id,
+                "content": "محتوى الملف",
+                "offset": 0,
+                "next_offset": len("محتوى الملف"),
+                "total_chars": len("محتوى الملف"),
+                "eof": True,
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=responses) as model:
+            result = run_agent(
+                endpoint="https://example.invalid",
+                key="",
+                model="test",
+                messages=[
+                    {"role": "system", "content": "test"},
+                    {"role": "user", "content": "مرحبا"},
+                ],
+                extra_handlers={"read_uploaded_document": reader},
+                required_document_ids=["b" * 32],
+            )
+
+        self.assertEqual(result, "تمت قراءة المرفق كاملًا.")
+        self.assertEqual(reads, [("b" * 32, 0)])
+        self.assertEqual(model.call_count, 3)
+        first_history = model.call_args_list[0].args[3]
+        self.assertTrue(any(
+            item.get("role") == "system"
+            and "الطلب بسيط" in item.get("content", "")
+            for item in first_history
+        ))
+
 if __name__ == "__main__":
     unittest.main()
