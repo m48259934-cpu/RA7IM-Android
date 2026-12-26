@@ -122,5 +122,57 @@ class ModelRequestBehaviorTests(unittest.TestCase):
         )
 
 
+    def test_direct_answer_returns_without_dispatching_tools_or_an_extra_model_round(self):
+        from unittest.mock import patch
+        from tool import agent
+
+        request = [{"role": "user", "content": "ما عاصمة الجزائر؟"}]
+        model_calls = []
+
+        def direct_answer(*args, **kwargs):
+            model_calls.append(True)
+            return {"role": "assistant", "content": "عاصمة الجزائر هي الجزائر."}
+
+        with patch.object(agent, "_call_model_stream", side_effect=direct_answer), patch.object(
+            agent, "dispatch_tool"
+        ) as dispatch:
+            result = agent.run_agent(REMOTE_ENDPOINT, "", "remote-model", request)
+
+        self.assertEqual(result, "عاصمة الجزائر هي الجزائر.")
+        self.assertEqual(len(model_calls), 1)
+        dispatch.assert_not_called()
+
+    def test_direct_answer_accepts_text_content_parts_without_tool_calls(self):
+        from unittest.mock import patch
+        from tool import agent
+
+        request = [{"role": "user", "content": "عرّف الذكاء الاصطناعي باختصار"}]
+        with patch.object(
+            agent, "_call_model_stream",
+            return_value={"role": "assistant", "content": [
+                {"type": "text", "text": "الذكاء الاصطناعي هو..."}
+            ]},
+        ), patch.object(agent, "dispatch_tool") as dispatch:
+            result = agent.run_agent(REMOTE_ENDPOINT, "", "remote-model", request)
+
+        self.assertEqual(result, "الذكاء الاصطناعي هو...")
+        dispatch.assert_not_called()
+
+    def test_empty_direct_answer_fails_explicitly_instead_of_returning_success(self):
+        from unittest.mock import patch
+        from tool import agent
+
+        request = [{"role": "user", "content": "أجب عن السؤال"}]
+        with patch.object(
+            agent, "_call_model_stream",
+            return_value={"role": "assistant", "content": "   "},
+        ), patch.object(agent, "dispatch_tool") as dispatch:
+            with self.assertRaisesRegex(ValueError, "empty response"):
+                agent.run_agent(REMOTE_ENDPOINT, "", "remote-model", request)
+
+        dispatch.assert_not_called()
+
+
+
 if __name__ == "__main__":
     unittest.main()
