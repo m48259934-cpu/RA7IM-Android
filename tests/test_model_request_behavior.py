@@ -1,7 +1,8 @@
 import unittest
 
 from tool.agent import _model_request_payload
-from tool.request_complexity import (\n    adaptive_execution_policy,
+from tool.request_complexity import (
+    adaptive_execution_policy,
     COMPLEX_RESPONSE_TOKENS,
     MIN_RESPONSE_TOKENS,
     STANDARD_RESPONSE_TOKENS,
