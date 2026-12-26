@@ -63,7 +63,6 @@ class RequestComplexityTests(unittest.TestCase):
     def test_empty_history_uses_safe_standard_budget(self):
         self.assertEqual(response_token_budget([]), STANDARD_RESPONSE_TOKENS)
 
-
     def test_text_parts_in_multimodal_user_message_drive_classification(self):
         messages = [{
             "role": "user",
@@ -89,6 +88,22 @@ class RequestComplexityTests(unittest.TestCase):
         }]
         self.assertEqual(classify_request_complexity(messages), "simple")
         self.assertEqual(response_token_budget(messages), MIN_RESPONSE_TOKENS)
+
+    def test_arabic_negated_actions_do_not_raise_complexity(self):
+        messages = [{
+            "role": "user",
+            "content": "لا تحلل ولا تقارن ولا تنفذ ولا تكتب اختبارات؛ فقط أجب بكلمة واحدة.",
+        }]
+        self.assertEqual(classify_request_complexity(messages), "simple")
+        self.assertEqual(response_token_budget(messages), MIN_RESPONSE_TOKENS)
+
+    def test_positive_actions_after_arabic_negation_still_raise_complexity(self):
+        messages = [{
+            "role": "user",
+            "content": "لا تنفذ الكود الآن، لكن حلل الأخطاء وقارن البدائل واكتب خطة إصلاح.",
+        }]
+        self.assertEqual(classify_request_complexity(messages), "complex")
+        self.assertEqual(response_token_budget(messages), COMPLEX_RESPONSE_TOKENS)
 
 
 if __name__ == "__main__":

@@ -12,11 +12,23 @@ COMPLEX_RESPONSE_TOKENS = 2048
 
 _COMPLEXITY_PATTERNS = (
     r"\b(analy[sz]e|compare|evaluate|debug|implement|architect|refactor|audit|research)\b",
-    r"(حلل|حلّل|قارن|قيّم|صمم|صمّم|نفذ|نفّذ|برمج|راجع|دقق|ابحث بعمق|اشرح بالتفصيل)",
+    r"(حلل|حلّل|قارن|قيّم|قيم|صمم|صمّم|نفذ|نفّذ|برمج|راجع|دقق|ابحث بعمق|اشرح بالتفصيل)",
     r"\b(step[- ]by[- ]step|comprehensive|in depth|multiple files|end[- ]to[- ]end)\b",
     r"(خطوة بخطوة|بالتفصيل|عدة ملفات|من البداية إلى النهاية|بشكل شامل)",
 )
 _CODE_PATTERN = re.compile(r"(^\s{0,3}(```|~~~)|\b(def |class |import |SELECT |CREATE TABLE|function ))", re.I | re.M)
+
+# Remove only explicitly negated Arabic actions. A later positive action in
+# the same sentence remains available to the complexity classifier.
+_ARABIC_NEGATED_ACTION = re.compile(
+    r"(?:لا|ليس|لن|ما)\s*"
+    r"(?:(?:أريدك|اريدك|أريد|اريد|تريد|ترغب)\s*(?:أن\s*)?)?"
+    r"(?:أن\s*)?"
+    r"(?:ت|ن)?"
+    r"(?:حلل|حلّل|تحلل|تحلّل|قارن|تقارن|قيّم|تقيّم|قيم|تصمم|صمّم|"
+    r"تنفذ|نفذ|تنفّذ|نفّذ|تبرمج|برمج|تراجع|راجع|تدقق|دقق|"
+    r"تبحث|ابحث|تشرح|اشرح|تكتب|اكتب|تخطط|خطط)"
+)
 
 
 def latest_user_text(messages):
@@ -50,6 +62,7 @@ def classify_request_complexity(messages):
         r"\b(?:do not|don't|never|avoid)\s+(?:(?:perform|write|make)\s+)?(?:analy[sz]e|compare|evaluate|debug|implement|architect|refactor|audit|research|write code|make a plan)\b",
         "", normalized, flags=re.I,
     )
+    intent_text = _ARABIC_NEGATED_ACTION.sub("", intent_text)
 
     if any(re.search(pattern, intent_text, re.I) for pattern in _COMPLEXITY_PATTERNS):
         score += 3
