@@ -560,6 +560,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
     task_cards = []
     handlers = extra_handlers or {}
     web_search_attempted = False
+    # Count only distinct queries that actually returned usable source records.
     distinct_web_search_queries = set()
     must_run_multiple_web_searches = requires_multiple_web_searches(messages)
     web_search_returned_sources = False
@@ -846,19 +847,25 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     skill_documents = _read_skill_document_bundle(reader, skill_id)
                     pending_skill_documents.extend(skill_documents)
 
+                search_query = None
                 if name == "search_web":
                     web_search_attempted = True
                     query = arguments.get("query")
                     if isinstance(query, str) and query.strip():
-                        distinct_web_search_queries.add(re.sub(r"\\s+", " ", query).strip().casefold())
+                        search_query = re.sub(r"\\s+", " ", query).strip().casefold()
                 if name == "open_web_page":
                     web_source_open_attempted = True
                 result = dispatch_tool(name, arguments, handlers)
                 if name == "search_web" and isinstance(result, dict):
                     items = result.get("results")
-                    web_search_returned_sources = bool(
-                        result.get("ok") is True and isinstance(items, list) and items
+                    returned_sources = (
+                        result.get("ok") is True
+                        and isinstance(items, list)
+                        and bool(items)
                     )
+                    web_search_returned_sources = returned_sources
+                    if returned_sources and search_query:
+                        distinct_web_search_queries.add(search_query)
                 if name == "read_uploaded_document" and required_document_reads:
                     _accept_required_document_chunk(required_document_reads, result)
                 if name == "propose_project_file_change" and isinstance(result, dict):
