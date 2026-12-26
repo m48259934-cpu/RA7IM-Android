@@ -285,5 +285,65 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
 
 
 
+    def test_agent_does_not_treat_empty_search_results_as_verified_evidence(self):
+        turns = []
+
+        def empty_search(query, limit=5):
+            return {"ok": True, "query": query, "count": 0, "results": []}
+
+        def fake_model(endpoint, key, model, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("empty-search", "official current status")
+                ]}
+            tool_results = [item for item in messages if item.get("role") == "tool"]
+            self.assertEqual(len(tool_results), 1)
+            self.assertIn('"count": 0', tool_results[0]["content"])
+            self.assertIn('"results": []', tool_results[0]["content"])
+            return {"role": "assistant", "content": "لم أعثر على نتائج؛ لا أستطيع تأكيد الحالة الحالية."}
+
+        with patch("tool.agent._call_model_stream", side_effect=fake_model):
+            result = run_agent(
+                "https://provider.example/v1/chat/completions",
+                "", "test-model",
+                [{"role": "user", "content": "أكد الحالة الرسمية الحالية."}],
+                extra_handlers={"search_web": empty_search},
+            )
+
+        self.assertEqual(result, "لم أعثر على نتائج؛ لا أستطيع تأكيد الحالة الحالية.")
+        self.assertEqual(len(turns), 2)
+
+    def test_agent_replaces_oversized_tool_output_with_explicit_limit_error(self):
+        turns = []
+
+        def oversized_search(query, limit=5):
+            return {"payload": "x" * 200000}
+
+        def fake_model(endpoint, key, model, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("large-search", "large result")
+                ]}
+            tool_results = [item for item in messages if item.get("role") == "tool"]
+            self.assertEqual(len(tool_results), 1)
+            self.assertIn("Tool result exceeded the response size limit", tool_results[0]["content"])
+            self.assertNotIn("xxxxx", tool_results[0]["content"])
+            return {"role": "assistant", "content": "تعذر استخدام نتيجة الأداة لأنها تجاوزت حد الحجم."}
+
+        with patch("tool.agent._call_model_stream", side_effect=fake_model):
+            result = run_agent(
+                "https://provider.example/v1/chat/completions",
+                "", "test-model",
+                [{"role": "user", "content": "حلل نتيجة البحث."}],
+                extra_handlers={"search_web": oversized_search},
+            )
+
+        self.assertEqual(result, "تعذر استخدام نتيجة الأداة لأنها تجاوزت حد الحجم.")
+        self.assertEqual(len(turns), 2)
+
+
+
 if __name__ == "__main__":
     unittest.main()
