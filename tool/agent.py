@@ -560,6 +560,8 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
     task_cards = []
     handlers = extra_handlers or {}
     web_search_attempted = False
+    web_search_returned_sources = False
+    web_source_open_attempted = False
     must_search_fresh_information = requires_fresh_web_search(messages)
     if required_document_ids is None:
         required_document_ids = []
@@ -638,6 +640,25 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                         "يتعلق بمعلومة متغيرة أو راهنة. استخدم search_web مرة واحدة "
                         "على الأقل للحصول على أدلة حديثة. إذا فشل البحث أو لم يقدم "
                         "مصادر كافية، صرّح بهذا القيد ولا تخمّن."
+                    ),
+                })
+                continue
+            if (
+                must_search_fresh_information
+                and web_search_returned_sources
+                and not web_source_open_attempted
+            ):
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "وجد البحث مصادر، فلا تنه الإجابة اعتمادًا على مقتطفاتها فقط. "
+                        "استخدم open_web_page لقراءة مصدر مناسب واحد على الأقل، "
+                        "ثم اربط ادعاءك بالنص الذي قرأته. إذا تعذر فتح المصدر فاذكر "
+                        "ذلك ولا تصف المعلومة بأنها متحققة."
                     ),
                 })
                 continue
@@ -807,7 +828,14 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
 
                 if name == "search_web":
                     web_search_attempted = True
+                if name == "open_web_page":
+                    web_source_open_attempted = True
                 result = dispatch_tool(name, arguments, handlers)
+                if name == "search_web" and isinstance(result, dict):
+                    items = result.get("results")
+                    web_search_returned_sources = bool(
+                        result.get("ok") is True and isinstance(items, list) and items
+                    )
                 if name == "read_uploaded_document" and required_document_reads:
                     _accept_required_document_chunk(required_document_reads, result)
                 if name == "propose_project_file_change" and isinstance(result, dict):
