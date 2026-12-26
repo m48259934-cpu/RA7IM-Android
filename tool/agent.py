@@ -987,7 +987,15 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                         ):
                             task_cards.append(card)
 
-                output = {"ok": True, "result": result}
+                # A handler may return a structured failure without raising.
+            # Preserve that failure instead of wrapping it as a successful tool call.
+            output = {
+                "ok": not (isinstance(result, dict) and result.get("ok") is False),
+                "result": result,
+            }
+            if output["ok"] is False:
+                detail = result.get("error") or result.get("message") or "Tool reported failure"
+                output["error"] = str(detail)[:1000]
 
             except Exception as exc:
                 output = {"ok": False, "error": str(exc)[:1000]}
@@ -1067,7 +1075,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     history.append({
                         "role": "user",
                         "content": (
-                            "لم يوفر البحث رابطًا صالحًا قابلًا للفحص. أعد البحث "
+                            "لم يوفر البحث رابط مصدر قابلًا للفتح والتحقق. أعد البحث "
                             "بعبارة مختلفة أو بمصدر رسمي؛ لا تخمّن ولا تدّعِ التحقق."
                         ),
                     })
