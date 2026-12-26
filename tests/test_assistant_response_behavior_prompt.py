@@ -41,6 +41,16 @@ class AssistantResponseBehaviorPromptTests(unittest.TestCase):
         self.assertIn("لا تستنسخ مقاطع طويلة", SYSTEM_PROMPT)
         self.assertIn("بديلًا عن العمل الأصلي", SYSTEM_PROMPT)
 
+    def test_copyright_policy_blocks_location_based_reproduction_and_continuations(self):
+        self.assertIn("لا تسترجع نصًا محميًا غير مقدّم من المستخدم من موضع محدد", SYSTEM_PROMPT)
+        self.assertIn("كلمات أغنية", SYSTEM_PROMPT)
+        self.assertIn("ولا تقدّم مقتطفًا طويلًا أو تتمةً لنص محمي", SYSTEM_PROMPT)
+        self.assertIn("أي اقتباس مباشر قصيرًا وضروريًا فقط", SYSTEM_PROMPT)
+
+    def test_copyright_policy_allows_transforming_user_provided_text_without_extending_it(self):
+        self.assertIn("يمكنك تحويل النص الذي يقدمه المستخدم بنفسه وفق طلبه", SYSTEM_PROMPT)
+        self.assertIn("مع عدم إضافة أجزاء غير مقدمة من العمل المحمي", SYSTEM_PROMPT)
+
 
 if __name__ == "__main__":
     unittest.main()
