@@ -12,6 +12,9 @@ MAX_TOOL_CALLS = 64
 MAX_RESULT_CHARS = 24000
 MAX_REQUIRED_DOCUMENT_CHARS = 512000
 
+MIN_REASONING_TOKENS = 2048
+COMPLEX_REASONING_TOKENS = 16384
+
 
 def _open_request(request, timeout):
     try:
@@ -65,7 +68,7 @@ def reasoning_token_budget(messages):
     from .request_complexity import classify_request_complexity
 
     complexity = classify_request_complexity(messages)
-    return 16384 if complexity == "complex" else 2048
+    return COMPLEX_REASONING_TOKENS if complexity == "complex" else MIN_REASONING_TOKENS
 
 
 def _model_request_payload(endpoint, model, messages, tools, complexity_messages):
