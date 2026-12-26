@@ -158,12 +158,12 @@ def requires_fresh_web_search(messages):
 
 def requires_multiple_web_searches(messages):
     """Require separate search queries for explicit, current multi-subject comparisons."""
-    text = re.sub(r"\\s+", " ", latest_user_text(messages)).strip()
+    text = re.sub(r"\s+", " ", latest_user_text(messages)).strip()
     if not text or not requires_fresh_web_search(messages):
         return False
     patterns = (
-        r"\\bcompare\\b.{0,180}\\b(?:and|versus|vs\\.?|with)\\b",
-        r"(?:قارن|مقارنة)\\s+(?:بين|ما بين).{1,180}(?:و|مقابل)",
+        r"\bcompare\b.{0,180}\b(?:and|versus|vs\.?|with)\b",
+        r"(?:قارن|مقارنة)\s+(?:بين|ما بين).{1,180}(?:و|مقابل)",
     )
     return any(re.search(pattern, text, re.I) for pattern in patterns)
 
