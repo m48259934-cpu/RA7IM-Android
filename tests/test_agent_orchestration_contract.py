@@ -109,6 +109,57 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(searches, ["latest Samsung flagship", "latest iPhone flagship"])
         self.assertEqual(len(turns), 4)
 
+    def test_successful_search_still_requires_open_after_later_failed_search(self):
+        turns = []
+        opened = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("source-success", "search_web", {"query": "latest stable release"})
+                ]}
+            if len(turns) == 2:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("source-failure", "search_web", {"query": "release notes details"})
+                ]}
+            if len(turns) == 3:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "استخدم open_web_page" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("open-successful-source", "open_web_page", {"url": "https://example.org/release"})
+                ]}
+            return {"role": "assistant", "content": "راجعت المصدر المفتوح."}
+
+        def search(query, limit=5):
+            if query == "latest stable release":
+                return {
+                    "ok": True, "query": query, "count": 1,
+                    "results": [{"title": "Release", "url": "https://example.org/release", "snippet": "Current release."}],
+                }
+            return {"ok": False, "query": query, "count": 0, "results": []}
+
+        def open_page(url):
+            opened.append(url)
+            return {
+                "ok": True, "url": url, "title": "Release",
+                "content": "Current release details.",
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ما أحدث إصدار مستقر اليوم؟"}],
+                extra_handlers={"search_web": search, "open_web_page": open_page},
+            )
+
+        self.assertIn("المصدر المفتوح", answer)
+        self.assertEqual(opened, ["https://example.org/release"])
+        self.assertEqual(len(turns), 4)
+
     def test_whitespace_variant_of_same_query_does_not_count_as_distinct_search(self):
         turns = []
         searches = []
