@@ -564,6 +564,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
     distinct_web_search_queries = set()
     must_run_multiple_web_searches = requires_multiple_web_searches(messages)
     web_search_returned_sources = False
+    discovered_web_source_urls = set()
     web_source_open_attempted = False
     must_search_fresh_information = requires_fresh_web_search(messages)
     if required_document_ids is None:
@@ -854,6 +855,16 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     if isinstance(query, str) and query.strip():
                         search_query = re.sub(r"\s+", " ", query).strip().casefold()
                 if name == "open_web_page":
+                    source_url = arguments.get("url")
+                    if (
+                        not isinstance(source_url, str)
+                        or source_url not in discovered_web_source_urls
+                    ):
+                        raise ValueError(
+                            "لا يمكن اعتبار الصفحة مصدرًا للتحقق لأنها لم تظهر "
+                            "ضمن نتائج بحث ناجح في هذه الجلسة."
+                        )
+                    # Count only attempts to inspect a URL actually returned by search.
                     web_source_open_attempted = True
                 result = dispatch_tool(name, arguments, handlers)
                 if name == "search_web" and isinstance(result, dict):
@@ -866,6 +877,13 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                     web_search_returned_sources = web_search_returned_sources or returned_sources
                     if returned_sources and search_query:
                         distinct_web_search_queries.add(search_query)
+                    if returned_sources:
+                        for item in items:
+                            if not isinstance(item, dict):
+                                continue
+                            source_url = item.get("url")
+                            if isinstance(source_url, str) and source_url.strip():
+                                discovered_web_source_urls.add(source_url.strip())
                 if name == "read_uploaded_document" and required_document_reads:
                     _accept_required_document_chunk(required_document_reads, result)
                 if name == "propose_project_file_change" and isinstance(result, dict):
