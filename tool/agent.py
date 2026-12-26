@@ -863,7 +863,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                         and isinstance(items, list)
                         and bool(items)
                     )
-                    web_search_returned_sources = returned_sources
+                    web_search_returned_sources = web_search_returned_sources or returned_sources
                     if returned_sources and search_query:
                         distinct_web_search_queries.add(search_query)
                 if name == "read_uploaded_document" and required_document_reads:
