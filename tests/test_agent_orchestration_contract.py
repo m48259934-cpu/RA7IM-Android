@@ -772,5 +772,50 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 2)
 
 
+    def test_repeating_one_query_does_not_satisfy_multiple_search_requirement(self):
+        turns = []
+        searched = []
+
+        def search(query, limit=5):
+            searched.append(query)
+            return {
+                "ok": True, "query": query, "count": 1,
+                "results": [{"title": "Evidence", "url": "https://example.org/source", "snippet": "Evidence"}],
+            }
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("repeat-1", "search_web", {"query": "same topic"}),
+                    call("repeat-2", "search_web", {"query": "same topic"}),
+                ]}
+            if len(turns) == 2:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "عمليتي بحث مستقلتين" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "لا توجد تغطية مستقلة بعد."}
+            if len(turns) == 3:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("distinct-3", "search_web", {"query": "independent second topic"})
+                ]}
+            return {"role": "assistant", "content": "اكتمل البحث بعبارتين مستقلتين."}
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "قارن موضوعين حديثين بالبحث."}],
+                extra_handlers={"search_web": search},
+            )
+
+        self.assertEqual(answer, "اكتمل البحث بعبارتين مستقلتين.")
+        self.assertEqual(searched, [
+            "same topic", "same topic", "independent second topic"
+        ])
+        self.assertEqual(len(turns), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
