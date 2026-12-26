@@ -5,6 +5,8 @@ from tool.request_complexity import (
     MIN_RESPONSE_TOKENS,
     STANDARD_RESPONSE_TOKENS,
     classify_request_complexity,
+    requires_fresh_web_search,
+    requires_multiple_web_searches,
     response_token_budget,
 )
 
