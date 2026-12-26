@@ -77,3 +77,20 @@ test('jump action respects reduced-motion preference', () => {
   context.jumpToLatest();
   assert.equal(scroller.calls[0].behavior, 'auto');
 });
+
+
+test('streamed assistant message retains activity events received before first answer delta', () => {
+  assert.match(html, /assistantItem=\{role:'assistant',text:'',activities:pendingActivities\};pendingActivities=\[\];current\.push\(assistantItem\)/);
+  assert.match(html, /event\.type==='thinking_delta'[\s\S]*?showActivity\('status'/);
+  assert.match(html, /event\.type==='delta'\)showDelta\(event\.text\|\|''\)/);
+});
+
+test('stream recovery advances by event sequence and replays only newer events', () => {
+  assert.match(html, /item\.sequence>lastEventSequence\)handleEvent\(item\.event,item\.sequence\)/);
+  assert.match(html, /after='\+lastEventSequence/);
+});
+
+test('thinking indicator exposes a status notice rather than provider reasoning text', () => {
+  assert.match(html, /label\.textContent='RA7IM يحلل الطلب ويرتب المعلومات'/);
+  assert.doesNotMatch(html, /label\.textContent\s*=\s*event\.text/);
+});
