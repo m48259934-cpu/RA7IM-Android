@@ -869,21 +869,25 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 result = dispatch_tool(name, arguments, handlers)
                 if name == "search_web" and isinstance(result, dict):
                     items = result.get("results")
+                    usable_source_urls = {
+                        item.get("url").strip()
+                        for item in items
+                        if (
+                            isinstance(item, dict)
+                            and isinstance(item.get("url"), str)
+                            and item.get("url").strip()
+                        )
+                    } if isinstance(items, list) else set()
+                    # A non-empty result list is not source coverage unless it
+                    # contains at least one concrete URL that can be inspected.
                     returned_sources = (
                         result.get("ok") is True
-                        and isinstance(items, list)
-                        and bool(items)
+                        and bool(usable_source_urls)
                     )
                     web_search_returned_sources = web_search_returned_sources or returned_sources
                     if returned_sources and search_query:
                         distinct_web_search_queries.add(search_query)
-                    if returned_sources:
-                        for item in items:
-                            if not isinstance(item, dict):
-                                continue
-                            source_url = item.get("url")
-                            if isinstance(source_url, str) and source_url.strip():
-                                discovered_web_source_urls.add(source_url.strip())
+                        discovered_web_source_urls.update(usable_source_urls)
                 if name == "read_uploaded_document" and required_document_reads:
                     _accept_required_document_chunk(required_document_reads, result)
                 if name == "propose_project_file_change" and isinstance(result, dict):
