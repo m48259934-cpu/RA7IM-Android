@@ -413,6 +413,69 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         ])
         self.assertEqual(len(turns), 4)
 
+    def test_repeated_source_url_is_rejected_without_consuming_alternate_retry(self):
+        turns = []
+        opened = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("repeat-search", "search_web", {"query": "latest official update"})
+                ]}
+            if len(turns) in (2, 3):
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("repeat-open-" + str(len(turns)), "open_web_page", {
+                        "url": "https://example.org/primary"
+                    })
+                ]}
+            if len(turns) == 4:
+                tool_messages = [item for item in messages if item.get("role") == "tool"]
+                repeated_failure = json.loads(tool_messages[-1]["content"])
+                self.assertFalse(repeated_failure["ok"])
+                self.assertIn("رابطًا مختلفًا", repeated_failure["error"])
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("alternate-open", "open_web_page", {
+                        "url": "https://example.org/alternate"
+                    })
+                ]}
+            return {"role": "assistant", "content": "تم التحقق من المصدر البديل."}
+
+        def open_page(url):
+            opened.append(url)
+            if url.endswith("/primary"):
+                raise RuntimeError("primary unavailable")
+            return {
+                "ok": True, "url": url, "title": "Alternate",
+                "content": "Verified alternate source content.",
+            }
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ما آخر تحديث رسمي اليوم؟"}],
+                extra_handlers={
+                    "search_web": lambda query, limit=5: {
+                        "ok": True, "query": query, "count": 2,
+                        "results": [
+                            {"title": "Primary", "url": "https://example.org/primary",
+                             "snippet": "Primary source"},
+                            {"title": "Alternate", "url": "https://example.org/alternate",
+                             "snippet": "Alternate source"},
+                        ],
+                    },
+                    "open_web_page": open_page,
+                },
+            )
+
+        self.assertEqual(answer, "تم التحقق من المصدر البديل.")
+        self.assertEqual(opened, [
+            "https://example.org/primary",
+            "https://example.org/alternate",
+        ])
+        self.assertEqual(len(turns), 5)
+
+
     def test_tool_failure_is_returned_to_model_as_failure_not_success(self):
         turns = []
 
