@@ -1030,6 +1030,20 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                             "مصدرًا أو اقترح متابعة البحث إذا كان ذلك مفيدًا."
                         ),
                     })
+            if name == "open_web_page" and output.get("ok") is False:
+                if (
+                    must_search_fresh_information
+                    and web_source_open_attempt_count < 2
+                ):
+                    history.append({
+                        "role": "user",
+                        "content": (
+                            "فشلت قراءة صفحة المصدر. جرّب open_web_page على رابط مختلف "
+                            "من نتائج البحث الناجح لم تتم محاولة فتحه سابقًا. لا تعتبر "
+                            "المحاولة الفاشلة تحققًا ولا تخمّن محتوى الصفحة."
+                        ),
+                    })
+
             if name == "search_web":
                 # Feed an explicit orchestration constraint back immediately after
                 # each search result. Waiting for a no-tool model turn lets the
