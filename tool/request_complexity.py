@@ -127,12 +127,12 @@ def adaptive_execution_policy(messages):
 # Explicit requests to avoid the web take precedence over freshness keywords.
 _FRESH_INFO_PATTERNS = (
     r"\b(current|currently|latest|recent|today|tonight|now|right now|this week|this month|this year|up[- ]to[- ]date|breaking|live)\b",
-    r"\b(price|prices|cost|exchange rate|weather|forecast|schedule|opening hours|availability|stock|version|release|election|poll|news|law|regulation|policy|president|minister|CEO)\b",
+    r"\b(price|prices|cost|exchange rate|weather|forecast|schedule|opening hours|availability|stock|version|release|election|poll|news|law|regulation|policy|president|minister|CEO|leader|prime minister|head of state|mayor|governor|ranking|standings|score|result|results|winner|champion|top scorer|population|market cap|interest rate|tax rate)\b",
     r"(حالي(?:اً|ا)?|الآن|اليوم|هذه الليلة|هذا الأسبوع|هذا الشهر|هذا العام|آخر تحديث|أحدث|الجديد|مؤخرًا|مؤخرا|مباشر|عاجل|سعر|الأسعار|تكلفة|سعر الصرف|الطقس|حالة الطقس|توقعات|جدول|مواعيد|متاح|التوفر|إصدار|نسخة|تحديث|إطلاق|انتخابات|استطلاع|أخبار|قانون|تشريع|لائحة|رئيس|وزير|المدير التنفيذي)",
 )
 _NO_WEB_PATTERNS = (
     r"\b(without (?:the )?internet|no web|don't search|do not search|offline only)\b",
-    r"(بدون (?:إنترنت|انترنت|الإنترنت|الانترنت)|لا تبحث في الويب|لا تستخدم الإنترنت|دون اتصال)",
+    r"(?:^|[.!؟؛،]\s*)(?:بدون (?:إنترنت|انترنت|الإنترنت|الانترنت)|لا تبحث في الويب|لا تستخدم الإنترنت|دون اتصال)(?:[.!؟؛،]|$)",
 )
 
 
