@@ -246,5 +246,44 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
 
 
 
+    def test_agent_reports_tool_failure_to_model_and_can_recover(self):
+        model_turns = []
+        events = []
+
+        def failing_search(query, limit=5):
+            raise RuntimeError("مصدر البحث غير متاح")
+
+        def fake_model(endpoint, key, model, messages, **kwargs):
+            model_turns.append(messages)
+            if len(model_turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("failed-search", "current official release")
+                ]}
+            tool_results = [item for item in messages if item.get("role") == "tool"]
+            self.assertEqual(len(tool_results), 1)
+            self.assertIn('"ok": false', tool_results[0]["content"])
+            self.assertIn("مصدر البحث غير متاح", tool_results[0]["content"])
+            return {"role": "assistant", "content": "تعذر الوصول إلى مصدر البحث؛ لم أتحقق من المعلومة."}
+
+        with patch("tool.agent._call_model_stream", side_effect=fake_model):
+            result = run_agent(
+                "https://provider.example/v1/chat/completions",
+                "", "test-model",
+                [{"role": "user", "content": "تحقق من أحدث إصدار رسمي."}],
+                extra_handlers={"search_web": failing_search},
+                on_event=events.append,
+            )
+
+        self.assertEqual(result, "تعذر الوصول إلى مصدر البحث؛ لم أتحقق من المعلومة.")
+        self.assertEqual(len(model_turns), 2)
+        self.assertTrue(any(
+            event.get("type") == "tool_end"
+            and event.get("name") == "search_web"
+            and event.get("ok") is False
+            for event in events
+        ))
+
+
+
 if __name__ == "__main__":
     unittest.main()
