@@ -5,7 +5,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from .registry import TOOL_SCHEMAS, dispatch_tool, validate_tool_arguments
-from .request_complexity import adaptive_execution_policy, requires_fresh_web_search, response_token_budget
+from .request_complexity import adaptive_execution_policy, requires_fresh_web_search, requires_multiple_web_searches, response_token_budget
 
 MAX_ROUNDS = 25
 MAX_TOOL_CALLS = 64
