@@ -179,16 +179,20 @@ def _call_model_stream(endpoint, key, model, messages, tools=None, on_delta=None
 
             if isinstance(chunk, dict) and chunk.get("error"):
                 raise ValueError("AI provider stream returned an error")
-            choices = chunk.get("choices") or []
+            choices = chunk.get("choices", [])
+            if not isinstance(choices, list):
+                raise ValueError("AI provider stream choices must be a list")
             if not choices:
                 # Usage-only chunks are valid in OpenAI-compatible streams.
                 continue
             choice = choices[0]
-            if isinstance(choice, dict) and choice.get("finish_reason") is not None:
+            if not isinstance(choice, dict):
+                raise ValueError("AI provider stream choice must be an object")
+            if choice.get("finish_reason") is not None:
                 finish_reason = choice.get("finish_reason")
-            delta = choice.get("delta") or {};
+            delta = choice.get("delta", {})
             if not isinstance(delta, dict):
-                continue
+                raise ValueError("AI provider stream delta must be an object")
             saw_sse = True
 
             # Preserve provider-specific metadata such as tool-call signatures.
