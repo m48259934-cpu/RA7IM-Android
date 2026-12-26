@@ -97,6 +97,28 @@ class RequestComplexityTests(unittest.TestCase):
         self.assertEqual(classify_request_complexity(messages), "simple")
         self.assertEqual(response_token_budget(messages), MIN_RESPONSE_TOKENS)
 
+    def test_common_arabic_negation_forms_do_not_trigger_complexity(self):
+        examples = (
+            "لا أريدك أن تحلل أو تقارن أو تنفذ؛ أجب باختصار.",
+            "لن تراجع الملفات ولن تكتب اختبارات؛ أخبرني بالمعنى فقط.",
+            "ما تبحث عن مصادر ولا تشرح بالتفصيل؛ أعطني تعريفًا قصيرًا.",
+        )
+        for request in examples:
+            with self.subTest(request=request):
+                messages = [{"role": "user", "content": request}]
+                self.assertNotEqual(
+                    classify_request_complexity(messages),
+                    "complex",
+                )
+
+    def test_negated_clause_does_not_hide_a_later_positive_request(self):
+        messages = [{
+            "role": "user",
+            "content": "لا أريدك أن تنفذ الآن، لكن حلل سبب الخطأ وقارن الحلول.",
+        }]
+        self.assertEqual(classify_request_complexity(messages), "complex")
+        self.assertEqual(response_token_budget(messages), COMPLEX_RESPONSE_TOKENS)
+
     def test_positive_actions_after_arabic_negation_still_raise_complexity(self):
         messages = [{
             "role": "user",
