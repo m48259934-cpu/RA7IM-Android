@@ -156,6 +156,7 @@ class AgentOrchestrationContractTests(unittest.TestCase):
             ]
             self.assertEqual(len(tool_results), 2)
             self.assertTrue(all(item["ok"] is False for item in tool_results))
+            self.assertIn("write_project_file", tool_results[0]["error"])
             return {"role": "assistant", "content": "رُفض التنفيذ المختلط."}
 
         with patch("tool.agent._call_model_stream", side_effect=model):
