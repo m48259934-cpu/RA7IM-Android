@@ -77,9 +77,20 @@ class AgentOrchestrationContractTests(unittest.TestCase):
                         "query": "latest official AI regulation update"
                     })
                 ]}
+            if len(turns) == 3:
+                self.assertTrue(any(
+                    item.get("role") == "user"
+                    and "open_web_page" in item.get("content", "")
+                    for item in messages
+                ))
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("open-source-1", "open_web_page", {
+                        "url": "https://example.org/update"
+                    })
+                ]}
             tool_messages = [item for item in messages if item.get("role") == "tool"]
-            self.assertEqual(len(tool_messages), 1)
-            self.assertIn("2026", tool_messages[0]["content"])
+            self.assertEqual(len(tool_messages), 2)
+            self.assertIn("2026", tool_messages[-1]["content"])
             return {"role": "assistant", "content": "راجعت المصدر الحديث."}
 
         def search(query, limit=5):
@@ -95,12 +106,18 @@ class AgentOrchestrationContractTests(unittest.TestCase):
             answer = run_agent(
                 "https://provider.example/v1/chat/completions", "", "model",
                 [{"role": "user", "content": "ما آخر تحديث اليوم بشأن تنظيم الذكاء الاصطناعي؟"}],
-                extra_handlers={"search_web": search},
+                extra_handlers={
+                    "search_web": search,
+                    "open_web_page": lambda url: {
+                        "ok": True, "url": url, "title": "Official update",
+                        "content": "The official 2026 update confirms the published change.",
+                    },
+                },
             )
 
         self.assertEqual(answer, "راجعت المصدر الحديث.")
         self.assertEqual(searches, ["latest official AI regulation update"])
-        self.assertEqual(len(turns), 3)
+        self.assertEqual(len(turns), 4)
 
     def test_tool_failure_is_returned_to_model_as_failure_not_success(self):
         turns = []
