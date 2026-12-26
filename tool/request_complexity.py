@@ -126,19 +126,19 @@ def adaptive_execution_policy(messages):
 # A compact deterministic guard for requests whose answers can become stale.
 # Explicit requests to avoid the web take precedence over freshness keywords.
 _FRESH_INFO_PATTERNS = (
-    r"\\b(current|currently|latest|recent|today|tonight|now|right now|this week|this month|this year|up[- ]to[- ]date|breaking|live)\\b",
-    r"\\b(price|prices|cost|exchange rate|weather|forecast|schedule|opening hours|availability|stock|version|release|election|poll|news|law|regulation|policy|president|minister|CEO)\\b",
+    r"\b(current|currently|latest|recent|today|tonight|now|right now|this week|this month|this year|up[- ]to[- ]date|breaking|live)\b",
+    r"\b(price|prices|cost|exchange rate|weather|forecast|schedule|opening hours|availability|stock|version|release|election|poll|news|law|regulation|policy|president|minister|CEO)\b",
     r"(حالي(?:اً|ا)?|الآن|اليوم|هذه الليلة|هذا الأسبوع|هذا الشهر|هذا العام|آخر تحديث|أحدث|الجديد|مؤخرًا|مؤخرا|مباشر|عاجل|سعر|الأسعار|تكلفة|سعر الصرف|الطقس|حالة الطقس|توقعات|جدول|مواعيد|متاح|التوفر|إصدار|نسخة|تحديث|إطلاق|انتخابات|استطلاع|أخبار|قانون|تشريع|لائحة|رئيس|وزير|المدير التنفيذي)",
 )
 _NO_WEB_PATTERNS = (
-    r"\\b(without (?:the )?internet|no web|don't search|do not search|offline only)\\b",
+    r"\b(without (?:the )?internet|no web|don't search|do not search|offline only)\b",
     r"(بدون (?:إنترنت|انترنت|الإنترنت|الانترنت)|لا تبحث في الويب|لا تستخدم الإنترنت|دون اتصال)",
 )
 
 
 def requires_fresh_web_search(messages):
     """Whether the latest user request clearly depends on time-sensitive facts."""
-    text = re.sub(r"\\s+", " ", latest_user_text(messages)).strip()
+    text = re.sub(r"\s+", " ", latest_user_text(messages)).strip()
     if not text:
         return False
     if any(re.search(pattern, text, re.I) for pattern in _NO_WEB_PATTERNS):
