@@ -925,7 +925,7 @@ class AgentOrchestrationContractTests(unittest.TestCase):
             searched.append(query)
             return {
                 "ok": True, "query": query, "count": 1,
-                "results": [{"title": "Evidence", "url": "https://example.org/source", "snippet": "Evidence"}],
+                "results": [{"title": "Evidence", "url": "https://example.org/" + str(len(searched)), "snippet": "Evidence"}],
             }
 
         def model(endpoint, key, name, messages, **kwargs):
@@ -946,20 +946,27 @@ class AgentOrchestrationContractTests(unittest.TestCase):
                 return {"role": "assistant", "content": "", "tool_calls": [
                     call("distinct-3", "search_web", {"query": "independent second topic"})
                 ]}
+            if len(turns) == 4:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("open-third-source", "open_web_page", {"url": "https://example.org/3"})
+                ]}
             return {"role": "assistant", "content": "اكتمل البحث بعبارتين مستقلتين."}
+
+        def open_page(url):
+            return {"ok": True, "url": url, "title": "Evidence", "content": "Inspected source content."}
 
         with patch("tool.agent._call_model_stream", side_effect=model):
             answer = run_agent(
                 "https://provider.example/v1/chat/completions", "", "model",
                 [{"role": "user", "content": "قارن بين أحدث سياسة وأحدث تقنية بالبحث."}],
-                extra_handlers={"search_web": search},
+                extra_handlers={"search_web": search, "open_web_page": open_page},
             )
 
         self.assertEqual(answer, "اكتمل البحث بعبارتين مستقلتين.")
         self.assertEqual(searched, [
             "same topic", "same topic", "independent second topic"
         ])
-        self.assertEqual(len(turns), 4)
+        self.assertEqual(len(turns), 5)
 
 
     def test_open_web_page_must_use_url_returned_by_successful_search(self):
