@@ -1,7 +1,7 @@
 import unittest
 
 from tool.agent import _model_request_payload
-from tool.request_complexity import (
+from tool.request_complexity import (\n    adaptive_execution_policy,
     COMPLEX_RESPONSE_TOKENS,
     MIN_RESPONSE_TOKENS,
     STANDARD_RESPONSE_TOKENS,
@@ -13,6 +13,48 @@ REMOTE_ENDPOINT = "https://api.example.test/v1/chat/completions"
 
 
 class ModelRequestBehaviorTests(unittest.TestCase):
+
+    def test_adaptive_policy_selects_direct_focused_and_multistep_modes(self):
+        cases = (
+            ("مرحبا", "direct", "بسيط"),
+            ("اشرح لي ما هو DNS", "focused", "مركزة"),
+            ("حلل المشروع بالكامل، قارن البدائل واكتب اختبارات خطوة بخطوة", "multi_step", "متعددة المراحل"),
+        )
+        for request, expected_mode, expected_phrase in cases:
+            with self.subTest(request=request):
+                policy = adaptive_execution_policy([{"role": "user", "content": request}])
+                self.assertEqual(policy["mode"], expected_mode)
+                self.assertIn(expected_phrase, policy["instruction"])
+
+    def test_run_agent_applies_adaptive_policy_without_changing_original_request(self):
+        from unittest.mock import patch
+        from tool import agent
+
+        cases = (
+            ("مرحبا", "الطلب بسيط"),
+            ("حلل المشروع بالكامل وقارن البدائل واكتب اختبارات خطوة بخطوة", "مهمة متعددة المراحل"),
+        )
+        for request, expected_text in cases:
+            observed = []
+            observed_history = []
+            def direct(*args, **kwargs):
+                observed.append(kwargs.get("complexity_messages"))
+                observed_history.append(args[3])
+                return {"role": "assistant", "content": "تم."}
+
+            messages = [{"role": "user", "content": request}]
+            with self.subTest(request=request), patch.object(
+                agent, "_call_model_stream", side_effect=direct
+            ):
+                result = agent.run_agent(REMOTE_ENDPOINT, "", "remote-model", messages)
+
+            self.assertEqual(result, "تم.")
+            self.assertEqual(observed, [messages])
+            self.assertTrue(any(
+                item.get("role") == "system" and expected_text in item.get("content", "")
+                for item in observed_history[0]
+            ))
+
     def test_simple_user_request_gets_small_output_and_reasoning_budgets(self):
         messages = [{"role": "user", "content": "مرحبا"}]
         payload = _model_request_payload(
