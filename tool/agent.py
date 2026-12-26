@@ -664,6 +664,27 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 must_search_fresh_information
                 and web_search_attempted
                 and not web_search_returned_sources
+                and web_search_attempt_count < 2
+            ):
+                history.append({
+                    "role": "assistant",
+                    "content": _message_text(message.get("content")) or None,
+                })
+                history.append({
+                    "role": "user",
+                    "content": (
+                        "لم ينتج البحث السابق مصدرًا قابلًا للفحص، سواء فشل "
+                        "الاستدعاء أو أعاد مقتطفات بلا روابط صالحة. لا تنه الإجابة "
+                        "بعد محاولة واحدة؛ أجرِ محاولة بحث ثانية بعبارة مختلفة "
+                        "أو بمصدر رسمي. إذا لم تنجح المحاولة الثانية، صرّح بتعذر "
+                        "التحقق ولا تؤكد المعلومة."
+                    ),
+                })
+                continue
+            if (
+                must_search_fresh_information
+                and web_search_attempted
+                and not web_search_returned_sources
                 and web_search_attempt_count >= 2
             ):
                 answer = "تعذر الوصول إلى مصدر قابل للفحص بعد محاولتي بحث بعبارتين مختلفتين؛ لذلك لا أستطيع تأكيد المعلومة."
