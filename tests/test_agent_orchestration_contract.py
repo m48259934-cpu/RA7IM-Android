@@ -476,6 +476,60 @@ class AgentOrchestrationContractTests(unittest.TestCase):
         self.assertEqual(len(turns), 5)
 
 
+    def test_fresh_search_hard_stops_after_two_failed_source_reads(self):
+        turns = []
+        opened = []
+
+        def model(endpoint, key, name, messages, **kwargs):
+            turns.append(messages)
+            if len(turns) == 1:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("hard-stop-search", "search_web", {"query": "latest official update"})
+                ]}
+            if len(turns) in (2, 3):
+                url = (
+                    "https://example.org/first"
+                    if len(turns) == 2 else "https://example.org/second"
+                )
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    call("hard-stop-open-" + str(len(turns)), "open_web_page", {"url": url})
+                ]}
+            return {
+                "role": "assistant",
+                "content": "تم التحقق من الخبر وهو مؤكد تمامًا.",
+            }
+
+        def open_page(url):
+            opened.append(url)
+            raise RuntimeError("source unavailable")
+
+        with patch("tool.agent._call_model_stream", side_effect=model):
+            answer = run_agent(
+                "https://provider.example/v1/chat/completions", "", "model",
+                [{"role": "user", "content": "ما آخر تحديث رسمي اليوم؟"}],
+                extra_handlers={
+                    "search_web": lambda query, limit=5: {
+                        "ok": True, "query": query, "count": 2,
+                        "results": [
+                            {"title": "First", "url": "https://example.org/first",
+                             "snippet": "First result"},
+                            {"title": "Second", "url": "https://example.org/second",
+                             "snippet": "Second result"},
+                        ],
+                    },
+                    "open_web_page": open_page,
+                },
+            )
+
+        self.assertIn("تعذر التحقق", answer)
+        self.assertNotIn("مؤكد تمامًا", answer)
+        self.assertEqual(opened, [
+            "https://example.org/first",
+            "https://example.org/second",
+        ])
+        self.assertEqual(len(turns), 4)
+
+
     def test_tool_failure_is_returned_to_model_as_failure_not_success(self):
         turns = []
 
