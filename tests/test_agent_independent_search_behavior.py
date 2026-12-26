@@ -180,5 +180,71 @@ class AgentIndependentSearchBehaviorTests(unittest.TestCase):
 
 
 
+    def test_agent_researches_and_opens_both_alternatives_before_comparing(self):
+        searches = []
+        opened = []
+        urls = {
+            "option A": "https://example.org/option-a",
+            "option B": "https://example.org/option-b",
+        }
+
+        def fake_search(query, limit=5):
+            searches.append(query)
+            option = "option A" if "option A" in query else "option B"
+            return {
+                "ok": True,
+                "query": query,
+                "count": 1,
+                "results": [{"title": option, "url": urls[option], "snippet": "Snippet only"}],
+            }
+
+        def fake_open(url):
+            opened.append(url)
+            option = "option A" if url == urls["option A"] else "option B"
+            return {
+                "ok": True,
+                "url": url,
+                "title": option,
+                "content": "Evidence details for " + option,
+            }
+
+        def fake_model(endpoint, key, model, messages, **kwargs):
+            tool_messages = [item for item in messages if item.get("role") == "tool"]
+            if not tool_messages:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    tool_call("search-a", "independent evidence option A"),
+                    tool_call("search-b", "independent evidence option B"),
+                ]}
+            if len(tool_messages) == 2:
+                return {"role": "assistant", "content": "", "tool_calls": [
+                    {
+                        "id": "open-a", "type": "function",
+                        "function": {"name": "open_web_page", "arguments": json.dumps({"url": urls["option A"]})},
+                    },
+                    {
+                        "id": "open-b", "type": "function",
+                        "function": {"name": "open_web_page", "arguments": json.dumps({"url": urls["option B"]})},
+                    },
+                ]}
+            if len(tool_messages) == 4:
+                self.assertIn("Evidence details for option A", tool_messages[2]["content"])
+                self.assertIn("Evidence details for option B", tool_messages[3]["content"])
+                return {"role": "assistant", "content": "قورنت البديلان بالاستناد إلى محتوى المصدرين المفتوحين."}
+            self.fail("Unexpected extra model round")
+
+        with patch("tool.agent._call_model_stream", side_effect=fake_model):
+            result = run_agent(
+                "https://provider.example/v1/chat/completions",
+                "", "test-model",
+                [{"role": "user", "content": "قارن البديلين A وB اعتمادًا على مصادر مستقلة."}],
+                extra_handlers={"search_web": fake_search, "open_web_page": fake_open},
+            )
+
+        self.assertEqual(result, "قورنت البديلان بالاستناد إلى محتوى المصدرين المفتوحين.")
+        self.assertEqual(len(searches), 2)
+        self.assertEqual(opened, [urls["option A"], urls["option B"]])
+
+
+
 if __name__ == "__main__":
     unittest.main()
