@@ -43,6 +43,7 @@ class ReasoningStreamEventTests(unittest.TestCase):
 
     def test_budget_scales_with_request_complexity(self):
         self.assertEqual(reasoning_token_budget([{"role": "user", "content": "مرحبا"}]), 2048)
+        self.assertEqual(reasoning_token_budget([{"role": "user", "content": "اشرح لي ما هو DNS"}]), 8192)
         self.assertEqual(reasoning_token_budget([{
             "role": "user",
             "content": "حلل البنية، قارن البدائل، نفذ التعديلات، واكتب اختبارات شاملة خطوة بخطوة."
