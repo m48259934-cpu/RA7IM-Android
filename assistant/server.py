@@ -9,7 +9,7 @@ from email.parser import BytesParser
 from email.policy import default
 from pathlib import Path
 from assistant.skill_installer import install_skill, inspect_skill_zip
-from assistant.skill_library import list_installed_skills, approve_pending_skill, set_skill_enabled
+from assistant.skill_library import list_installed_skills, approve_pending_skill, set_skill_enabled, stage_enabled_skill
 from tool.agent import run_agent
 from tool.chat_session_store import create_session, get_session, append_event, get_events, finish_session, recover_interrupted_sessions
 from tool.conversation_store import save_conversation, list_conversations, get_conversation, delete_conversation
@@ -2565,46 +2565,11 @@ class Handler(BaseHTTPRequestHandler):
                 existing = skill_by_id.get(skill_id)
                 if existing is not None:
                     return existing
-                metadata = enabled_skill_by_id.get(skill_id)
-                if metadata is None:
-                    raise ValueError("المهارة غير مرفقة أو غير مثبتة ومفعّلة")
-                library_root_raw = ROOT / "storage" / "skills"
-                if library_root_raw.is_symlink():
-                    raise ValueError("مجلد المهارات المثبتة غير آمن")
-                library_root = library_root_raw.resolve(strict=True)
-                source_raw = library_root / skill_id
-                if source_raw.is_symlink():
-                    raise ValueError("مجلد المهارة المثبتة غير آمن")
-                source = source_raw.resolve(strict=True)
-                try:
-                    source.relative_to(library_root)
-                except ValueError as exc:
-                    raise ValueError("مصدر المهارة خارج المكتبة") from exc
-                pending_root.mkdir(parents=True, exist_ok=True)
-                if pending_root.is_symlink():
-                    raise ValueError("مجلد المهارات المؤقتة غير آمن")
-                attachment_id = uuid.uuid4().hex
-                pending_dir = pending_root / attachment_id
-                pending_dir.mkdir(mode=0o700)
-                skill_root = pending_dir / skill_id
-                try:
-                    shutil.copytree(source, skill_root, symlinks=False)
-                    reader_data = read_skill(skill_id, pending_dir)
-                    if not reader_data.get("ok"):
-                        raise ValueError("تعذرت قراءة المهارة المثبتة")
-                    attached = {
-                        "id": attachment_id,
-                        "name": metadata.get("name", skill_id),
-                        "skill_id": skill_id,
-                        "skill_root": str(skill_root.resolve(strict=True)),
-                        "data": reader_data,
-                        "source": "installed",
-                    }
-                    skill_by_id[skill_id] = attached
-                    return attached
-                except Exception:
-                    shutil.rmtree(pending_dir, ignore_errors=True)
-                    raise
+                attached = stage_enabled_skill(
+                    skill_id, pending_root, ROOT / "storage" / "skills"
+                )
+                skill_by_id[skill_id] = attached
+                return attached
 
             def assess_skill_handler(
                 skill_id, available_inputs=None, attachments=None, task_id=None
