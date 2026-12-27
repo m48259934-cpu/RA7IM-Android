@@ -1893,13 +1893,14 @@ class Handler(BaseHTTPRequestHandler):
             model_mode = payload.get("model", "auto")
             web_search_enabled = payload.get("web_search", False)
             extended_thinking_enabled = payload.get("extended_thinking", False)
+            mobile_compact = payload.get("mobile_compact", False)
             project_instructions = payload.get("project_instructions", "")
             if not isinstance(project_instructions, str) or len(project_instructions) > 8000:
                 return self.send_json(400, {"error": "تعليمات المشروع غير صالحة أو تتجاوز الحد المسموح"})
             if model_mode not in ("auto", "fast", "reasoning"):
                 return self.send_json(400, {"error": "اختيار النموذج غير صالح"})
-            if not isinstance(web_search_enabled, bool) or not isinstance(extended_thinking_enabled, bool):
-                return self.send_json(400, {"error": "خيارات البحث والتفكير يجب أن تكون قيمًا منطقية"})
+            if not isinstance(web_search_enabled, bool) or not isinstance(extended_thinking_enabled, bool) or not isinstance(mobile_compact, bool):
+                return self.send_json(400, {"error": "خيارات البحث والتفكير وعرض الجوال يجب أن تكون قيمًا منطقية"})
             messages = payload.get("messages")
 
             if not isinstance(messages, list) or not messages:
@@ -2134,6 +2135,16 @@ class Handler(BaseHTTPRequestHandler):
             request_messages = [
                 {"role": "system", "content": project_context}
             ]
+            if mobile_compact and brain_route.role == GENERAL_ROLE:
+                request_messages.append({
+                    "role": "system",
+                    "content": (
+                        "تنسيق شاشة الهاتف: في الإجابات الحوارية العادية ابدأ بالخلاصة "
+                        "واجعلها موجزة وسهلة القراءة، غالبًا في 4 إلى 6 جمل أو نقاط قليلة. "
+                        "لا تحذف خطوات أو تفاصيل أو تحذيرات لازمة لتنفيذ مهمة أو شرح تقني "
+                        "أو مخرجات طلبها المستخدم؛ عند الحاجة إلى التفصيل قدّمها كاملة."
+                    )
+                })
             if project_instructions.strip():
                 request_messages.append({
                     "role": "system",
