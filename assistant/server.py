@@ -1826,17 +1826,6 @@ xc)})
             except (ValueError, OSError) as exc:
                 return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
 
-        if route.startswith("/api/artifacts/shares/"):
-            token = route.rsplit("/", 1)[-1]
-            try:
-                from assistant.artifact_sharing import revoke_share
-                revoke_share(token)
-                return self.send_json(200, {"ok": True, "revoked": True})
-            except RuntimeError as exc:
-                return self.send_json(503, {"ok": False, "error": str(exc)})
-            except ValueError as exc:
-                return self.send_json(400, {"ok": False, "error": str(exc)[:200]})
-
         if route.startswith("/api/skills/") and route.endswith("/approve"):
             scan_id = route[len("/api/skills/"):-len("/approve")].strip("/")
             try:
