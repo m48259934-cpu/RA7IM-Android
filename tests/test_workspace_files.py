@@ -45,6 +45,16 @@ class WorkspaceFileToolsTests(unittest.TestCase):
         )
         self.assertEqual(result["workspace"], "/mnt/user-data/outputs")
 
+    def test_rejects_symlinked_workspace_root_parent(self):
+        real = self.root / "real-workspace"
+        real.mkdir()
+        link = self.root / "workspace-link"
+        link.symlink_to(real, target_is_directory=True)
+        with patch.dict(os.environ, {"RA7IM_WORKSPACE_DIR": str(link / "nested")}):
+            with self.assertRaisesRegex(ValueError, "رابط رمزي"):
+                workspace_files.create_file("blocked.txt", "no")
+        self.assertFalse((real / "nested" / "blocked.txt").exists())
+
     def test_create_file_never_overwrites_existing_file(self):
         target = self.workspace / "existing.txt"
         target.write_text("original", encoding="utf-8")
