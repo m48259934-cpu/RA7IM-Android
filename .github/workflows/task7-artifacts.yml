@@ -33,5 +33,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_artifact_sharing.py' -v
           python -m unittest discover -s tests -p 'test_artifact_preview_ui.py' -v
-      - name: Validate Cloudflare Worker JavaScript
-        run: node --check cloudflare/artifact-worker/src/index.js
+      - name: Validate Cloudflare Worker JavaScript and behavior
+        run: |
+          node --check cloudflare/artifact-worker/src/index.js
+          cd cloudflare/artifact-worker && npm test
