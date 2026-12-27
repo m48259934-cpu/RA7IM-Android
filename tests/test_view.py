@@ -87,7 +87,7 @@ class ViewToolTests(unittest.TestCase):
         (self.workspace / "data.bin").write_bytes(b"\\x00\\x01")
         with self.assertRaisesRegex(ValueError, "غير مدعوم"):
             view_module.view("data.bin")
-        (self.workspace / "bad.txt").write_bytes(b"\\xff\\xfe")
+        (self.workspace / "bad.txt").write_bytes(bytes([255, 254]))
         with self.assertRaisesRegex(ValueError, "UTF-8"):
             view_module.view("bad.txt")
 
