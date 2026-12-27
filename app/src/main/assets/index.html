@@ -280,7 +280,12 @@ body{background:#212121!important}
 .code-copy{position:absolute;top:8px;inset-inline-end:8px;z-index:1;border:1px solid #555;border-radius:8px;background:#303030;color:#ddd;padding:5px 9px;font-size:11px}
 @media(max-width:700px){.attachment-preview{max-width:100%}.activity-feed{font-size:12px}.jump-to-latest{bottom:calc(102px + env(safe-area-inset-bottom))}}
 
+.bubble pre code.hljs{display:block;padding:0;background:transparent}.hljs{color:#e6edf3;background:transparent}.hljs-keyword,.hljs-selector-tag,.hljs-literal{color:#ff7b72}.hljs-string,.hljs-attr{color:#a5d6ff}.hljs-title,.hljs-function{color:#d2a8ff}.hljs-comment{color:#8b949e}.MathJax{max-width:100%;overflow-x:auto;overflow-y:hidden}
 </style>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']],processEscapes:true},options:{skipHtmlTags:['script','noscript','style','textarea','pre','code']}};</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </head>
 <body>
 <div class="app">
@@ -369,6 +374,8 @@ let userIsAwayFromLatest=false;
 const API='http://127.0.0.1:8765';
 function scrollToLatest(force=false){const box=document.getElementById('messages'),button=document.getElementById('jumpToLatest');if(!box)return;if(force)userIsAwayFromLatest=false;if(!userIsAwayFromLatest)box.scrollTo({top:box.scrollHeight,behavior:force?'smooth':'auto'});if(button)button.hidden=!userIsAwayFromLatest;}
 function applyAutoDirection(container){if(!container)return;container.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,th,td').forEach(node=>node.setAttribute('dir','auto'));}
+let mathTypesetTimer=null;
+function enhanceRenderedContent(container){if(!container)return;if(window.hljs)container.querySelectorAll('pre code').forEach(node=>{if(!node.dataset.highlighted)try{window.hljs.highlightElement(node)}catch(_){}});if(window.MathJax?.typesetPromise){clearTimeout(mathTypesetTimer);mathTypesetTimer=setTimeout(()=>{try{window.MathJax.typesetClear?.([container]);window.MathJax.typesetPromise([container]).catch(()=>{})}catch(_){}},180);}}
 const messageScroller=document.getElementById('messages');
 messageScroller?.addEventListener('scroll',()=>{const remaining=messageScroller.scrollHeight-messageScroller.scrollTop-messageScroller.clientHeight;userIsAwayFromLatest=remaining>120;const button=document.getElementById('jumpToLatest');if(button)button.hidden=!userIsAwayFromLatest;},{passive:true});
 document.getElementById('jumpToLatest')?.addEventListener('click',()=>scrollToLatest(true));
@@ -567,7 +574,7 @@ function render(){
   if(item.type==='skill_review'){renderSkillReview(root,item,i);return}
   const row=document.createElement('div');row.className='message-row '+(item.role==='assistant'?'assistant-row':'user-row');
   const av=document.createElement('div');av.className='message-avatar';av.textContent=item.role==='assistant'?'R':'أنت';
-  const b=document.createElement('div');b.className='bubble';b.innerHTML=item.role==='assistant'?renderMarkdown(item.text||''):'<p dir="auto">'+escHTML(item.text||'').replace(/\n/g,'<br>')+'</p>';b.setAttribute('dir','auto');applyAutoDirection(b);
+  const b=document.createElement('div');b.className='bubble';b.innerHTML=item.role==='assistant'?renderMarkdown(item.text||''):'<p dir="auto">'+escHTML(item.text||'').replace(/\n/g,'<br>')+'</p>';b.setAttribute('dir','auto');applyAutoDirection(b);enhanceRenderedContent(b);
   if(item.role==='user'&&(item.attachment_name||item.attachment_type)){const preview=makeAttachmentPreview(item);if(preview)b.append(preview)}
   if(item.role==='assistant'){const content=document.createElement('div');content.className='assistant-content';content.append(b);renderActivityFeed(content,item);row.append(content,av)}else row.append(av,b);
   root.append(row);if(item.role==='assistant')addAssistantActions(row,item);
@@ -714,7 +721,7 @@ async function sendMessage(){
    assistantBubble=document.createElement('div');assistantBubble.className='bubble';
    assistantBubble.setAttribute('dir','auto');row.append(assistantBubble);root.append(row);
   }
-  assistantItem.text+=piece;assistantBubble.innerHTML=renderMarkdown(assistantItem.text);applyAutoDirection(assistantBubble);
+  assistantItem.text+=piece;assistantBubble.innerHTML=renderMarkdown(assistantItem.text);applyAutoDirection(assistantBubble);enhanceRenderedContent(assistantBubble);
   received=true;think.remove();
   if(!userIsAwayFromLatest)scrollToLatest(false);
  };
