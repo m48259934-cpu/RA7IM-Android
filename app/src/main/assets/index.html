@@ -303,6 +303,78 @@ body{background:#212121!important}
 .message-edit-actions .save-edit{background:#7658d9;border-color:#8d75e8}
 @media(max-width:760px){.user-message-tools{opacity:1;margin-left:43px}.message-edit-panel{width:calc(100% - 43px);margin-left:43px}.branch-switcher{margin-bottom:12px}}
 
+
+/* 4.6 — Design tokens, typography and persistent color themes */
+:root{
+ --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;--space-6:32px;
+ --radius-sm:8px;--radius-md:12px;--radius-lg:16px;--radius-xl:22px;
+ --shadow-soft:0 8px 28px rgba(0,0,0,.12);--shadow-card:0 16px 42px rgba(0,0,0,.18);
+ --font-arabic:"IBM Plex Sans Arabic","Noto Naskh Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+ --reading-width:720px;
+ font-family:var(--font-arabic);
+}
+html,body,button,textarea,input,select{font-family:var(--font-arabic)}
+.conversation{width:min(var(--reading-width),100%)!important}
+.bubble{max-width:min(100%,var(--reading-width))!important}
+.message-row{gap:var(--space-3)}
+.composer,.settings-modal,.task-card,.skill-card{border-radius:var(--radius-xl)}
+button:focus-visible,textarea:focus-visible,select:focus-visible{outline-color:var(--accent,var(--violet))}
+html[data-theme="light"]{
+ color-scheme:light;
+ --bg:#f7f8fb;--surface:#ffffff;--surface2:#f0f2f7;--surface3:#e8ebf2;
+ --line:#dce1ea;--line2:#c8d0de;--text:#202638;--muted:#586477;--subtle:#758196;
+ --violet:#7054d8;--violet2:#5d43c3;--cyan:#168e8b;--mint:#21845f;--amber:#a86b13;--danger:#c43d57;
+ --accent:#7054d8;
+}
+html[data-theme="light"],html[data-theme="light"] body,html[data-theme="light"] .app,html[data-theme="light"] .main{
+ background:var(--bg)!important;color:var(--text)!important;
+}
+html[data-theme="light"] body{background:var(--bg)!important}
+html[data-theme="light"] .sidebar{background:#fff!important;border-color:var(--line)!important;box-shadow:var(--shadow-soft)!important}
+html[data-theme="light"] .topbar{background:rgba(255,255,255,.94)!important;border-color:var(--line)!important}
+html[data-theme="light"] .top-title,html[data-theme="light"] .brand-name,html[data-theme="light"] .welcome h1,
+html[data-theme="light"] .bubble h1,html[data-theme="light"] .bubble h2,html[data-theme="light"] .bubble h3,
+html[data-theme="light"] .bubble strong{color:var(--text)!important}
+html[data-theme="light"] .top-sub,html[data-theme="light"] .brand-sub,html[data-theme="light"] .side-label,
+html[data-theme="light"] .side-state,html[data-theme="light"] .welcome p{color:var(--muted)!important}
+html[data-theme="light"] .history-item>button,html[data-theme="light"] .side-nav button{color:#455166!important}
+html[data-theme="light"] .history-item>button:hover,html[data-theme="light"] .side-nav button:hover{background:#eef0f6!important;color:#252d40!important}
+html[data-theme="light"] .icon-btn{background:#f1f3f8!important;border-color:#dce1ea!important;color:#364156!important}
+html[data-theme="light"] .connection{background:#e8f7f0!important;border-color:#c8eadb!important;color:#247452!important}
+html[data-theme="light"] .messages{background:transparent!important}
+html[data-theme="light"] .assistant-row .bubble{background:transparent!important;color:#283246!important;border-color:transparent!important}
+html[data-theme="light"] .user-row .bubble{background:#eceff7!important;color:#273247!important;border-color:#d9dfeb!important}
+html[data-theme="light"] .bubble blockquote{background:#f0edff!important;color:#4c4567!important}
+html[data-theme="light"] .bubble a{color:#176f86!important}
+html[data-theme="light"] .bubble pre,html[data-theme="light"] .skill-report{background:#202938!important;color:#e9eff8!important;border-color:#3c485d!important}
+html[data-theme="light"] .bubble code{background:#e8eaf1!important;color:#5542a5!important}
+html[data-theme="light"] .composer{background:#fff!important;border-color:#d5dce8!important;box-shadow:0 8px 28px rgba(35,48,75,.10)!important}
+html[data-theme="light"] .composer-wrap{background:linear-gradient(0deg,var(--bg) 78%,transparent)!important}
+html[data-theme="light"] .prompt{color:var(--text)!important}
+html[data-theme="light"] .prompt::placeholder{color:#8994a7!important}
+html[data-theme="light"] .tool-btn,html[data-theme="light"] .mode-toggle{background:#f3f5f9!important;border-color:#dce1ea!important;color:#46536a!important}
+html[data-theme="light"] .tool-btn:hover,html[data-theme="light"] .mode-toggle[aria-pressed="true"]{background:#eeeaff!important;border-color:#b8a9f0!important;color:#4e3b9c!important}
+html[data-theme="light"] .model-picker{color:#667187!important}
+html[data-theme="light"] .model-picker select,html[data-theme="light"] .setting-row select{background:#f7f8fb!important;color:#263147!important;border-color:#d5dce8!important}
+html[data-theme="light"] .composer-hint{color:#7b879a!important}
+html[data-theme="light"] .task-card,html[data-theme="light"] .skill-card{background:#fff!important;border-color:#dce1ea!important;box-shadow:var(--shadow-soft)!important}
+html[data-theme="light"] .task-title,html[data-theme="light"] .task-summary,html[data-theme="light"] .task-outputs-title{color:#263147!important}
+html[data-theme="light"] .task-caption,html[data-theme="light"] .task-note,html[data-theme="light"] .stage{color:#667187!important}
+html[data-theme="light"] .task-stages,html[data-theme="light"] .task-outputs{border-color:#e4e8ef!important}
+html[data-theme="light"] .task-output-link{border-color:#dce1ea!important;color:#5c48bd!important}
+html[data-theme="light"] .modal-backdrop{background:rgba(30,38,54,.35)!important}
+html[data-theme="light"] .settings-modal{background:#fff!important;border-color:#dce1ea!important;box-shadow:0 24px 80px rgba(35,48,75,.2)!important}
+html[data-theme="light"] .modal-head h2,html[data-theme="light"] .setting-row label{color:#263147!important}
+html[data-theme="light"] .setting-row small{color:#788397!important}
+html[data-theme="light"] .setting-row{border-color:#e6e9f0!important}
+html[data-theme="light"] .thinking{background:#f0edff!important;border-color:#d8cffb!important;color:#55478a!important}
+html[data-theme="light"] .thinking-toggle{background:#fff!important;border-color:#d8cffb!important;color:#55478a!important}
+html[data-theme="light"] .thinking-detail{color:#625b78!important}
+html[data-theme="light"] .suggestion{background:#fff!important;border-color:#dce1ea!important;color:#344057!important}
+html[data-theme="light"] .side-bottom{border-color:#e1e5ed!important}
+html[data-theme="light"] .mobile-overlay{background:rgba(30,38,54,.35)!important}
+@media(prefers-reduced-motion:no-preference){.composer,.task-card,.skill-card,.settings-modal{transition:background-color .2s,border-color .2s,color .2s,box-shadow .2s}}
+
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css">
 <script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']],processEscapes:true},options:{skipHtmlTags:['script','noscript','style','textarea','pre','code']}};</script>
@@ -403,7 +475,7 @@ body{background:#212121!important}
   <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal-head"><h2 id="settingsTitle">إعدادات RA7IM</h2><button class="icon-btn" onclick="closeSettings()" aria-label="إغلاق">×</button></div>
     <div class="setting-row"><div><label for="fontScale">حجم نص الردود</label><small>اضبط القراءة بما يناسب شاشة هاتفك</small></div><select id="fontScale" onchange="setFontScale(this.value)"><option value="0.95">صغير</option><option value="1" selected>قياسي</option><option value="1.08">كبير</option><option value="1.16">كبير جدًا</option></select></div>
-    <div class="setting-row"><div><label>المظهر</label><small>هوية RA7IM الداكنة</small></div><span style="color:#78DDD1;font-size:13px">ليلي احترافي</span></div>
+    <div class="setting-row"><div><label for="themeSelect">مظهر الواجهة</label><small>اختر المظهر واحفظه تلقائيًا</small></div><select id="themeSelect" onchange="setTheme(this.value)" aria-label="مظهر الواجهة"><option value="dark">داكن</option><option value="light">فاتح</option><option value="system">حسب الجهاز</option></select></div>
     <div class="setting-row"><div><label>الاتصال</label><small>عنوان الخادم المحلي</small></div><span style="color:#AEBBD0;font-size:11px;direction:ltr">127.0.0.1:8765</span></div>
     <button class="task-action" onclick="closeSettings()">حفظ وإغلاق</button>
   </section>
@@ -510,9 +582,23 @@ function newChat(){
 }
 function toggleSidebar(force){const s=document.getElementById('sidebar'),o=document.getElementById('overlay');const open=typeof force==='boolean'?force:!s.classList.contains('open');s.classList.toggle('open',open);o.classList.toggle('show',open);if(open)renderHistory()}
 function addTextMessage(role,text){current.push({role,text})}
-function openSettings(){document.getElementById('settingsBackdrop').classList.add('show');document.getElementById('fontScale').value=localStorage.getItem('ra7im_font_scale')||'1'}
+function openSettings(){document.getElementById('settingsBackdrop').classList.add('show');document.getElementById('fontScale').value=localStorage.getItem('ra7im_font_scale')||'1';document.getElementById('themeSelect').value=document.documentElement.dataset.themePreference||'dark'}
 function closeSettings(){document.getElementById('settingsBackdrop').classList.remove('show')}
 function setFontScale(value){const n=Math.max(.9,Math.min(1.2,Number(value)||1));document.documentElement.style.setProperty('--font-scale',String(n));localStorage.setItem('ra7im_font_scale',String(n))}
+function resolveTheme(choice){if(choice==='system')return window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';return choice==='light'?'light':'dark'}
+function setTheme(choice){
+ const selected=['light','dark','system'].includes(choice)?choice:'dark';
+ const root=document.documentElement;root.dataset.theme=resolveTheme(selected);
+ root.dataset.themePreference=selected;
+ const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=selected==='light'?'#f7f8fb':'#171717';
+ try{localStorage.setItem('ra7im_theme',selected)}catch(_){}
+ const picker=document.getElementById('themeSelect');if(picker&&picker.value!==selected)picker.value=selected;
+}
+function initTheme(){
+ let saved='dark';try{saved=localStorage.getItem('ra7im_theme')||'dark'}catch(_){}
+ setTheme(saved);
+ if(window.matchMedia){const media=window.matchMedia('(prefers-color-scheme: light)');const sync=()=>{if(document.documentElement.dataset.themePreference==='system')setTheme('system')};if(media.addEventListener)media.addEventListener('change',sync);else if(media.addListener)media.addListener(sync)}
+}
 function ra7imLogo(){return '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M11 34V14L24 29L37 14V34" stroke="white" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 36L24 41L30 36" stroke="#BDFBF2" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'}
 function escHTML(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
@@ -1021,7 +1107,7 @@ promptInput.addEventListener('paste',e=>{
 });
 document.getElementById('prompt').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,145)+'px';updateSendButton()});
 async function loadHealth(){try{const r=await fetch(API+'/api/health');const d=await r.json();const ok=d.assistant==='ready';document.getElementById('connectionText').textContent=ok?'متصل':'الخادم متصل';document.getElementById('sideState').textContent=ok?'الخدمة جاهزة':'الخادم يعمل'}catch(e){document.getElementById('connectionText').textContent='غير متصل';document.getElementById('sideState').textContent='تعذر الاتصال'}}
-setFontScale(localStorage.getItem('ra7im_font_scale')||'1');restoreComposerModes();loadSavedChats();refreshExecutionReviews();loadHealth();
+initTheme();setFontScale(localStorage.getItem('ra7im_font_scale')||'1');restoreComposerModes();loadSavedChats();refreshExecutionReviews();loadHealth();
 </script>
 </body>
 </html>
