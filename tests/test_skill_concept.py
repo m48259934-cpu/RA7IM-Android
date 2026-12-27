@@ -63,12 +63,12 @@ class SkillConceptTests(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertFalse(result["executed_code"])
             self.assertFalse(sentinel.exists())
-            script = next(
-                item for item in result["files"]
-                if item["path"] == "scripts/probe.py"
+            # Progressive disclosure: reading instructions must not open scripts.
+            self.assertEqual(
+                [item["path"] for item in result["files"]],
+                ["SKILL.md"],
             )
-            self.assertEqual(script["kind"], "text")
-            self.assertIn("write_text", script["content"])
+            self.assertNotIn("write_text", str(result["files"]))
 
     def test_reader_requires_an_explicit_valid_skill_identifier(self):
         with tempfile.TemporaryDirectory() as temporary:
