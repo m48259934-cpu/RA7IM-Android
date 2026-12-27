@@ -15,7 +15,7 @@ permissions:
 # A push to a branch with an open PR triggers both events. Share one
 # concurrency key so duplicate emulator boots do not starve each other.
 concurrency:
-  group: local-sandbox-tests-${{ github.event.pull_request.head.ref || github.ref }}
+  group: local-sandbox-tests-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
