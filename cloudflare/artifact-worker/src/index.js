@@ -35,12 +35,13 @@ export default {
     if (request.method === "GET" && url.pathname.startsWith("/s/")) {
       const token = url.pathname.slice(3);
       if (!validToken(token)) return new Response("Not found", { status: 404 });
-      const object = await env.ARTIFACTS.get(token);
-      if (!object) return new Response("Not found", { status: 404 });
-      return new Response(object.body, {
+      // KV is eventually consistent; the short cache TTL limits stale reads after revocation.
+      const bytes = await env.ARTIFACTS.get(token, { type: "arrayBuffer", cacheTtl: 30 });
+      if (!bytes) return new Response("Not found", { status: 404 });
+      return new Response(bytes, {
         headers: {
           "content-type": "text/html; charset=utf-8",
-          "content-length": String(object.size),
+          "content-length": String(bytes.byteLength),
           "cache-control": "private, no-store, max-age=0",
           "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; sandbox allow-scripts",
           "x-content-type-options": "nosniff",
@@ -63,10 +64,7 @@ export default {
       if (!(file instanceof File) || !/\.html?$/i.test(file.name)) return json({ ok: false, error: "HTML file required" }, 400);
       if (!file.size || file.size > MAX_BYTES) return json({ ok: false, error: "Artifact exceeds 16MB" }, 413);
       const token = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, "0")).join("");
-      await env.ARTIFACTS.put(token, file.stream(), {
-        httpMetadata: { contentType: "text/html; charset=utf-8" },
-        customMetadata: { filename: file.name.slice(0, 120), size: String(file.size) },
-      });
+      await env.ARTIFACTS.put(token, await file.arrayBuffer());
       return json({ ok: true, token, url: url.origin + "/s/" + token }, 201);
     }
 
