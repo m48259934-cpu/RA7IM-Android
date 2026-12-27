@@ -3,6 +3,7 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
-[[r2_buckets]]
+# Replace the placeholder with the namespace ID shown in Cloudflare KV.
+[[kv_namespaces]]
 binding = "ARTIFACTS"
-bucket_name = "ra7im-private-artifacts"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"

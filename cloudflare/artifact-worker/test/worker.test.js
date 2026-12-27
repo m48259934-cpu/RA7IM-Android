@@ -2,32 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 
-function bucketMock() {
-  const objects = new Map();
+function kvMock() {
+  const values = new Map();
   return {
-    objects,
+    values,
     async put(key, value, options = {}) {
-      const bytes = value instanceof ReadableStream
-        ? Buffer.from(await new Response(value).arrayBuffer())
-        : Buffer.from(value);
-      objects.set(key, { bytes, options });
+      values.set(key, { bytes: Buffer.from(value), options });
     },
-    async get(key) {
-      const item = objects.get(key);
+    async get(key, type) {
+      const item = values.get(key);
       if (!item) return null;
-      return {
-        body: new ReadableStream({
-          start(controller) { controller.enqueue(item.bytes); controller.close(); },
-        }),
-        size: item.bytes.length,
-      };
+      return type === "arrayBuffer"
+        ? item.bytes.buffer.slice(item.bytes.byteOffset, item.bytes.byteOffset + item.bytes.byteLength)
+        : item.bytes.toString();
     },
-    async delete(key) { objects.delete(key); },
+    async delete(key) { values.delete(key); },
   };
 }
 
 function env() {
-  return { ADMIN_TOKEN: "test-secret", ARTIFACTS: bucketMock() };
+  return { ADMIN_TOKEN: "test-secret", ARTIFACTS: kvMock() };
 }
 
 test("rejects unauthenticated upload and revoke", async () => {
@@ -38,7 +32,7 @@ test("rejects unauthenticated upload and revoke", async () => {
   assert.equal(revoke.status, 401);
 });
 
-test("stores HTML behind a random bearer URL and returns restrictive headers", async () => {
+test("stores HTML in KV behind a random bearer URL and returns restrictive headers", async () => {
   const e = env();
   const form = new FormData();
   form.append("file", new Blob(["<h1>private</h1>"], { type: "text/html" }), "demo.html");
@@ -51,6 +45,7 @@ test("stores HTML behind a random bearer URL and returns restrictive headers", a
   const created = await response.json();
   assert.match(created.token, /^[a-f0-9]{64}$/);
   assert.equal(created.url, "https://share.test/s/" + created.token);
+  assert.equal(e.ARTIFACTS.values.size, 1);
   const view = await worker.fetch(new Request(created.url), e);
   assert.equal(view.status, 200);
   assert.match(view.headers.get("content-security-policy"), /sandbox allow-scripts/);
@@ -61,7 +56,7 @@ test("stores HTML behind a random bearer URL and returns restrictive headers", a
   assert.equal(await view.text(), "<h1>private</h1>");
 });
 
-test("revocation removes the shared object", async () => {
+test("revocation deletes the KV value", async () => {
   const e = env();
   const token = "b".repeat(64);
   await e.ARTIFACTS.put(token, "<p>x</p>");
@@ -90,4 +85,16 @@ test("rejects non-HTML uploads", async () => {
     body: form,
   }), e);
   assert.equal(response.status, 400);
+});
+
+test("rejects HTML larger than 16 MiB", async () => {
+  const e = env();
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array(16 * 1024 * 1024 + 1)]), "large.html");
+  const response = await worker.fetch(new Request("https://share.test/api/shares", {
+    method: "POST",
+    headers: { authorization: "Bearer test-secret" },
+    body: form,
+  }), e);
+  assert.equal(response.status, 413);
 });
