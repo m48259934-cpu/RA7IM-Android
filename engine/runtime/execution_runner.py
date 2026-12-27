@@ -92,7 +92,7 @@ def _safe_private_directory(workspace, name):
     return resolved
 
 
-def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
+def run_skill_command(task_id, argv, cwd="outputs", timeout=120, allow_shell=False):
     workspace = get_workspace(task_id)
 
     if not isinstance(argv, list) or not argv or len(argv) > MAX_ARGS:
@@ -106,7 +106,17 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
         raise ValueError("استخدم اسم البرنامج دون مسار مباشر")
 
     if executable.lower() in BLOCKED_EXECUTABLES:
-        raise ValueError("مفسرات الأوامر التفاعلية غير مسموحة")
+        if not (
+            allow_shell is True
+            and executable.lower() == "bash"
+            and len(argv) == 3
+            and argv[1] == "-lc"
+            and isinstance(argv[2], str)
+            and 1 <= len(argv[2]) <= 32768
+        ):
+            raise ValueError("مفسرات الأوامر التفاعلية غير مسموحة")
+    elif allow_shell:
+        raise ValueError("وضع Bash مخصص لمفسر bash فقط")
 
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool):
         raise ValueError("قيمة المهلة غير صالحة")
