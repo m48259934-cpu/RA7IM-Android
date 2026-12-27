@@ -24,7 +24,7 @@ class ConversationMemoryTests(unittest.TestCase):
         save_conversation({
             "id": self.old_id, "title": "مشروع الفيديو", "updated_at": 100,
             "messages": [
-                {"role": "user", "text": "أريد إنتاج فيديو عربي أفقي باستخدام مهارة التحريك"},
+                {"role": "user", "text": "أفضل إنتاج فيديو عربي أفقي باستخدام مهارة التحريك"},
                 {"role": "assistant", "text": "اتفقنا على فيديو أفقي بنسبة 16:9"},
             ],
         }, self.db)
