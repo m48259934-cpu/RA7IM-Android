@@ -460,11 +460,15 @@ def _accept_required_document_chunk(required_document_reads, result):
 
 
 def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None,
-              question_task_reference=None, required_document_ids=None):
+              question_task_reference=None, required_document_ids=None,
+              tool_schemas=None):
     history = list(messages)
     tool_calls_used = 0
     task_cards = []
     handlers = extra_handlers or {}
+    active_tool_schemas = TOOL_SCHEMAS if tool_schemas is None else tool_schemas
+    if not isinstance(active_tool_schemas, list):
+        raise ValueError("Invalid tool schema list")
     if required_document_ids is None:
         required_document_ids = []
     if (
@@ -490,7 +494,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
     for round_number in range(MAX_ROUNDS):
         emit({"type": "status", "status": "thinking", "round": round_number + 1})
         message = _call_model_stream(
-            endpoint, key, model, history, tools=TOOL_SCHEMAS,
+            endpoint, key, model, history, tools=active_tool_schemas,
             on_delta=lambda piece: emit({"type": "delta", "text": piece})
         )
         calls = message.get("tool_calls") or []
