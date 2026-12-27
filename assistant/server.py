@@ -2580,6 +2580,9 @@ class Handler(BaseHTTPRequestHandler):
                     source.relative_to(library_root)
                 except ValueError as exc:
                     raise ValueError("مصدر المهارة خارج المكتبة") from exc
+                pending_root.mkdir(parents=True, exist_ok=True)
+                if pending_root.is_symlink():
+                    raise ValueError("مجلد المهارات المؤقتة غير آمن")
                 attachment_id = uuid.uuid4().hex
                 pending_dir = pending_root / attachment_id
                 pending_dir.mkdir(mode=0o700)
