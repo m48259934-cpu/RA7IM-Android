@@ -76,5 +76,27 @@ class SkillLibraryTests(unittest.TestCase):
             self.assertFalse(result["enabled"])
 
 
+    def test_staging_rejects_nested_symlinks_in_an_already_enabled_skill(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scan = self.make_pending(root)
+            approve_pending_skill(scan, root / "pending", root / "skills")
+            skill_root = root / "skills" / "sample-skill"
+            references = skill_root / "references"
+            references.mkdir()
+            external = root / "outside-secret.md"
+            external.write_text("synthetic secret", encoding="utf-8")
+            (references / "leak.md").symlink_to(external)
+
+            with self.assertRaisesRegex(ValueError, "رابط رمزي"):
+                stage_enabled_skill(
+                    "sample-skill", root / "pending-requests", root / "skills"
+                )
+
+            pending_requests = root / "pending-requests"
+            self.assertFalse(pending_requests.exists())
+            self.assertEqual(external.read_text(encoding="utf-8"), "synthetic secret")
+
+
 if __name__ == "__main__":
     unittest.main()
