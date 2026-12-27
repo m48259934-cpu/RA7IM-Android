@@ -1031,18 +1031,16 @@ class ExecutionController:
                 or "\x00" in artifact
             ):
                 raise ValueError("Invalid verified artifact path")
-            from pathlib import PurePosixPath
-            artifact_path = PurePosixPath(artifact)
-            if (
-                artifact_path.is_absolute()
-                or not artifact_path.parts
-                or any(part in ("", ".", "..") or part.startswith(".")
-                       for part in artifact_path.parts)
-                or artifact_path.parts[0] == "inputs"
-            ):
-                raise ValueError("Verified artifact path is outside the output workspace")
-            if artifact not in normalized_artifacts:
-                normalized_artifacts.append(artifact)
+            from engine.runtime.output_contract import validate_output_path
+            try:
+                validate_output_path(artifact)
+            except ValueError as exc:
+                raise ValueError(
+                    "Verified artifact path must follow the outputs/ contract"
+                ) from exc
+            if artifact in normalized_artifacts:
+                raise ValueError("Duplicate verified artifact path")
+            normalized_artifacts.append(artifact)
         if normalized_artifacts and not result["ok"]:
             raise ValueError("Failed verification cannot publish artifacts")
         if normalized_artifacts:
