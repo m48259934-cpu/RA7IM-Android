@@ -48,7 +48,7 @@ class ProgressiveDisclosureTests(unittest.TestCase):
             skill = root / "demo"
             skill.mkdir()
             (skill / "SKILL.md").write_text(
-                "---\\nname: demo\\ndescription: Metadata only.\\n---\\n"
+                "---\nname: demo\ndescription: Metadata only.\n---\n"
                 + ("body " * 70000),
                 encoding="utf-8",
             )
