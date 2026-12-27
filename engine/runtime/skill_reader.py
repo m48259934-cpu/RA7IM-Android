@@ -94,7 +94,7 @@ def _read_frontmatter_only(path, root):
     header = bytearray()
     with resolved.open("rb") as stream:
         first = stream.readline(MAX_METADATA_BYTES + 1)
-        if first.rstrip(b"\\r\\n") != b"---":
+        if first.rstrip(b"\r\n") != b"---":
             raise ValueError("SKILL.md must begin with YAML frontmatter")
         header.extend(first)
         while len(header) <= MAX_METADATA_BYTES:
@@ -102,7 +102,7 @@ def _read_frontmatter_only(path, root):
             if not line:
                 raise ValueError("Malformed SKILL.md frontmatter")
             header.extend(line)
-            if line.rstrip(b"\\r\\n") == b"---":
+            if line.rstrip(b"\r\n") == b"---":
                 break
         else:
             raise ValueError("Skill metadata exceeds the size limit")
