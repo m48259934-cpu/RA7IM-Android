@@ -38,6 +38,7 @@ jobs:
             tests.test_present_files \
             tests.test_dynamic_question_backend \
             tests.test_dynamic_question_ui \
+            tests.test_artifact_preview_ui \
             tests.test_view \
             tests.test_web_research \
             tests.test_skill_installer \
