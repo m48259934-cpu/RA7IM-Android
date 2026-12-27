@@ -20,7 +20,7 @@ MAX_TOTAL_SIZE = 50 * 1024 * 1024
 MAX_FILE_SIZE = 10 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 200
 MAX_DESCRIPTION_LENGTH = 1024
-SKILL_NAME_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\\Z")
+SKILL_NAME_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _INSTALL_LOCK = RLock()
 
 
@@ -49,7 +49,7 @@ _UniqueKeySafeLoader.add_constructor(
 
 
 def _safe_archive_path(name):
-    if not isinstance(name, str) or not name or "\\\\" in name or "\\x00" in name:
+    if not isinstance(name, str) or not name or "\\" in name or "\x00" in name:
         raise ValueError("مسار ملف غير صالح")
     if name.startswith("/") or re.match(r"^[a-zA-Z]:", name):
         raise ValueError("مسار مطلق أو مسار Windows غير مسموح")
@@ -67,7 +67,7 @@ def _safe_archive_path(name):
 
 def _parse_skill_metadata(skill_text):
     header = re.match(
-        r"\\A---[ \\t]*\\r?\\n(.*?)\\r?\\n---(?:\\r?\\n|$)",
+        r"\A---[ \t]*\r?\n(.*?)\r?\n---(?:\r?\n|$)",
         skill_text,
         re.DOTALL,
     )
@@ -76,7 +76,7 @@ def _parse_skill_metadata(skill_text):
 
     try:
         metadata = yaml.load(header.group(1), Loader=_UniqueKeySafeLoader)
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, ValueError) as exc:
         raise ValueError("ترويسة YAML غير صالحة في SKILL.md") from exc
     if not isinstance(metadata, dict):
         raise ValueError("يجب أن تكون ترويسة SKILL.md خريطة YAML")
@@ -197,11 +197,13 @@ def inspect_skill_zip(data):
 
         metadata = _parse_skill_metadata(skill_text)
 
-        # Directory entries are checked and normalized too, so extraction
-        # cannot create a path that conflicts with a file or escapes staging.
         normalized_dirs = []
         for _, path in directory_entries:
-            relative = PurePosixPath(*path.parts[1:]) if wrapper and path.parts[0] == wrapper else path
+            relative = (
+                PurePosixPath(*path.parts[1:])
+                if wrapper and path.parts[0] == wrapper
+                else path
+            )
             if relative.parts:
                 normalized_dirs.append(relative)
 
@@ -271,7 +273,6 @@ def install_skill(data, skills_root):
             if not skill_file.is_file() or skill_file.is_symlink():
                 raise ValueError("ملف SKILL.md لم يُثبت في جذر المهارة")
 
-            # Validate the installed copy, not just ZIP metadata.
             installed_text = skill_file.read_text(encoding="utf-8-sig")
             installed_metadata = _parse_skill_metadata(installed_text)
             if installed_metadata != inspected["metadata"]:
