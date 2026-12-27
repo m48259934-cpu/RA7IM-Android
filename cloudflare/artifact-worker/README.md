@@ -5,7 +5,7 @@ This service keeps HTML artifacts in a private Cloudflare R2 bucket and serves t
 ## Provision once
 
 1. In Cloudflare, create an R2 bucket named `ra7im-private-artifacts`.
-2. From this directory run `npx wrangler login` and `npx wrangler deploy`.
+2. From this directory run `npx wrangler login`, then `npx wrangler r2 bucket create ra7im-private-artifacts`, then `npx wrangler deploy`.
 3. Create a high-entropy management secret and set it with `npx wrangler secret put ADMIN_TOKEN`. Do not commit or paste this value into chat.
 4. Copy the deployed `https://ra7im-private-artifacts.<your-subdomain>.workers.dev` address.
 
