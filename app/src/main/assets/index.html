@@ -572,9 +572,9 @@ function submitRequirementAnswer(index,item){
 function toChatHistoryMessage(item){
  if(item?.type==='requirement_question'){
   const reference=item.task_id?'\nمرجع المهمة الحالي: task_id='+String(item.task_id)+'; skill_id='+String(item.skill_id||''):'';
-  return {role:'assistant',content:'سؤال توضيحي من Gemini: '+String(item.question||'')+reference};
+  return {role:'assistant',content:'سؤال توضيحي من RA7IM: '+String(item.question||'')+reference};
  }
- return {role:item.role==='assistant'?'assistant':'user',content:item.text,...(item.image_data_url?{image_data_url:item.image_data_url,image_name:item.image_name}:{}),...(item.attachment_id?{attachment_id:item.attachment_id,attachment_name:item.attachment_name,attachment_type:item.attachment_type}:{}),...(item.skill_attachment_id?{skill_attachment_id:item.skill_attachment_id,skill_id:item.skill_id,attachment_name:item.attachment_name,attachment_type:'skill'}:{})};
+ return {role:item.role==='assistant'?'assistant':'user',content:item.text,...(item.image_attachment_id?{attachments:[{type:'image',attachment_id:item.image_attachment_id,name:item.image_name||'image'}]}:{}),...(item.attachment_id?{attachment_id:item.attachment_id,attachment_name:item.attachment_name,attachment_type:item.attachment_type}:{}),...(item.skill_attachment_id?{skill_attachment_id:item.skill_attachment_id,skill_id:item.skill_id,attachment_name:item.attachment_name,attachment_type:'skill'}:{})};
 }
 function render(){
  const root=document.getElementById('conversation');root.replaceChildren();
@@ -621,10 +621,16 @@ function chooseSkill(){document.getElementById('fileSkill').click()}
 async function attachImageFile(file){
  if(chatBusy){showComposerNotice('انتظر انتهاء الرد الحالي قبل إرفاق صورة.');return}
  if(file.size>8*1024*1024){showComposerNotice('حجم الصورة يتجاوز الحد المسموح به (8MB).');return}
+ const extension=(file.name.split('.').pop()||'').toLowerCase();
+ if(!['jpg','jpeg','png','webp'].includes(extension)){showComposerNotice('الصيغ المقبولة للصور: JPG وPNG وWebP.');return}
+ attached={name:file.name,type:'image',uploading:true};renderComposerAttachment();
  try{
-  const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error||Error('تعذرت قراءة الصورة'));reader.readAsDataURL(file)});
-  attached={name:file.name,type:'image',image_data_url:data,uploading:false};renderComposerAttachment();
- }catch(e){showComposerNotice('تعذرت قراءة الصورة: '+e.message)}
+  const form=new FormData();form.append('file',file,file.name);
+  const response=await fetch(API+'/api/images/upload',{method:'POST',body:form});
+  const data=await response.json();
+  if(!response.ok||!data.ok||!data.attachment_id)throw Error(data.error||'فشل رفع الصورة');
+  attached={name:data.name||file.name,type:'image',attachment_id:data.attachment_id,uploading:false};renderComposerAttachment();
+ }catch(e){attached=null;renderComposerAttachment();showComposerNotice('تعذر رفع الصورة: '+e.message)}
 }
 async function attachFile(el){
   if(!el.files?.length)return;
@@ -717,7 +723,7 @@ async function sendMessage(options={}){
  }
  if(v||imageToSend){
   addTextMessage('user',v||'');
-  if(imageToSend){const target=current[current.length-1];target.image_data_url=imageToSend.image_data_url;target.image_name=imageToSend.name;attached=null;renderComposerAttachment()}
+  if(imageToSend){const target=current[current.length-1];target.image_attachment_id=imageToSend.attachment_id;target.image_name=imageToSend.name;attached=null;renderComposerAttachment()}
   if(skillToSend){
     const target=current[current.length-1];
     target.skill_attachment_id=skillToSend.skill_attachment_id;
