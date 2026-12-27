@@ -82,6 +82,38 @@ def _frontmatter(skill_md):
     return {"name": name.strip(), "description": description.strip()}
 
 
+def _read_frontmatter_only(path, root):
+    """Read only the bounded YAML header; never load the instruction body."""
+    if path.is_symlink():
+        raise ValueError("Symbolic links are not readable")
+    resolved = path.resolve(strict=True)
+    if not _inside(resolved, root) or not resolved.is_file():
+        raise ValueError("File is outside the skill or is not regular")
+    if path.name.startswith(".") or path.suffix.casefold() != ".md":
+        raise ValueError("Invalid skill metadata file")
+    header = bytearray()
+    with resolved.open("rb") as stream:
+        first = stream.readline(MAX_METADATA_BYTES + 1)
+        if first.rstrip(b"\\r\\n") != b"---":
+            raise ValueError("SKILL.md must begin with YAML frontmatter")
+        header.extend(first)
+        while len(header) <= MAX_METADATA_BYTES:
+            line = stream.readline(MAX_METADATA_BYTES + 1)
+            if not line:
+                raise ValueError("Malformed SKILL.md frontmatter")
+            header.extend(line)
+            if line.rstrip(b"\\r\\n") == b"---":
+                break
+        else:
+            raise ValueError("Skill metadata exceeds the size limit")
+    if len(header) > MAX_METADATA_BYTES:
+        raise ValueError("Skill metadata exceeds the size limit")
+    try:
+        return _frontmatter(header.decode("utf-8-sig"))
+    except UnicodeError as exc:
+        raise ValueError("Skill metadata is not valid UTF-8") from exc
+
+
 def list_skill_metadata(skills_root=None):
     """Return only name/description for immediate skill discovery."""
     base = Path(skills_root).resolve() if skills_root is not None else SKILLS_ROOT
@@ -95,8 +127,7 @@ def list_skill_metadata(skills_root=None):
             continue
         entry = child / "SKILL.md"
         try:
-            raw = _read_text_file(entry, child.resolve(), MAX_METADATA_BYTES)
-            metadata = _frontmatter(raw)
+            metadata = _read_frontmatter_only(entry, child.resolve())
             skills.append({"skill_id": child.name, **metadata})
         except (OSError, UnicodeError, ValueError):
             continue
