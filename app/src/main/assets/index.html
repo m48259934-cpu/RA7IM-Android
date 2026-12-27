@@ -405,7 +405,9 @@ html[data-theme="light"] .mobile-overlay{background:rgba(30,38,54,.35)!important
 <script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']],processEscapes:true},options:{skipHtmlTags:['script','noscript','style','textarea','pre','code']}};</script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
-</head>
+<style>
+.skills-modal{width:min(720px,100%);max-height:min(86dvh,820px);overflow:auto;border:1px solid #454545;border-radius:20px;background:#252525;padding:20px;box-shadow:0 24px 90px #0009}.skills-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}.skills-head h2{font-size:20px;margin:0}.skills-head p{font-size:12px;color:#aaa;margin:5px 0 0}.skills-head .icon-btn{margin-right:auto}.skills-actions{display:flex;align-items:center;gap:10px;margin:14px 0 18px}.skills-upload{border:0;border-radius:11px;background:#e8e2ff;color:#282036;padding:11px 16px;font-weight:800}.skills-refresh{border:1px solid #505050;background:#333;color:#ddd;border-radius:11px;padding:10px 13px}.skills-list{display:grid;gap:10px}.installed-skill{border:1px solid #444;background:#2b2b2b;border-radius:14px;padding:15px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;animation:skillEnter .35s ease both}.installed-skill h3{font-size:15px;margin:0 0 6px}.installed-skill p{font-size:12px;color:#bbb;line-height:1.7;margin:0 0 8px}.skill-meta{display:flex;gap:8px;flex-wrap:wrap;font-size:10px;color:#aaa}.skill-badge{border:1px solid #4b4b4b;border-radius:20px;padding:4px 8px}.skill-switch{display:flex;align-items:center;gap:8px;color:#ddd;font-size:12px;white-space:nowrap}.skill-switch input{width:20px;height:20px;accent-color:#a78bfa}.skills-empty{border:1px dashed #555;border-radius:14px;padding:24px;text-align:center;color:#aaa;font-size:13px}.skill-pending{border:1px solid #8069c7;background:#302a3d;border-radius:14px;padding:15px;margin:12px 0}.skill-pending h3{margin:0 0 7px;font-size:15px}.skill-pending p{color:#d0c5ee;font-size:12px;line-height:1.8}.skill-progress{height:7px;border-radius:20px;background:#494354;overflow:hidden;margin:12px 0}.skill-progress>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8b6cff,#65dfd0);transition:width .15s}.skill-warning{padding:10px 12px;border-radius:10px;background:#573d20;color:#ffe0a4;font-size:12px;line-height:1.7;margin:10px 0}.skill-installing{height:4px;border-radius:9px;background:linear-gradient(90deg,#8b6cff 0 35%,#67e8d4 50%,#8b6cff 65%);background-size:200% 100%;animation:skillProgress 1.1s linear infinite;margin-top:12px}@keyframes skillEnter{from{opacity:0;transform:translateY(9px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes skillProgress{to{background-position:-200% 0}}@media(max-width:520px){.skills-modal{padding:15px}.installed-skill{grid-template-columns:1fr}.skill-switch{justify-content:flex-start}}
+</style></head>
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
@@ -417,7 +419,7 @@ html[data-theme="light"] .mobile-overlay{background:rgba(30,38,54,.35)!important
   <nav class="side-nav">
     <button onclick="newChat()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>بدء محادثة</button>
     <div class="side-label" style="padding:12px 12px 2px">المهارات والموصلات</div>
-    <button onclick="document.getElementById('fileSkill').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h6l2 2h8v10H4z"/><path d="M4 7V5h6l2 2"/></svg>إضافة مهارة</button>
+    <button onclick="openSkills()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h6l2 2h8v10H4z"/><path d="M4 7V5h6l2 2"/></svg>المهارات</button>
     <div class="connector-status" title="حالة الموصلات الخارجية">الموصلات الخارجية · لا توجد موصلات مرتبطة</div>
     <button onclick="openSettings()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.7 2.9-.2-.1a1.7 1.7 0 0 0-1.8.1 1.7 1.7 0 0 0-.9 1.5v.2H9v-.2a1.7 1.7 0 0 0-.9-1.5 1.7 1.7 0 0 0-1.8-.1l-.2.1-1.7-2.9.1-.1A1.7 1.7 0 0 0 4.8 15a1.7 1.7 0 0 0-1.5-.9h-.2v-3.4h.2a1.7 1.7 0 0 0 1.5-.9 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.7-2.9.2.1a1.7 1.7 0 0 0 1.8-.1A1.7 1.7 0 0 0 9 3.4v-.2h6v.2a1.7 1.7 0 0 0 .9 1.5 1.7 1.7 0 0 0 1.8.1l.2-.1 1.7 2.9-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5.9h.2v3.4h-.2a1.7 1.7 0 0 0-1.3.9z"/></svg>الإعدادات</button>
   </nav>
@@ -505,10 +507,12 @@ html[data-theme="light"] .mobile-overlay{background:rgba(30,38,54,.35)!important
     <button class="task-action" onclick="closeSettings()">حفظ وإغلاق</button>
   </section>
 </div>
+<div class="modal-backdrop" id="skillsBackdrop" onclick="if(event.target===this)closeSkills()"><section class="skills-modal" role="dialog" aria-modal="true" aria-labelledby="skillsTitle"><div class="skills-head"><div><h2 id="skillsTitle">المهارات</h2><p>إدارة المهارات المرفوعة وتفعيلها أو تعطيلها.</p></div><button class="icon-btn" type="button" onclick="closeSkills()" aria-label="إغلاق">×</button></div><div class="skills-actions"><button class="skills-upload" type="button" onclick="startLibrarySkillUpload()">＋ رفع مهارة ZIP</button><button class="skills-refresh" type="button" onclick="loadSkills()">تحديث</button></div><div id="skillsPending"></div><div class="skills-list" id="skillsList"><div class="skills-empty">جارٍ تحميل المهارات…</div></div></section></div>
 </section>
 </div>
 <script>
 let chats=[],current=[],currentChatId=null,attached=null,selectedAudioAttachment=null,chatBusy=false,activeChatController=null,flushActiveStream=()=>{};
+let skillUploadMode='chat',skillPendingUpload=null,installedSkills=[];
 let projects=[],activeProjectFilter=null,currentProjectId=null,editingProjectId=null,projectDraftFiles=[];
 let currentBranches=[],activeBranchIndex=0;
 let userIsAwayFromLatest=false;
