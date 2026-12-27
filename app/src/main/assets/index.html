@@ -857,7 +857,7 @@ async function sendMessage(options={}){
   throw Error('ما زال الطلب قيد التنفيذ؛ يمكنك العودة لاحقًا لاستعادة الجلسة.');
  };
  try{
-  const payload={model:document.getElementById('modelSelect').value,web_search:document.getElementById('searchToggle').getAttribute('aria-pressed')==='true',extended_thinking:document.getElementById('thinkingToggleMode').getAttribute('aria-pressed')==='true',messages:current.filter(x=>!['skill_review','execution_review'].includes(x.type)).filter(x=>x.type==='requirement_question'||x.role!=='assistant'||x===assistantItem).map(toChatHistoryMessage),request_id:requestId,conversation_id:currentChatId};
+  const payload={project_instructions:(projects.find(p=>p.id===activeProjectFilter)?.instructions||''),model:document.getElementById('modelSelect').value,web_search:document.getElementById('searchToggle').getAttribute('aria-pressed')==='true',extended_thinking:document.getElementById('thinkingToggleMode').getAttribute('aria-pressed')==='true',messages:current.filter(x=>!['skill_review','execution_review'].includes(x.type)).filter(x=>x.type==='requirement_question'||x.role!=='assistant'||x===assistantItem).map(toChatHistoryMessage),request_id:requestId,conversation_id:currentChatId};
   // The current assistant placeholder is not part of the request history.
   payload.messages=payload.messages.filter((m,i)=>!(m.role==='assistant'&&m.content===''));
   const r=await fetch(API+'/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
