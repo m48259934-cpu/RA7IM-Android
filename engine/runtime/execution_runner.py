@@ -5,6 +5,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 try:
@@ -90,6 +91,22 @@ def _safe_private_directory(workspace, name):
     if candidate.is_symlink():
         raise ValueError("مجلد runtime تغير أثناء التحقق")
     return resolved
+
+
+def _terminate_process_group(pgid, grace_seconds=0.1):
+    """Stop every descendant left in the invocation's dedicated process group."""
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    if grace_seconds:
+        time.sleep(grace_seconds)
+    try:
+        # Always escalate: a background child may ignore SIGTERM after its
+        # parent has already exited, so waiting only for the parent is unsafe.
+        os.killpg(pgid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 def run_skill_command(task_id, argv, cwd="outputs", timeout=120, allow_shell=False):
@@ -200,6 +217,9 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, allow_shell=Fal
             timed_out = False
             try:
                 process.communicate(timeout=timeout)
+                # A shell command can spawn detached/background descendants
+                # and exit successfully. They must not outlive this invocation.
+                _terminate_process_group(process.pid)
             except subprocess.TimeoutExpired:
                 timed_out = True
                 try:
@@ -209,11 +229,12 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, allow_shell=Fal
                 try:
                     process.communicate(timeout=2)
                 except subprocess.TimeoutExpired:
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    process.communicate()
+                    pass
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.communicate()
 
             def read_output(stream):
                 stream.flush()
