@@ -1,4 +1,4 @@
-"""Private HTML artifact sharing through an isolated Cloudflare Worker + R2 bucket."""
+"""Private HTML artifact sharing through an isolated Cloudflare Worker + Workers KV namespace."""
 import json
 import os
 import re

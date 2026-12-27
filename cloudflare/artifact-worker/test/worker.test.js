@@ -2,32 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 
-function bucketMock() {
-  const objects = new Map();
+function kvMock() {
+  const values = new Map();
   return {
-    objects,
-    async put(key, value, options = {}) {
-      const bytes = value instanceof ReadableStream
-        ? Buffer.from(await new Response(value).arrayBuffer())
-        : Buffer.from(value);
-      objects.set(key, { bytes, options });
+    values,
+    async put(key, value) {
+      values.set(key, Buffer.from(value));
     },
-    async get(key) {
-      const item = objects.get(key);
-      if (!item) return null;
-      return {
-        body: new ReadableStream({
-          start(controller) { controller.enqueue(item.bytes); controller.close(); },
-        }),
-        size: item.bytes.length,
-      };
+    async get(key, options) {
+      assert.equal(options.type, "arrayBuffer");
+      assert.equal(options.cacheTtl, 30);
+      const value = values.get(key);
+      return value ? value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) : null;
     },
-    async delete(key) { objects.delete(key); },
+    async delete(key) { values.delete(key); },
   };
 }
 
 function env() {
-  return { ADMIN_TOKEN: "test-secret", ARTIFACTS: bucketMock() };
+  return { ADMIN_TOKEN: "test-secret", ARTIFACTS: kvMock() };
 }
 
 test("rejects unauthenticated upload and revoke", async () => {
@@ -61,7 +54,7 @@ test("stores HTML behind a random bearer URL and returns restrictive headers", a
   assert.equal(await view.text(), "<h1>private</h1>");
 });
 
-test("revocation removes the shared object", async () => {
+test("revocation removes the shared value", async () => {
   const e = env();
   const token = "b".repeat(64);
   await e.ARTIFACTS.put(token, "<p>x</p>");
