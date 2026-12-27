@@ -223,23 +223,10 @@ def _verified_artifact_paths(task_id):
 
 
 def _safe_task_artifact_path(task_id, relative, artifacts=None):
-    if not isinstance(relative, str) or not relative.strip():
-        raise ValueError("مسار المخرج غير صالح")
-    if "\\" in relative or "\x00" in relative:
-        raise ValueError("صيغة مسار المخرج غير مسموحة")
+    from engine.runtime.output_contract import validate_output_path
+
+    validate_output_path(relative)
     raw = Path(relative)
-    if raw.is_absolute() or not raw.parts or any(part in ("", ".", "..") for part in raw.parts):
-        raise ValueError("المسار المطلق أو الرجوع للخلف غير مسموح")
-    if (
-        raw.parts[0] == "inputs"
-        or any(
-            part.startswith(".")
-            or part.casefold() in BLOCKED
-            or Path(part).suffix.casefold() in BLOCKED_SUFFIXES
-            for part in raw.parts
-        )
-    ):
-        raise ValueError("الوصول إلى الملفات المخفية أو الحساسة ممنوع")
 
     allowed = artifacts if artifacts is not None else _verified_artifact_paths(task_id)
     if relative not in allowed:
