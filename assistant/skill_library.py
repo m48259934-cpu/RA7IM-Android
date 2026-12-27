@@ -43,8 +43,10 @@ def _contains_scripts(skill_dir):
     for item in skill_dir.rglob("*"):
         if item.is_symlink():
             raise ValueError("المهارة تحتوي على رابط رمزي غير مسموح")
-        if item.is_file() and item.suffix.casefold() in SCRIPT_SUFFIXES:
-            return True
+        if item.is_file():
+            relative = item.relative_to(skill_dir)
+            if (relative.parts and relative.parts[0].casefold() == "scripts") or item.suffix.casefold() in SCRIPT_SUFFIXES:
+                return True
     return False
 
 
