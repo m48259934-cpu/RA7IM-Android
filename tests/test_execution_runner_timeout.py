@@ -136,19 +136,19 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
                 )
 
     def test_explicit_bash_mode_runs_only_through_kernel_sandbox(self):
+        import io
+
         workspace = Path("/tmp/ra7im-runner-test")
         process = Mock()
         process.returncode = 0
         command = ["bash", "-lc", "printf 'hello'"]
-        with patch.object(execution_runner, "get_workspace", return_value=workspace), \\
-             patch.object(execution_runner, "_safe_directory", return_value=workspace), \\
-             patch.object(execution_runner, "_safe_private_directory", side_effect=lambda root, name: Path(root) / name), \\
-             patch.object(execution_runner.shutil, "which", return_value="/usr/bin/bash"), \\
-             patch.object(execution_runner, "build_bubblewrap_argv", return_value=["/usr/bin/bwrap", "--", *command]) as sandbox, \\
-             patch.object(execution_runner.tempfile, "TemporaryFile", side_effect=[Mock(), Mock()]) as tempfiles, \\
+        with patch.object(execution_runner, "get_workspace", return_value=workspace), \
+             patch.object(execution_runner, "_safe_directory", return_value=workspace), \
+             patch.object(execution_runner, "_safe_private_directory", side_effect=lambda root, name: Path(root) / name), \
+             patch.object(execution_runner.shutil, "which", return_value="/usr/bin/bash"), \
+             patch.object(execution_runner, "build_bubblewrap_argv", return_value=["/usr/bin/bwrap", "--", *command]) as sandbox, \
+             patch.object(execution_runner.tempfile, "TemporaryFile", side_effect=[io.BytesIO(b"hello"), io.BytesIO(b"")]), \
              patch.object(execution_runner.subprocess, "Popen", return_value=process) as popen:
-            tempfiles.side_effect[0].read.return_value = b"hello"
-            tempfiles.side_effect[1].read.return_value = b""
             result = execution_runner.run_skill_command(
                 "task", command, timeout=300, allow_shell=True
             )
