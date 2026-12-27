@@ -6,6 +6,23 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "bash",
+            "description": "نفّذ أمر Bash داخل مساحة المهمة المعزولة فقط. يتطلب موافقة المستخدم الصريحة على المهمة، ويعمل دون شبكة وبحد أقصى 300 ثانية. لا تستخدمه لتجاوز مراحل المهارة أو موافقات المستخدم.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "command": {"type": "string", "minLength": 1, "maxLength": 32768},
+                    "cwd": {"type": ["string", "null"], "maxLength": 500}
+                },
+                "required": ["task_id", "command"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "ask_user_question",
             "description": "اطرح سؤال توضيح واحدًا للمستخدم عندما تنقص معلومة أساسية. أرسل السؤال والخيارات ثم توقّف وانتظر رسالة المستخدم التالية. لا تستخدمها للاستفسارات غير الضرورية.",
             "parameters": {
