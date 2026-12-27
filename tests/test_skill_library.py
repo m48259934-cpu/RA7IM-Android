@@ -1,0 +1,57 @@
+"""Tests for the installed skill library and its activation warning."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from assistant.skill_library import (
+    approve_pending_skill, list_installed_skills, set_skill_enabled,
+)
+
+
+class SkillLibraryTests(unittest.TestCase):
+    def make_pending(self, root, with_script=False):
+        scan = "a" * 32
+        folder = root / "pending" / scan / "sample-skill"
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text(
+            "---\nname: sample-skill\ndescription: Sample skill for testing.\n---\n"
+            "# Instructions\n", encoding="utf-8"
+        )
+        if with_script:
+            (folder / "scripts").mkdir()
+            (folder / "scripts" / "run.py").write_text("print('never run')", encoding="utf-8")
+        return scan
+
+    def test_approval_installs_safe_skill_and_enables_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scan = self.make_pending(root)
+            installed = approve_pending_skill(scan, root / "pending", root / "skills")
+            self.assertTrue(installed["enabled"])
+            result = list_installed_skills(root / "skills")
+            self.assertEqual(len(result["skills"]), 1)
+            self.assertEqual(result["skills"][0]["source"], "رفع ZIP")
+
+    def test_script_skill_stays_disabled_until_explicit_warning_confirmation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scan = self.make_pending(root, with_script=True)
+            installed = approve_pending_skill(scan, root / "pending", root / "skills")
+            self.assertTrue(installed["contains_scripts"])
+            self.assertFalse(installed["enabled"])
+            with self.assertRaises(PermissionError):
+                set_skill_enabled("sample-skill", True, False, root / "skills")
+            result = set_skill_enabled("sample-skill", True, True, root / "skills")
+            self.assertTrue(result["enabled"])
+
+    def test_disable_does_not_need_script_confirmation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scan = self.make_pending(root, with_script=True)
+            approve_pending_skill(scan, root / "pending", root / "skills")
+            result = set_skill_enabled("sample-skill", False, False, root / "skills")
+            self.assertFalse(result["enabled"])
+
+
+if __name__ == "__main__":
+    unittest.main()
