@@ -11,7 +11,7 @@ SCRIPT_SUFFIXES = {
     ".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs",
     ".rb", ".pl", ".php", ".ps1", ".bat", ".cmd",
 }
-SKILL_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\\Z")
+SKILL_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
 
 def _registry_path(root):
