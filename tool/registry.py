@@ -1,8 +1,42 @@
 from .filesystem import TOOLS as FILESYSTEM_TOOLS
+from .workspace_files import TOOLS as WORKSPACE_FILE_TOOLS
 from .web_research import WEB_TOOL_SCHEMAS
 
 
 TOOL_SCHEMAS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "create_file",
+            "description": "أنشئ ملف UTF-8 جديدًا داخل مساحة العمل /home/claude أو المخرجات النهائية /mnt/user-data/outputs. المسارات النسبية تُفسر داخل مساحة العمل. يرفض استبدال أي ملف موجود. مجلد /mnt/user-data/uploads للقراءة فقط. الحد الأقصى 5MB.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "content": {"type": "string", "maxLength": 5242880}
+                },
+                "required": ["path", "content"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "str_replace",
+            "description": "استبدل تطابقًا نصيًا واحدًا دقيقًا داخل ملف UTF-8 موجود في /home/claude أو /mnt/user-data/outputs. يجب أن يظهر old_str مرة واحدة بالضبط؛ لا يكتب إلى uploads ولا ينشئ ملفًا جديدًا. الحد الأقصى 5MB.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "old_str": {"type": "string", "minLength": 1, "maxLength": 5242880},
+                    "new_str": {"type": "string", "maxLength": 5242880}
+                },
+                "required": ["path", "old_str", "new_str"],
+                "additionalProperties": False
+            }
+        }
+    },
     {
         "type": "function",
         "function": {
@@ -458,7 +492,7 @@ def dispatch_tool(name, arguments, extra_handlers=None):
         ),
         None,
     )
-    if schema is None or (name not in FILESYSTEM_TOOLS and name not in (extra_handlers or {})):
+    if schema is None or (name not in FILESYSTEM_TOOLS and name not in WORKSPACE_FILE_TOOLS and name not in (extra_handlers or {})):
         raise ValueError("الأداة غير مسجلة: " + str(name))
     validate_tool_arguments(name, arguments)
 
@@ -470,6 +504,8 @@ def dispatch_tool(name, arguments, extra_handlers=None):
 
     if name in FILESYSTEM_TOOLS:
         return FILESYSTEM_TOOLS[name](**clean_arguments)
+    if name in WORKSPACE_FILE_TOOLS:
+        return WORKSPACE_FILE_TOOLS[name](**clean_arguments)
 
     handler = (extra_handlers or {}).get(name)
     if not callable(handler):
