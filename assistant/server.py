@@ -2712,6 +2712,44 @@ class Handler(BaseHTTPRequestHandler):
                     "next_step": "Review this stage result. Select one eligible next stage only after this stage is verified. Call verify_skill_task only when every stage is verified."
                 }
 
+            def bash_handler(task_id, command, cwd="outputs"):
+                task = controller.get_task(task_id)
+                if task.get("execution_authorized") is not True:
+                    raise PermissionError("Explicit user approval is required before Bash execution")
+                if task.get("state") not in {"approved", "running"}:
+                    raise PermissionError("Task is not in an executable state")
+
+                # Bash must not become a shortcut around the skill's documented
+                # stage instructions: require every prepared source to be read
+                # completely in this request before exposing command execution.
+                plan = task.get("plan") or {}
+                preparation = plan.get("execution_preparation") or {}
+                stages = preparation.get("stages") or []
+                if not stages:
+                    raise PermissionError("لا توجد مراحل تنفيذ موثقة لهذه المهمة")
+                for stage in stages:
+                    source = stage.get("source") if isinstance(stage, dict) else None
+                    if not isinstance(source, str) or not source.strip():
+                        raise PermissionError("مرحلة بلا ملف تعليمات موثق")
+                    _require_complete_task_skill_read(
+                        request_state["task_skill_reads"], task_id, source
+                    )
+
+                if task.get("state") == "approved":
+                    controller.transition(task_id, "running")
+
+                from engine.runtime.execution_runner import run_skill_command
+                result = run_skill_command(
+                    task_id, ["bash", "-lc", command],
+                    cwd=cwd or "outputs", timeout=300, allow_shell=True,
+                )
+                return {
+                    "ok": isinstance(result, dict) and result.get("ok") is True,
+                    "task_id": task_id,
+                    "timeout_seconds": 300,
+                    "result": result,
+                }
+
             def verify_skill_task_handler(task_id):
                 task = controller.get_task(task_id)
                 if task.get("execution_authorized") is not True or task.get("state") != "running":
@@ -2835,6 +2873,7 @@ class Handler(BaseHTTPRequestHandler):
                 }
 
             extra_handlers = {
+                "bash": bash_handler,
                 "delegate_to_specialist": delegate_to_specialist_handler,
                 "get_execution_task": controller.get_task,
                 "list_task_outputs": list_task_outputs,
