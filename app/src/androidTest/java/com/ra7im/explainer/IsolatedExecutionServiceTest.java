@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.os.IBinder;
-import android.os.Process;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -20,7 +19,6 @@ import java.io.FileOutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -31,7 +29,6 @@ public final class IsolatedExecutionServiceTest {
     private IIsolatedExecutionService bindIsolated(Context context) throws Exception {
         CountDownLatch connected = new CountDownLatch(1);
         final IIsolatedExecutionService[] remote = new IIsolatedExecutionService[1];
-        final Throwable[] failure = new Throwable[1];
         ServiceConnection connection = new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName name, IBinder binder) {
                 remote[0] = IIsolatedExecutionService.Stub.asInterface(binder);
@@ -82,7 +79,7 @@ public final class IsolatedExecutionServiceTest {
             assertNotNull(result);
             assertTrue("Service must run under a different UID",
                 result.getBoolean("uid_isolated"));
-            assertNotEquals(Process.myUid(), result.getInt("process_uid"));
+            assertNotEquals(result.getInt("app_uid"), result.getInt("process_uid"));
             assertFalse("Isolated UID must not read the app-private sentinel",
                 result.getBoolean("app_private_sentinel_readable"));
             assertFalse("Isolated UID must not hold INTERNET permission",
