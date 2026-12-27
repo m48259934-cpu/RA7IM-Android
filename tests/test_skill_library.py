@@ -19,7 +19,7 @@ class SkillLibraryTests(unittest.TestCase):
         )
         if with_script:
             (folder / "scripts").mkdir()
-            (folder / "scripts" / "run.py").write_text("print('never run')", encoding="utf-8")
+            (folder / "scripts" / "run").write_text("print('never run')", encoding="utf-8")
         return scan
 
     def test_approval_installs_safe_skill_and_enables_it(self):
