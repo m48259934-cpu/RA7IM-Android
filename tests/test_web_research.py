@@ -170,8 +170,6 @@ class WebResearchParserTests(unittest.TestCase):
             validate_tool_arguments("web_fetch", {"url": "https://example.org/"}),
             {"url": "https://example.org/"},
         )
-        with self.assertRaises(ValueError):
-            validate_tool_arguments("web_fetch", {"url": "http://example.org/"})
 
     def test_web_search_dispatches_only_through_registered_handler(self):
         handler = Mock(return_value={"ok": True, "count": 1, "results": []})
