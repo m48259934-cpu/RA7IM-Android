@@ -879,8 +879,9 @@ class Handler(BaseHTTPRequestHandler):
                     "code_executed": False,
                     "commands_executed": False,
                     "dependencies_installed": False,
-                    "approval_required": False,
+                    "approval_required": True,
                     "contains_scripts": bool(script_files),
+                    "activation_confirmation_required": bool(script_files),
                     "script_files": script_files
                 }
             })
