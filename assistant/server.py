@@ -783,6 +783,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.reject_untrusted_request():
             return
         route = urlsplit(self.path).path
+        if route.startswith("/api/artifacts/shares/"):
+            token = route.rsplit("/", 1)[-1]
+            try:
+                from assistant.artifact_sharing import revoke_share
+                revoke_share(token)
+                return self.send_json(200, {"ok": True, "revoked": True})
+            except RuntimeError as exc:
+                return self.send_json(503, {"ok": False, "error": str(exc)})
+            except ValueError as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:200]})
+
 xc)})
             except ValueError as exc:
                 return self.send_json(400, {"ok": False, "error": str(exc)[:200]})
