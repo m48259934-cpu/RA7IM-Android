@@ -1893,6 +1893,9 @@ class Handler(BaseHTTPRequestHandler):
             model_mode = payload.get("model", "auto")
             web_search_enabled = payload.get("web_search", False)
             extended_thinking_enabled = payload.get("extended_thinking", False)
+            project_instructions = payload.get("project_instructions", "")
+            if not isinstance(project_instructions, str) or len(project_instructions) > 8000:
+                return self.send_json(400, {"error": "تعليمات المشروع غير صالحة أو تتجاوز الحد المسموح"})
             if model_mode not in ("auto", "fast", "reasoning"):
                 return self.send_json(400, {"error": "اختيار النموذج غير صالح"})
             if not isinstance(web_search_enabled, bool) or not isinstance(extended_thinking_enabled, bool):
@@ -2130,7 +2133,13 @@ class Handler(BaseHTTPRequestHandler):
             project_context = load_project_context()
             request_messages = [
                 {"role": "system", "content": project_context}
-            ] + messages
+            ]
+            if project_instructions.strip():
+                request_messages.append({
+                    "role": "system",
+                    "content": "تعليمات المشروع الحالي (سياق موثوق من إعدادات المستخدم):\\n" + project_instructions.strip()
+                })
+            request_messages.extend(messages)
             if (extended_thinking_enabled or model_mode == "reasoning") and brain_route.role == GENERAL_ROLE:
                 request_messages.insert(1, {
                     "role": "system",
