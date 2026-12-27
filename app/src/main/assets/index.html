@@ -557,8 +557,8 @@ async function recoverSavedChatSession(){
      const event=item.event||{};
      if(event.type==='delta')answerText+=String(event.text||'');
      else if(event.type==='question')question={type:'requirement_question',question:String(event.question||''),options:Array.isArray(event.options)?event.options:[],task_id:event.task_id||null,skill_id:event.skill_id||null,answered:false};
-     else if(event.type==='tool_start')activities.push({kind:'tool_start',label:'بدأ استخدام الأداة: '+String(event.name||'أداة'),time:Date.now()});
-     else if(event.type==='tool_end')activities.push({kind:'done',label:'اكتمل تنفيذ الأداة: '+String(event.name||'أداة'),time:Date.now()});
+     else if(event.type==='tool_start')activities.push({kind:'tool_start',label:activityLabelForTool(event,false),time:Date.now()});
+     else if(event.type==='tool_end')activities.push({kind:event.ok===false?'failed':'done',label:activityLabelForTool(event,true,event.ok===false),time:Date.now()});
      else if(event.type==='done'&&Array.isArray(event.task_cards))taskCards=event.task_cards;
      else if(event.type==='error')answerText+=(answerText?'\\n\\n':'')+'تعذر إكمال الطلب: '+String(event.error||'انقطع الاتصال');
     }
@@ -655,6 +655,7 @@ function addActivity(item,kind,label){
  item.activities.push({kind,label:String(label||'نشاط'),time:Date.now()});
  if(item.activities.length>40)item.activities=item.activities.slice(-40);
 }
+function activityLabelForTool(event,completed=false,failed=false){const name=event?.name||'';const skill=String(event?.skill_id||'المرفقة');if(name==='read_skill_source_file')return completed?(failed?'تعذرت قراءة مهارة: ':'اكتملت قراءة مهارة: ')+skill:'يقرأ مهارة: '+skill;const labels={assess_skill_for_task:'يحلل المهارة ويجهز خطة العمل',execute_skill_stage:'ينفذ المرحلة المعتمدة',verify_skill_task:'يتحقق من النتيجة النهائية',read_task_skill_file:'يراجع تعليمات المرحلة',read_uploaded_document:'يقرأ المستند المرفق',search_web:'يبحث عن معلومات موثوقة',open_web_page:'يفحص مصدرًا خارجيًا',list_project_files:'يفحص ملفات المشروع',read_project_file:'يقرأ ملفًا من المشروع',write_project_file:'ينشئ ملفًا جديدًا',propose_project_file_change:'يجهز اقتراح تعديل',propose_engine_file_change:'يجهز اقتراح تطوير'};const label=labels[name]||'العمل على طلبك';return completed?(failed?'تعذر إكمال: ':'اكتمل: ')+label:label}
 function renderActivityFeed(host,item){
  if(!Array.isArray(item.activities)||!item.activities.length)return;
  const feed=document.createElement('div');feed.className='activity-feed';
@@ -975,10 +976,10 @@ async function sendMessage(options={}){
    if(label)label.textContent=event.status==='thinking'?'RA7IM يفكر':'RA7IM يعمل';showActivity('status',event.status==='thinking'?'بدأ RA7IM التفكير':'يعمل RA7IM على المهمة');
   }else if(event.type==='tool_start'){
    const label=document.getElementById('ra7im-thinking-label');
-   if(label)label.textContent='RA7IM يستخدم الأداة: '+(event.name||'');showActivity('tool_start','جارٍ استخدام '+(event.name||'الأداة'));
+   const friendly=activityLabelForTool(event,false);if(label)label.textContent=friendly;showActivity('tool_start',friendly);
   }else if(event.type==='tool_end'){
    const label=document.getElementById('ra7im-thinking-label');
-   const failed=event.success===false||event.status==='error'||!!event.error;if(label)label.textContent=failed?'تعذر تنفيذ الأداة، يعالج RA7IM المشكلة':'اكتمل تنفيذ الأداة، يتابع RA7IM...';showActivity(failed?'failed':'done',(failed?'فشل استخدام ':'اكتمل استخدام ')+(event.name||'الأداة')+(event.error?': '+event.error:''));
+   const failed=event.ok===false||event.success===false||event.status==='error'||!!event.error;const friendly=activityLabelForTool(event,true,failed);if(label)label.textContent=failed?'تعذر إكمال الخطوة؛ يعالج RA7IM المشكلة':'اكتملت الخطوة، يتابع RA7IM...';showActivity(failed?'failed':'done',friendly);
   }else if(event.type==='tool_error'){
    const label=document.getElementById('ra7im-thinking-label');if(label)label.textContent='تعذر تنفيذ الأداة، يتابع RA7IM بأمان';showActivity('failed','فشل استخدام '+(event.name||'الأداة')+(event.error?': '+event.error:''));
   }else if(event.type==='question'||event.type==='requirement_question'){
