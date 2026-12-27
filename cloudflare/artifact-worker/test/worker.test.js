@@ -56,6 +56,8 @@ test("stores HTML behind a random bearer URL and returns restrictive headers", a
   assert.match(view.headers.get("content-security-policy"), /sandbox allow-scripts/);
   assert.match(view.headers.get("content-security-policy"), /connect-src 'none'/);
   assert.equal(view.headers.get("x-frame-options"), "DENY");
+  assert.match(view.headers.get("x-robots-tag"), /noindex/);
+  assert.match(view.headers.get("permissions-policy"), /geolocation=\(\)/);
   assert.equal(await view.text(), "<h1>private</h1>");
 });
 
