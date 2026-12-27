@@ -1,0 +1,42 @@
+name: Task 7 artifact sharing checks
+
+on:
+  push:
+    branches:
+      - feat/task7-artifact-sharing
+  pull_request:
+    branches:
+      - feat/local-android-sandbox
+    paths:
+      - "assistant/**"
+      - "app/src/main/assets/index.html"
+      - "cloudflare/artifact-worker/**"
+      - "tests/**"
+      - ".github/workflows/task7-artifacts.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  artifact-sharing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate patch whitespace
+        run: git diff --check
+      - name: Compile Python modules
+        run: python -m compileall -q assistant
+      - name: Run artifact sharing and preview tests
+        run: |
+          python -m unittest discover -s tests -p 'test_artifact_sharing.py' -v
+          python -m unittest discover -s tests -p 'test_artifact_preview_ui.py' -v
+      - name: Validate Cloudflare Worker JavaScript and behavior
+        run: |
+          node --check cloudflare/artifact-worker/src/index.js
+          cd cloudflare/artifact-worker && npm test

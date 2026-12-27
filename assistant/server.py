@@ -783,6 +783,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.reject_untrusted_request():
             return
         route = urlsplit(self.path).path
+        if route.startswith("/api/artifacts/shares/"):
+            token = route.rsplit("/", 1)[-1]
+            try:
+                from assistant.artifact_sharing import revoke_share
+                revoke_share(token)
+                return self.send_json(200, {"ok": True, "revoked": True})
+            except RuntimeError as exc:
+                return self.send_json(503, {"ok": False, "error": str(exc)})
+            except ValueError as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:200]})
         if not route.startswith("/api/conversations/"):
             return self.send_json(404, {"ok": False, "error": "Not found"})
         conversation_id = route[len("/api/conversations/"):]
@@ -1804,6 +1814,24 @@ class Handler(BaseHTTPRequestHandler):
         if self.reject_untrusted_request():
             return
         route = urlsplit(self.path).path
+
+        if route == "/api/artifacts/shares":
+            try:
+                from assistant.artifact_sharing import share_html, extract_html_upload
+                length = self.get_content_length()
+                if length is None or length > 17 * 1024 * 1024:
+                    return self.send_json(413, {"ok": False, "error": "حجم الطلب يتجاوز الحد المسموح"})
+                content_type = self.headers.get("Content-Type", "")
+                if not content_type.lower().startswith("multipart/form-data"):
+                    return self.send_json(400, {"ok": False, "error": "يجب إرسال ملف HTML"})
+                raw = self.rfile.read(length)
+                filename, data = extract_html_upload(raw, content_type)
+                shared = share_html(data, filename)
+                return self.send_json(201, {"ok": True, **shared})
+            except RuntimeError as exc:
+                return self.send_json(503, {"ok": False, "error": str(exc)})
+            except (ValueError, OSError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
 
         if route.startswith("/api/skills/") and route.endswith("/approve"):
             scan_id = route[len("/api/skills/"):-len("/approve")].strip("/")

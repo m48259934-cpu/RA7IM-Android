@@ -16,7 +16,9 @@ class ArtifactPreviewUITests(unittest.TestCase):
         self.assertIn("frame.srcdoc=policy+html", self.html)
 
     def test_preview_is_size_limited_and_network_restricted(self):
-        self.assertIn("Number(file.size)<=2097152", self.html)
+        self.assertIn("Number(file.size)<=16777216", self.html)
+        self.assertIn("new Blob([html]).size>16777216", self.html)
+        self.assertIn("إنشاء رابط مشاركة خاص", self.html)
         self.assertIn("connect-src 'none'", self.html)
         self.assertIn("default-src 'none'", self.html)
         self.assertIn("form-action 'none'", self.html)
