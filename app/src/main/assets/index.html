@@ -376,6 +376,7 @@ function scrollToLatest(force=false){const box=document.getElementById('messages
 function applyAutoDirection(container){if(!container)return;container.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,th,td').forEach(node=>node.setAttribute('dir','auto'));}
 let mathTypesetTimer=null;
 function enhanceRenderedContent(container){if(!container)return;if(window.hljs)container.querySelectorAll('pre code').forEach(node=>{if(!node.dataset.highlighted)try{window.hljs.highlightElement(node)}catch(_){}});if(window.MathJax?.typesetPromise){clearTimeout(mathTypesetTimer);mathTypesetTimer=setTimeout(()=>{try{window.MathJax.typesetClear?.([container]);window.MathJax.typesetPromise([container]).catch(()=>{})}catch(_){}},180);}}
+window.addEventListener('load',()=>enhanceRenderedContent(document.getElementById('conversation')));
 const messageScroller=document.getElementById('messages');
 messageScroller?.addEventListener('scroll',()=>{const remaining=messageScroller.scrollHeight-messageScroller.scrollTop-messageScroller.clientHeight;userIsAwayFromLatest=remaining>120;const button=document.getElementById('jumpToLatest');if(button)button.hidden=!userIsAwayFromLatest;},{passive:true});
 document.getElementById('jumpToLatest')?.addEventListener('click',()=>scrollToLatest(true));
