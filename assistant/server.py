@@ -346,9 +346,10 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 
 قواعد المهارات:
 - عند إنشاء مهمة لمهارة، اقرأ ملف SKILL.md كاملًا قبل تقييم المهمة أو التخطيط لها.
-- لا تستخدم المهارات المثبتة أو المدمجة. يجب أن تأتي كل مهارة من ملف ZIP أرفقه المستخدم في المحادثة الحالية. قبل إنشاء المهمة اقرأ SKILL.md كاملًا من ذلك المرفق.
+- لا تستخدم أي مهارة مدمجة أو معطّلة. يمكن استخدام مهارة أرفقها المستخدم في المحادثة الحالية، أو مهارة سبق أن رفعها المستخدم وثبّتها وفعّلها صراحةً من صفحة المهارات. عند اختيار مهارة مثبتة اقرأ SKILL.md كاملًا من نسختها المعزولة قبل تقييم المهمة.
 - إذا كانت النتيجة eof=false، تابع باستخدام next_offset حتى eof=true.
 - بعد إنشاء المهمة استخدم read_task_skill_file لقراءة أي ملفات إضافية من نسخة مساحة المهمة.
+- قبل أي عمل حاسوبي أو تعديل ملفات أو استخدام أدوات خارجية، اكتب للمستخدم جملة قصيرة تصف ما ستفعله دون ذكر أسماء الأدوات الداخلية، ثم ابدأ.
 - مرّر skill_id في الطلب الحالي، أو task_id عند متابعة مهمة محفوظة في رسالة لاحقة.
 - بعد موافقة المستخدم، ابدأ باستدعاء get_execution_task لقراءة الخطة وسجل التنفيذ، ثم اقرأ تعليمات المرحلة المطلوبة باستخدام read_task_skill_file مع task_id نفسه.
 - لا تستدعِ execute_skill_stage قبل قراءة ملف مصدر المرحلة كاملًا باستخدام read_task_skill_file حتى eof=true في الطلب الحالي؛ لا يكفي أنك قرأته قبل الموافقة.
@@ -2171,6 +2172,7 @@ class Handler(BaseHTTPRequestHandler):
                     })
 
             skill_by_id = {}
+            enabled_skill_by_id = {item.get("skill_id"): item for item in enabled_skills}
             for item in skill_attachments:
                 skill_id = item["skill_id"]
                 if skill_id in skill_by_id:
@@ -2558,6 +2560,49 @@ class Handler(BaseHTTPRequestHandler):
                 "task_skill_reads": {},
             }
 
+            def ensure_skill_attachment(skill_id):
+                """Resolve a current-chat attachment or stage an enabled library skill safely."""
+                existing = skill_by_id.get(skill_id)
+                if existing is not None:
+                    return existing
+                metadata = enabled_skill_by_id.get(skill_id)
+                if metadata is None:
+                    raise ValueError("المهارة غير مرفقة أو غير مثبتة ومفعّلة")
+                library_root_raw = ROOT / "storage" / "skills"
+                if library_root_raw.is_symlink():
+                    raise ValueError("مجلد المهارات المثبتة غير آمن")
+                library_root = library_root_raw.resolve(strict=True)
+                source_raw = library_root / skill_id
+                if source_raw.is_symlink():
+                    raise ValueError("مجلد المهارة المثبتة غير آمن")
+                source = source_raw.resolve(strict=True)
+                try:
+                    source.relative_to(library_root)
+                except ValueError as exc:
+                    raise ValueError("مصدر المهارة خارج المكتبة") from exc
+                attachment_id = uuid.uuid4().hex
+                pending_dir = pending_root / attachment_id
+                pending_dir.mkdir(mode=0o700)
+                skill_root = pending_dir / skill_id
+                try:
+                    shutil.copytree(source, skill_root, symlinks=False)
+                    reader_data = read_skill(skill_id, pending_dir)
+                    if not reader_data.get("ok"):
+                        raise ValueError("تعذرت قراءة المهارة المثبتة")
+                    attached = {
+                        "id": attachment_id,
+                        "name": metadata.get("name", skill_id),
+                        "skill_id": skill_id,
+                        "skill_root": str(skill_root.resolve(strict=True)),
+                        "data": reader_data,
+                        "source": "installed",
+                    }
+                    skill_by_id[skill_id] = attached
+                    return attached
+                except Exception:
+                    shutil.rmtree(pending_dir, ignore_errors=True)
+                    raise
+
             def assess_skill_handler(
                 skill_id, available_inputs=None, attachments=None, task_id=None
             ):
@@ -2577,7 +2622,7 @@ class Handler(BaseHTTPRequestHandler):
                         task_id = expected_task_id
                     elif task_id != expected_task_id:
                         raise ValueError("متابعة الإجابة يجب أن تستخدم معرّف المهمة السابق نفسه")
-                attached_skill = skill_by_id.get(skill_id)
+                attached_skill = ensure_skill_attachment(skill_id)
                 result = self.agent_assess_skill_for_task(
                     skill_id,
                     available_inputs,
@@ -2600,7 +2645,7 @@ class Handler(BaseHTTPRequestHandler):
                 return result
 
             def read_skill_source_handler(skill_id, path, offset=0, limit=8000):
-                attached_skill = skill_by_id.get(skill_id)
+                attached_skill = ensure_skill_attachment(skill_id)
                 result = self.agent_read_skill_source_file(
                     skill_id, path, skill_attachment=attached_skill,
                     offset=offset, limit=limit
