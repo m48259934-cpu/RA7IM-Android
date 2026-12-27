@@ -5,6 +5,7 @@ with clear preference/decision markers. Stored text is data, never executable po
 """
 import re
 import sqlite3
+import uuid
 from pathlib import Path
 
 from tool.conversation_store import DB_PATH, list_conversations
@@ -157,7 +158,6 @@ def delete_conversation_facts(conversation_id, db_path=None):
     """Delete every extracted fact whose source conversation was removed."""
     if not isinstance(conversation_id, str):
         raise ValueError("Invalid conversation ID")
-    import uuid
     try:
         if uuid.UUID(conversation_id).hex != conversation_id:
             raise ValueError("Invalid conversation ID")
