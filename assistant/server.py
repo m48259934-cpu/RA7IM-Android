@@ -14,7 +14,7 @@ from tool.agent import run_agent
 from tool.chat_session_store import create_session, get_session, append_event, get_events, finish_session, recover_interrupted_sessions
 from tool.conversation_store import save_conversation, list_conversations, get_conversation, delete_conversation
 from tool.conversation_memory import search_conversation_memory, format_memory_context
-from tool.conversation_facts import sync_conversation_facts, search_facts, format_fact_context
+from tool.conversation_facts import sync_conversation_facts, search_facts, format_fact_context, delete_conversation_facts
 from tool.semantic_memory import index_semantic_memories, search_semantic_memory, format_semantic_memory_context, delete_semantic_conversation
 from tool.local_model_files import resolve_model_file
 from tool.model_config import load_model_config, save_model_config, public_model_config
@@ -789,9 +789,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             removed = delete_conversation(conversation_id)
             deleted_vectors = delete_semantic_conversation(conversation_id)
+            deleted_facts = delete_conversation_facts(conversation_id)
             return self.send_json(200, {
                 "ok": True, "deleted": removed,
                 "semantic_memories_deleted": deleted_vectors,
+                "conversation_facts_deleted": deleted_facts,
             })
         except ValueError as exc:
             return self.send_json(400, {"ok": False, "error": str(exc)})
