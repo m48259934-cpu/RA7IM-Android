@@ -8,7 +8,8 @@ import mimetypes
 from email.parser import BytesParser
 from email.policy import default
 from pathlib import Path
-from assistant.skill_installer import install_skill
+from assistant.skill_installer import install_skill, inspect_skill_zip
+from assistant.skill_library import list_installed_skills, approve_pending_skill, set_skill_enabled
 from tool.agent import run_agent
 from tool.chat_session_store import create_session, get_session, append_event, get_events, finish_session, recover_interrupted_sessions
 from tool.conversation_store import save_conversation, list_conversations, get_conversation, delete_conversation
@@ -580,6 +581,12 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError) as exc:
                 return self.send_json(400, {"ok": False, "error": str(exc)[:200]})
 
+        if route == "/api/skills":
+            try:
+                return self.send_json(200, list_installed_skills(ROOT / "storage" / "skills"))
+            except (ValueError, OSError, json.JSONDecodeError) as exc:
+                return self.send_json(500, {"ok": False, "error": str(exc)[:250]})
+
         if route == "/api/model/config":
             return self.send_json(200, public_model_config(load_model_config()))
 
@@ -838,9 +845,13 @@ class Handler(BaseHTTPRequestHandler):
             pending_dir = pending_root / scan_id
             pending_dir.mkdir(mode=0o700)
 
-            # Safe extraction into an isolated pending directory, not the skill library.
+            # Inspect first so the UI can warn about executable scripts.
+            inspected = inspect_skill_zip(data)
+            # Safe extraction into isolated pending storage; nothing is activated or run.
             extracted = install_skill(data, pending_dir)
             skill_id = extracted["name"]
+            script_suffixes = {".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".rb", ".pl", ".php", ".ps1", ".bat", ".cmd"}
+            script_files = [path for path in inspected["files"] if Path(path).suffix.casefold() in script_suffixes]
 
             reader_data = read_skill(skill_id, pending_dir)
             if not reader_data.get("ok"):
@@ -868,7 +879,9 @@ class Handler(BaseHTTPRequestHandler):
                     "code_executed": False,
                     "commands_executed": False,
                     "dependencies_installed": False,
-                    "approval_required": False
+                    "approval_required": False,
+                    "contains_scripts": bool(script_files),
+                    "script_files": script_files
                 }
             })
 
@@ -1775,6 +1788,40 @@ class Handler(BaseHTTPRequestHandler):
         if self.reject_untrusted_request():
             return
         route = urlsplit(self.path).path
+
+        if route.startswith("/api/skills/") and route.endswith("/approve"):
+            scan_id = route[len("/api/skills/"):-len("/approve")].strip("/")
+            try:
+                length = self.get_content_length()
+                if length is None or length > 4096:
+                    return self.send_json(400, {"ok": False, "error": "بيانات الموافقة غير صالحة"})
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict) or payload.get("approved") is not True:
+                    return self.send_json(400, {"ok": False, "error": "تأكيد التثبيت مطلوب"})
+                skill = approve_pending_skill(scan_id, ROOT / "storage" / "pending_skills", ROOT / "storage" / "skills")
+                return self.send_json(200, {"ok": True, "status": "installed", "skill": skill})
+            except FileNotFoundError as exc:
+                return self.send_json(404, {"ok": False, "error": str(exc)})
+            except (ValueError, OSError, json.JSONDecodeError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
+
+        if route.startswith("/api/skills/") and route.endswith("/toggle"):
+            skill_id = route[len("/api/skills/"):-len("/toggle")].strip("/")
+            try:
+                length = self.get_content_length()
+                if length is None or length > 4096:
+                    return self.send_json(400, {"ok": False, "error": "بيانات التفعيل غير صالحة"})
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError("بيانات التفعيل غير صالحة")
+                result = set_skill_enabled(skill_id, payload.get("enabled"), payload.get("confirm_scripts") is True, ROOT / "storage" / "skills")
+                return self.send_json(200, result)
+            except FileNotFoundError as exc:
+                return self.send_json(404, {"ok": False, "error": str(exc)})
+            except PermissionError as exc:
+                return self.send_json(403, {"ok": False, "error": str(exc)})
+            except (ValueError, OSError, json.JSONDecodeError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)[:250]})
 
         if route.startswith("/api/development/") and route.endswith("/approve"):
             return self.approve_engine_change()
