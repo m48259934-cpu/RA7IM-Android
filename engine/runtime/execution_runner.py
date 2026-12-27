@@ -109,7 +109,7 @@ def _terminate_process_group(pgid, grace_seconds=0.1):
         pass
 
 
-def run_skill_command(task_id, argv, cwd="outputs", timeout=120, allow_shell=False):
+def run_skill_command(task_id, argv, cwd="outputs", timeout=120, allow_shell=False, on_started=None):
     workspace = get_workspace(task_id)
 
     if not isinstance(argv, list) or not argv or len(argv) > MAX_ARGS:
@@ -214,6 +214,18 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, allow_shell=Fal
                 start_new_session=True,
                 preexec_fn=apply_child_limits if resource is not None else None,
             )
+            # Change task lifecycle only after the sandboxed process starts.
+            # If sandbox setup fails, an approved task remains approved.
+            if on_started is not None:
+                try:
+                    on_started()
+                except BaseException:
+                    _terminate_process_group(process.pid, grace_seconds=0)
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    raise
             timed_out = False
             try:
                 process.communicate(timeout=timeout)
