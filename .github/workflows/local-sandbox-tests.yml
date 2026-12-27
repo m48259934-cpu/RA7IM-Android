@@ -30,7 +30,9 @@ jobs:
             tests.test_skill_installer \
             tests.test_skill_concept \
             tests.test_progressive_skill_disclosure \
-            tests.test_skill_library -v
+            tests.test_skill_library \
+            tests.test_agent_skill_document_integration \
+            tests.test_skill_security_prompt -v
       - name: Compile Python modules
         run: python -m compileall -q assistant engine tool
       - name: Check embedded UI JavaScript syntax
