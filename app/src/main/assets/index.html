@@ -30,7 +30,7 @@ button,textarea,input{font:inherit}button{cursor:pointer;color:inherit;-webkit-t
 .welcome{margin:auto auto 7vh;text-align:center;width:min(690px,100%);padding:32px 12px;animation:rise .65s cubic-bezier(.2,.8,.2,1) both}.hero-mark{width:92px;height:92px;margin:0 auto 25px;border-radius:29px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#9D86FF,#6847E8 62%,#2CCFC5);box-shadow:0 18px 65px #7655f04d,inset 0 1px #ffffff70;animation:heroFloat 5s ease-in-out infinite;position:relative}.hero-mark svg{width:53px;height:53px;filter:drop-shadow(0 3px 8px #25145680)}.welcome h1{font-size:clamp(29px,5.5vw,43px);line-height:1.25;letter-spacing:-1px;margin:0 0 13px;font-weight:850}.welcome h1 span{background:linear-gradient(90deg,#B6A5FF,#67E1D5);background-clip:text;-webkit-background-clip:text;color:transparent}.welcome p{font-size:16px;line-height:1.95;color:#A9B5C7;margin:0 auto;max-width:520px}.suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:31px auto 0;max-width:650px}.suggestion{border:1px solid #2D3A50;background:linear-gradient(145deg,#141D2B,#111824);border-radius:16px;padding:16px;text-align:right;color:#D5DEEA;font-size:14px;line-height:1.65;transition:.22s;min-height:74px;display:flex;align-items:center;gap:11px}.suggestion:before{content:"✦";width:31px;height:31px;flex:0 0 31px;border-radius:10px;display:grid;place-items:center;color:#B5A4FF;background:#8B6CFF1C}.suggestion:hover{border-color:#8068E9;background:#1A2233;transform:translateY(-3px);box-shadow:0 12px 28px #0003}
 .message-row{display:flex;gap:13px;align-items:flex-start;margin:21px 0;animation:rise .28s ease both}.message-row.user-row{justify-content:flex-start}.message-row.assistant-row{justify-content:flex-end}.message-avatar{width:35px;height:35px;flex:0 0 35px;border-radius:12px;background:linear-gradient(145deg,#2BDBC5,#6650D9);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:850;margin-top:2px;box-shadow:0 5px 15px #0003}.assistant-row .message-avatar{background:linear-gradient(145deg,#9075FF,#4B39A9)}.bubble{max-width:min(86%,760px);padding:17px 20px;border-radius:19px;line-height:1.95;font-size:calc(17px * var(--font-scale));white-space:normal;overflow-wrap:anywhere;letter-spacing:.05px}.user-row .bubble{background:linear-gradient(145deg,#1B2B3C,#172333);border:1px solid #344A62;border-top-right-radius:6px;color:#F0F5FA;font-size:calc(15.5px * var(--font-scale))}.assistant-row .bubble{background:linear-gradient(145deg,#111A28,#101722);border:1px solid #29374B;border-top-left-radius:6px;color:#E8EEF7}
 .bubble p{margin:0 0 14px}.bubble p:last-child{margin-bottom:0}.bubble h1,.bubble h2,.bubble h3{color:#fff;line-height:1.45;margin:21px 0 10px;font-weight:800}.bubble h1{font-size:1.35em}.bubble h2{font-size:1.2em}.bubble h3{font-size:1.08em}.bubble ul,.bubble ol{padding-right:24px;margin:9px 0 16px}.bubble li{padding:3px 0}.bubble strong{color:#fff;font-weight:800}.bubble blockquote{margin:14px 0;padding:10px 15px;border-right:3px solid var(--violet);background:#8b6cff12;border-radius:8px;color:#C7D1E0}.bubble a{color:#83DCD6;text-decoration:underline;text-underline-offset:3px}.bubble pre{direction:ltr;text-align:left;overflow:auto;background:#080D16;border:1px solid #2C3A50;border-radius:13px;padding:15px;margin:14px 0;color:#D6E4F5;font:13px/1.75 ui-monospace,monospace;white-space:pre}.bubble code{direction:ltr;unicode-bidi:plaintext;background:#ffffff12;color:#C5B8FF;padding:2px 6px;border-radius:6px;font: .9em ui-monospace,monospace}.bubble pre code{background:none;padding:0;color:inherit}.bubble hr{border:0;border-top:1px solid #344258;margin:17px 0}
-.thinking{display:flex;align-items:center;gap:12px;margin:18px 0 18px auto;padding:15px 18px;border:1px solid #34445B;border-radius:15px;background:#141E2C;color:#C5D0E0;font-size:14px;animation:rise .25s ease}.dots{display:flex;gap:5px;direction:ltr}.dots i{width:6px;height:6px;background:#9B85FF;border-radius:50%;animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+.thinking{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0 18px auto;padding:13px 16px;border:1px solid #414141;border-radius:15px;background:#292929;color:#d8d8d8;font-size:14px;animation:rise .25s ease}.thinking-label{background:linear-gradient(100deg,#c9c1e8 15%,#fff 35%,#a78bfa 50%,#c9c1e8 70%);background-size:220% auto;color:transparent;background-clip:text;-webkit-background-clip:text;animation:thinkingShimmer 2s linear infinite}.thinking-toggle{border:1px solid #555;background:#333;color:#ddd;border-radius:8px;padding:4px 8px;font-size:11px}.thinking-detail{flex-basis:100%;color:#aaa;font-size:12px;line-height:1.6}.thinking-detail[hidden]{display:none}.dots{display:flex;gap:5px;direction:ltr}.dots i{width:6px;height:6px;background:#b7a5ff;border-radius:50%;animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}@keyframes thinkingShimmer{to{background-position:-220% center}}
 .composer-wrap{padding:14px 20px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(0deg,var(--bg) 76%,transparent);z-index:4}.composer-inner{width:min(900px,100%);margin:auto}.composer{border:1px solid #34445B;background:linear-gradient(145deg,#151F2E,#101722);border-radius:22px;padding:12px 13px 10px;box-shadow:0 18px 55px #0006;transition:border-color .2s,box-shadow .2s}.composer:focus-within{border-color:#806CE2;box-shadow:0 0 0 3px #8b6cff20,0 18px 55px #0006}.compose-line{display:flex;align-items:flex-end;gap:11px}.prompt{flex:1;min-width:0;resize:none;border:0;outline:0;background:transparent;color:var(--text);padding:10px 7px;min-height:48px;max-height:180px;font-size:17px;line-height:1.7}.prompt::placeholder{color:#8794A8}.send{width:47px;height:47px;flex:0 0 47px;border:0;border-radius:15px;background:linear-gradient(145deg,#A18BFF,#6849E5);color:white;font-size:23px;font-weight:850;box-shadow:0 7px 21px #6847e855;transition:.2s}.send:disabled{opacity:.45}.send:not(:disabled):active{transform:scale(.92)}
 .compose-tools{display:flex;align-items:center;gap:8px;padding:8px 2px 0;flex-wrap:wrap}.tool-btn{display:flex;align-items:center;gap:8px;background:#ffffff08;border:1px solid #ffffff10;border-radius:11px;color:#C3CDDC;padding:9px 12px;font-size:12px;transition:.2s}.tool-btn:hover{background:#8b6cff18;border-color:#806CE2;color:#fff}.tool-btn .tool-icon{color:#A996FF;font-size:16px}.attach-label{font-size:12px;color:#7FE0B8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:44%;margin-right:auto;padding:7px 4px}.attach-label.error{color:#FF9BA8}.composer-hint{text-align:center;font-size:11px;color:#77849A;margin-top:10px}
 .task-card,.skill-card{width:min(100%,760px);align-self:stretch;margin:20px auto;padding:21px;border:1px solid #34445B;border-radius:20px;background:linear-gradient(145deg,#172233,#111925);box-shadow:0 15px 42px #0003;animation:rise .35s ease both}.task-head{display:flex;align-items:center;gap:12px}.task-icon{width:43px;height:43px;border-radius:14px;background:#8b6cff22;color:#B5A5FF;display:grid;place-items:center;font-size:20px}.task-title{font-size:16px;font-weight:800}.task-caption{font-size:12px;color:var(--muted);margin-top:4px}.task-state{margin:15px 0 9px;font-size:14px;color:#C6B8FF}.task-summary{font-size:15px;line-height:1.9;color:#CBD5E2}.task-reasons{white-space:pre-wrap;color:var(--amber);font-size:13px;line-height:1.9;margin-top:12px}.task-stages{display:flex;flex-direction:column;gap:12px;margin-top:17px;padding-top:16px;border-top:1px solid #ffffff10}.stage{display:flex;align-items:center;gap:10px;font-size:13px;color:#B2BDCD}.stage-dot{width:9px;height:9px;border:1px solid #77849A;border-radius:50%;flex:0 0 9px}.stage.done .stage-dot{background:var(--mint);border-color:var(--mint)}.stage.active .stage-dot{background:var(--violet);border-color:var(--violet);box-shadow:0 0 0 5px #8b6cff20;animation:glow 1.5s infinite}.task-action{width:100%;margin-top:16px;border:1px solid #8C78F1;background:linear-gradient(110deg,#8A6BFF,#6245D8);color:#fff;border-radius:13px;padding:14px;font-weight:800;font-size:14px;box-shadow:0 7px 20px #6847e833}.task-note{font-size:12px;color:#8997AA;line-height:1.8;margin-top:12px}.task-outputs{display:flex;flex-direction:column;gap:9px;margin-top:16px;padding-top:14px;border-top:1px solid #ffffff10}.task-outputs-title{font-size:13px;font-weight:800;color:#DCE4EF}.task-output-link{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid #34445B;border-radius:11px;color:#BDAEFF;text-decoration:none;font-size:13px;overflow-wrap:anywhere}.task-output-link small{color:#8997AA;white-space:nowrap}.skill-report{direction:ltr;text-align:left;white-space:pre-wrap;overflow:auto;max-height:300px;padding:14px;background:#0A1019;border:1px solid #2D3C51;border-radius:13px;color:#D2DCE9;font:12px/1.75 monospace;margin-top:14px}
@@ -76,7 +76,7 @@ html,body{background:#212121;color:#ececec}body{background:#212121}
 
 .assistant-actions{display:flex;align-items:center;gap:7px;margin-top:13px;direction:ltr}
 .assistant-action{width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#a6a6a6;font-size:19px;display:grid;place-items:center}
-.assistant-action:hover,.assistant-action.selected{background:#303030;color:#f0f0f0}
+.assistant-action:hover,.assistant-action.selected{background:#303030;color:#f0f0f0}.assistant-actions{animation:actionsAppear .22s ease-out both}.assistant-action{transition:background .18s ease,color .18s ease,transform .18s ease}.assistant-action:active{transform:scale(.94)}@keyframes actionsAppear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}.assistant-bubble-streaming:after{content:'';display:inline-block;width:2px;height:1em;margin-inline-start:3px;vertical-align:-.12em;background:#ddd;animation:streamCaret .9s steps(1) infinite}@keyframes streamCaret{50%{opacity:0}}
 .suggestions{display:none!important}
 
 /* RA7IM unified ChatGPT-like mobile conversation design */
@@ -263,10 +263,7 @@ body{background:#212121!important}
 .attachment-preview.pending{border-style:dashed}
 .activity-feed{display:flex;flex-direction:column;gap:7px;margin:12px 0 4px;padding:10px 12px;border:1px solid #383838;border-radius:12px;background:#252525;color:#bdbdbd;font-size:12px;line-height:1.6}
 .activity-feed:empty{display:none}
-.activity-entry{display:flex;align-items:flex-start;gap:9px}
-.activity-mark{width:7px;height:7px;flex:0 0 7px;margin-top:7px;border-radius:50%;background:#999}
-.activity-entry.active .activity-mark{background:#ddd;box-shadow:0 0 0 4px #ffffff12}
-.activity-entry.done .activity-mark{background:#aaa}
+.activity-entry{display:flex;align-items:center;gap:9px;min-height:25px}.activity-entry.tool-chip{padding:6px 9px;border:1px solid #414141;border-radius:9px;background:#292929}.activity-mark{width:9px;height:9px;flex:0 0 9px;margin-top:0;border-radius:50%;background:#999}.activity-entry.active .activity-mark{width:12px;height:12px;flex-basis:12px;border:2px solid #aaa;border-top-color:transparent;border-radius:50%;background:transparent;animation:toolSpin .8s linear infinite}.activity-entry.done .activity-mark{width:15px;height:15px;flex-basis:15px;border-radius:50%;background:#287c50}.activity-entry.done .activity-mark:after{content:'✓';display:block;color:#fff;font-size:10px;line-height:15px;text-align:center}.activity-entry.failed .activity-mark{width:15px;height:15px;flex-basis:15px;border-radius:50%;background:#a33}.activity-entry.failed .activity-mark:after{content:'!';display:block;color:#fff;font-size:10px;line-height:15px;text-align:center}.activity-time{color:#777;font-size:10px;white-space:nowrap;direction:ltr}@keyframes toolSpin{to{transform:rotate(360deg)}}
 .activity-time{color:#777;font-size:10px;white-space:nowrap;direction:ltr}
 .attachment-row:has(.attachment-preview){padding:8px 6px 2px}
 /* Task 4.1 conversation improvements */
@@ -476,13 +473,14 @@ function addActivity(item,kind,label){
  const previous=item.activities[item.activities.length-1];
  if(previous&&previous.kind===kind&&previous.label===label&&kind!=='tool_start')return;
  if(kind==='tool_start'&&previous&&previous.kind==='tool_start')previous.kind='done';
+ if(kind==='done'||kind==='failed'){for(let i=item.activities.length-1;i>=0;i--){if(item.activities[i].kind==='tool_start'){item.activities[i].kind=kind;item.activities[i].label=String(label||item.activities[i].label);item.activities[i].time=Date.now();return}}}
  item.activities.push({kind,label:String(label||'نشاط'),time:Date.now()});
  if(item.activities.length>40)item.activities=item.activities.slice(-40);
 }
 function renderActivityFeed(host,item){
  if(!Array.isArray(item.activities)||!item.activities.length)return;
  const feed=document.createElement('div');feed.className='activity-feed';
- item.activities.forEach(a=>{const entry=document.createElement('div');entry.className='activity-entry '+(a.kind==='tool_start'?'active':a.kind==='done'?'done':'');
+ item.activities.forEach(a=>{const isTool=['tool_start','done','failed'].includes(a.kind);const entry=document.createElement('div');entry.className='activity-entry'+(isTool?' tool-chip':'')+(a.kind==='tool_start'?' active':a.kind==='done'?' done':a.kind==='failed'?' failed':'');
  const mark=document.createElement('span');mark.className='activity-mark';const label=document.createElement('span');label.textContent=a.label||'نشاط';
  const time=document.createElement('span');time.className='activity-time';try{time.textContent=new Date(a.time).toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'})}catch(_){}
  entry.append(mark,label,time);feed.append(entry)});host.append(feed);
@@ -508,10 +506,12 @@ function renderMarkdown(source){
 }
 
 function copyCodeBlock(button){const code=button.parentElement?.querySelector('pre code');if(!code)return;const value=code.textContent||'';copyAssistantText(value).then(()=>{const old=button.textContent;button.textContent='تم النسخ';setTimeout(()=>button.textContent=old,1200)});}
+function regenerateAssistant(item){if(chatBusy)return;const answerIndex=current.indexOf(item);if(answerIndex<0)return;let userIndex=answerIndex-1;while(userIndex>=0&&current[userIndex].role!=='user')userIndex--;if(userIndex<0)return;current=current.slice(0,answerIndex);save();sendMessage({reuseLastUser:true});}
 function addAssistantActions(row,item){
  const bar=document.createElement('div');bar.className='assistant-actions';
  const actions=[
   ['copy','نسخ','⧉',()=>copyAssistantText(item.text||'')],
+  ['regenerate','إعادة توليد','↻',()=>regenerateAssistant(item)],
   ['up','إعجاب','♡',()=>toggleAssistantVote(bar,'up')],
   ['down','عدم إعجاب','♧',()=>toggleAssistantVote(bar,'down')],
   ['share','مشاركة','↗',()=>shareAssistantText(item.text||'')]
@@ -667,10 +667,11 @@ function stopGeneration(){
  const thinking=document.getElementById('ra7im-thinking');if(thinking)thinking.remove();
  updateSendButton();render();archiveCurrent();renderHistory();save();
 }
-async function sendMessage(){
+async function sendMessage(options={}){
  if(chatBusy)return;
- const p=document.getElementById('prompt'),v=p.value.trim();
- if(!v&&!attached)return;
+ const reuseLastUser=options.reuseLastUser===true;
+ const p=document.getElementById('prompt'),v=reuseLastUser?'':p.value.trim();
+ if(!v&&!attached&&!reuseLastUser)return;
  if(attached?.uploading){alert('انتظر انتهاء الرفع.');return}
  const skillToSend=attached?.type==='skill'?attached:null;
  if(attached?.type==='audio'&&attached.attachment_id){
@@ -689,7 +690,7 @@ async function sendMessage(){
     document.getElementById('attachment').replaceChildren();
   }
   p.value='';p.style.height='auto';
-}else if(skillToSend){
+}else if(skillToSend&&!reuseLastUser){
   addTextMessage('user','أرفقت مهارة لاستخدامها في هذه المهمة: '+skillToSend.name);
   const target=current[current.length-1];
   target.skill_attachment_id=skillToSend.skill_attachment_id;
@@ -706,10 +707,13 @@ async function sendMessage(){
  render();save();
  const root=document.getElementById('conversation');
  const think=document.createElement('div');think.className='thinking';think.id='ra7im-thinking';
- think.innerHTML='<span id="ra7im-thinking-label">RA7IM يفكر</span><span class="dots"><i></i><i></i><i></i></span>';
+ think.innerHTML='<span id="ra7im-thinking-label" class="thinking-label">RA7IM يفكر</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><button type="button" class="thinking-toggle" id="thinkingToggle" aria-expanded="false">تفاصيل</button><div class="thinking-detail" id="thinkingDetail" hidden>يحلّل RA7IM طلبك ويجهّز الخطوات المناسبة.</div>';
+ think.querySelector('#thinkingToggle').addEventListener('click',()=>{const detail=think.querySelector('#thinkingDetail'),button=think.querySelector('#thinkingToggle');detail.hidden=!detail.hidden;button.setAttribute('aria-expanded',String(!detail.hidden));button.textContent=detail.hidden?'تفاصيل':'إخفاء التفاصيل'});
  root.append(think);
  document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;
- let assistantItem=null,assistantBubble=null,received=false,pendingActivities=[],lastEventSequence=0;
+ let assistantItem=null,assistantBubble=null,received=false,pendingActivities=[],lastEventSequence=0,queuedDelta='',deltaFlushTimer=null;
+ const flushDelta=()=>{if(deltaFlushTimer){clearTimeout(deltaFlushTimer);deltaFlushTimer=null}if(queuedDelta){const piece=queuedDelta;queuedDelta='';showDelta(piece)}};
+ const queueDelta=piece=>{if(!piece)return;queuedDelta+=piece;if(!deltaFlushTimer)deltaFlushTimer=setTimeout(flushDelta,40)};
  const requestMessage=[...current].reverse().find(x=>x.role==='user');
  const requestId=makeRequestId();
  if(requestMessage)requestMessage.request_id=requestId;
@@ -717,10 +721,10 @@ async function sendMessage(){
   const showDelta=(piece)=>{
   if(!piece)return;
   if(!assistantItem){
-   assistantItem={role:'assistant',text:''};current.push(assistantItem);
+   assistantItem={role:'assistant',text:'',activities:pendingActivities.splice(0)};current.push(assistantItem);
    const row=document.createElement('div');row.className='message-row assistant-row';
    assistantBubble=document.createElement('div');assistantBubble.className='bubble';
-   assistantBubble.setAttribute('dir','auto');row.append(assistantBubble);root.append(row);
+   assistantBubble.setAttribute('dir','auto');assistantBubble.classList.add('assistant-bubble-streaming');row.append(assistantBubble);root.append(row);
   }
   assistantItem.text+=piece;assistantBubble.innerHTML=renderMarkdown(assistantItem.text);applyAutoDirection(assistantBubble);enhanceRenderedContent(assistantBubble);
   received=true;think.remove();
@@ -729,17 +733,20 @@ async function sendMessage(){
  const handleEvent=(event,sequence=null)=>{
   if(Number.isSafeInteger(sequence)&&sequence>0)lastEventSequence=Math.max(lastEventSequence,sequence);
   else lastEventSequence++;
-  if(event.type==='delta')showDelta(event.text||'');
+  if(event.type==='delta')queueDelta(event.text||'');
   else if(event.type==='status'){
    const label=document.getElementById('ra7im-thinking-label');
-   if(label)label.textContent=event.status==='thinking'?'RA7IM يفكر':'RA7IM يعمل';showActivity('status',event.status==='thinking'?'بدأ Gemini التفكير':'Gemini يعمل على المهمة');
+   if(label)label.textContent=event.status==='thinking'?'RA7IM يفكر':'RA7IM يعمل';showActivity('status',event.status==='thinking'?'بدأ RA7IM التفكير':'يعمل RA7IM على المهمة');
   }else if(event.type==='tool_start'){
    const label=document.getElementById('ra7im-thinking-label');
-   if(label)label.textContent='RA7IM يستخدم الأداة: '+(event.name||'');showActivity('tool_start','بدأ استخدام الأداة: '+(event.name||'أداة'));
+   if(label)label.textContent='RA7IM يستخدم الأداة: '+(event.name||'');showActivity('tool_start','جارٍ استخدام '+(event.name||'الأداة'));
   }else if(event.type==='tool_end'){
    const label=document.getElementById('ra7im-thinking-label');
-   if(label)label.textContent='اكتمل تنفيذ الأداة، يتابع RA7IM...';showActivity('done','اكتمل تنفيذ الأداة: '+(event.name||'أداة'));
+   const failed=event.success===false||event.status==='error'||!!event.error;if(label)label.textContent=failed?'تعذر تنفيذ الأداة، يعالج RA7IM المشكلة':'اكتمل تنفيذ الأداة، يتابع RA7IM...';showActivity(failed?'failed':'done',(failed?'فشل استخدام ':'اكتمل استخدام ')+(event.name||'الأداة')+(event.error?': '+event.error:''));
+  }else if(event.type==='tool_error'){
+   const label=document.getElementById('ra7im-thinking-label');if(label)label.textContent='تعذر تنفيذ الأداة، يتابع RA7IM بأمان';showActivity('failed','فشل استخدام '+(event.name||'الأداة')+(event.error?': '+event.error:''));
   }else if(event.type==='question'||event.type==='requirement_question'){
+   flushDelta();
    const question=String(event.question||'').trim();
    if(question){
     received=true;think.remove();
@@ -747,6 +754,7 @@ async function sendMessage(){
     render();save();
    }
   }else if(event.type==='done'){
+   flushDelta();
    if(requestMessage){delete requestMessage.request_id;requestMessage.request_state='completed'}
    if(Array.isArray(event.task_cards))event.task_cards.forEach(t=>{
     if(!t?.task_id)return;
@@ -754,7 +762,7 @@ async function sendMessage(){
    });
    setTimeout(()=>refreshExecutionReviews(),250);
   }else if(event.type==='error'){
-   showDelta((assistantItem?.text?'\n\n':'')+'تعذر إكمال الرد: '+(event.error||'خطأ غير معروف'));
+   flushDelta();showDelta((assistantItem?.text?'\n\n':'')+'تعذر إكمال الرد: '+(event.error||'خطأ غير معروف'));
   }
  };
  const recoverSession=async()=>{
@@ -798,6 +806,7 @@ async function sendMessage(){
     }
    }
   }
+  flushDelta();
   if(buffer.trim()){
    let eventSequence=null;
    for(const line of buffer.split('\n')){
@@ -822,6 +831,7 @@ async function sendMessage(){
    }
   }
  }finally{
+  flushDelta();if(assistantBubble)assistantBubble.classList.remove('assistant-bubble-streaming');
   if(activeChatController===controller){
    activeChatController=null;chatBusy=false;updateSendButton();
    if(requestChatId===currentChatId){render();archiveCurrent();renderHistory();save()}
