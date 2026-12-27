@@ -142,6 +142,47 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
                     "task", ["bash", "-lc", "echo unsafe"]
                 )
 
+    def test_on_started_runs_only_after_sandboxed_process_launch(self):
+        import io
+        from contextlib import ExitStack
+
+        workspace = Path("/tmp/ra7im-runner-test")
+        process = Mock()
+        process.returncode = 0
+        started = Mock()
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(execution_runner, "get_workspace", return_value=workspace))
+            stack.enter_context(patch.object(execution_runner, "_safe_directory", return_value=workspace))
+            stack.enter_context(patch.object(execution_runner, "_safe_private_directory", side_effect=lambda root, name: Path(root) / name))
+            stack.enter_context(patch.object(execution_runner, "build_bubblewrap_argv", return_value=["/usr/bin/bwrap", "--"]))
+            stack.enter_context(patch.object(execution_runner.shutil, "which", return_value="/usr/bin/worker"))
+            stack.enter_context(patch.object(execution_runner.tempfile, "TemporaryFile", side_effect=[io.BytesIO(b""), io.BytesIO(b"")]))
+            stack.enter_context(patch.object(execution_runner.subprocess, "Popen", return_value=process) as popen)
+            stack.enter_context(patch.object(execution_runner.os, "killpg"))
+            result = execution_runner.run_skill_command("task", ["worker"], on_started=started)
+
+        self.assertTrue(result["ok"])
+        started.assert_called_once_with()
+        popen.assert_called_once()
+
+    def test_on_started_is_not_called_when_sandbox_is_unavailable(self):
+        from contextlib import ExitStack
+
+        workspace = Path("/tmp/ra7im-runner-test")
+        started = Mock()
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(execution_runner, "get_workspace", return_value=workspace))
+            stack.enter_context(patch.object(execution_runner, "_safe_directory", return_value=workspace))
+            stack.enter_context(patch.object(execution_runner, "_safe_private_directory", side_effect=lambda root, name: Path(root) / name))
+            stack.enter_context(patch.object(execution_runner.shutil, "which", return_value="/usr/bin/worker"))
+            stack.enter_context(patch.object(execution_runner, "build_bubblewrap_argv", side_effect=RuntimeError("Bubblewrap unavailable")))
+            popen = stack.enter_context(patch.object(execution_runner.subprocess, "Popen"))
+            result = execution_runner.run_skill_command("task", ["worker"], on_started=started)
+
+        self.assertFalse(result["ok"])
+        started.assert_not_called()
+        popen.assert_not_called()
+
     def test_explicit_bash_mode_runs_only_through_kernel_sandbox(self):
         import io
 
