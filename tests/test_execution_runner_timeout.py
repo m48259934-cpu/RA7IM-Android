@@ -49,7 +49,13 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
         self.assertIn("أُوقفت مجموعة العمليات", result["error"])
         popen.assert_called_once()
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
-        killpg.assert_called_once_with(4321, execution_runner.signal.SIGTERM)
+        self.assertEqual(
+            killpg.call_args_list,
+            [
+                unittest.mock.call(4321, execution_runner.signal.SIGTERM),
+                unittest.mock.call(4321, execution_runner.signal.SIGKILL),
+            ],
+        )
         self.assertEqual(process.communicate.call_count, 2)
 
     def test_timeout_escalates_to_sigkill_when_group_does_not_exit(self):
@@ -113,7 +119,8 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
              patch.object(execution_runner, "build_bubblewrap_argv", return_value=["/usr/bin/bwrap", "--"]), \
              patch.object(execution_runner.shutil, "which", return_value="/usr/bin/worker"), \
              patch.object(execution_runner.tempfile, "TemporaryFile", side_effect=streams), \
-             patch.object(execution_runner.subprocess, "Popen", return_value=process) as popen:
+             patch.object(execution_runner.subprocess, "Popen", return_value=process) as popen, \
+             patch.object(execution_runner.os, "killpg") as killpg:
             result = execution_runner.run_skill_command("task", ["worker"], timeout=1)
 
         self.assertTrue(result["ok"])
@@ -148,7 +155,8 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
              patch.object(execution_runner.shutil, "which", return_value="/usr/bin/bash"), \
              patch.object(execution_runner, "build_bubblewrap_argv", return_value=["/usr/bin/bwrap", "--", *command]) as sandbox, \
              patch.object(execution_runner.tempfile, "TemporaryFile", side_effect=[io.BytesIO(b"hello"), io.BytesIO(b"")]), \
-             patch.object(execution_runner.subprocess, "Popen", return_value=process) as popen:
+             patch.object(execution_runner.subprocess, "Popen", return_value=process) as popen, \
+             patch.object(execution_runner.os, "killpg") as killpg:
             result = execution_runner.run_skill_command(
                 "task", command, timeout=300, allow_shell=True
             )
@@ -159,7 +167,13 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
         self.assertEqual(popen.call_args.args[0][0], "/usr/bin/bwrap")
         self.assertFalse(popen.call_args.kwargs["shell"])
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
-
+        self.assertEqual(
+            killpg.call_args_list,
+            [
+                unittest.mock.call(process.pid, execution_runner.signal.SIGTERM),
+                unittest.mock.call(process.pid, execution_runner.signal.SIGKILL),
+            ],
+        )
 
 
 class RuntimeDirectorySafetyTests(unittest.TestCase):
