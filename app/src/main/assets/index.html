@@ -412,7 +412,8 @@ body{background:#212121!important}
 </div>
 <script>
 let chats=[],current=[],currentChatId=null,attached=null,selectedAudioAttachment=null,chatBusy=false,activeChatController=null,flushActiveStream=()=>{};
-let projects=[],activeProjectFilter=null,currentProjectId=null,editingProjectId=null,projectDraftFiles=[];\nlet currentBranches=[],activeBranchIndex=0;
+let projects=[],activeProjectFilter=null,currentProjectId=null,editingProjectId=null,projectDraftFiles=[];
+let currentBranches=[],activeBranchIndex=0;
 let userIsAwayFromLatest=false;
 const API='http://127.0.0.1:8765';
 function scrollToLatest(force=false){const box=document.getElementById('messages'),button=document.getElementById('jumpToLatest');if(!box)return;if(force)userIsAwayFromLatest=false;if(!userIsAwayFromLatest)box.scrollTo({top:box.scrollHeight,behavior:force?'smooth':'auto'});if(button)button.hidden=!userIsAwayFromLatest;}
