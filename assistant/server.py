@@ -852,7 +852,7 @@ class Handler(BaseHTTPRequestHandler):
             extracted = install_skill(data, pending_dir)
             skill_id = extracted["name"]
             script_suffixes = {".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".rb", ".pl", ".php", ".ps1", ".bat", ".cmd"}
-            script_files = [path for path in inspected["files"] if Path(path).suffix.casefold() in script_suffixes]
+            script_files = [path for path in inspected["files"] if path.split("/", 1)[0].casefold() == "scripts" or Path(path).suffix.casefold() in script_suffixes]
 
             reader_data = read_skill(skill_id, pending_dir)
             if not reader_data.get("ok"):
