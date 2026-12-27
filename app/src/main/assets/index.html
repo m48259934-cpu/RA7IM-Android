@@ -725,7 +725,7 @@ async function sendMessage(options={}){
  }
  if(v||imageToSend){
   addTextMessage('user',v||'');
-  if(imageToSend){const target=current[current.length-1];target.image_attachment_id=imageToSend.attachment_id;target.image_name=imageToSend.name;attached=null;renderComposerAttachment()}
+  if(imageToSend){const target=current[current.length-1];target.image_attachment_id=imageToSend.attachment_id;target.image_name=imageToSend.name;target.attachment_name=imageToSend.name;target.attachment_type='image';attached=null;renderComposerAttachment()}
   if(skillToSend){
     const target=current[current.length-1];
     target.skill_attachment_id=skillToSend.skill_attachment_id;
