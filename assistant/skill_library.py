@@ -5,7 +5,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from engine.runtime.skill_reader import list_skill_metadata
+from engine.runtime.skill_reader import list_skill_metadata, read_skill
 
 SCRIPT_SUFFIXES = {
     ".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs",
@@ -102,6 +102,56 @@ def approve_pending_skill(scan_id, pending_root, skills_root):
         "contains_scripts": contains_scripts,
         "source": "رفع ZIP",
     }
+
+
+
+def stage_enabled_skill(skill_id, pending_root, skills_root):
+    """Create a request-scoped, read-only source copy for an enabled skill."""
+    if not isinstance(skill_id, str) or not SKILL_ID_RE.fullmatch(skill_id):
+        raise ValueError("معرّف المهارة غير صالح")
+    pending_raw = Path(pending_root)
+    library_raw = Path(skills_root)
+    if pending_raw.is_symlink() or library_raw.is_symlink():
+        raise ValueError("مجلد المهارات غير آمن")
+    pending = pending_raw.resolve()
+    library = library_raw.resolve(strict=True)
+    available = list_installed_skills(library).get("skills", [])
+    metadata = next(
+        (item for item in available
+         if item.get("skill_id") == skill_id and item.get("enabled") is True),
+        None,
+    )
+    if metadata is None:
+        raise PermissionError("المهارة غير مثبتة أو غير مفعّلة")
+    source_raw = library / skill_id
+    if source_raw.is_symlink():
+        raise ValueError("مجلد المهارة المثبتة غير آمن")
+    source = source_raw.resolve(strict=True)
+    try:
+        source.relative_to(library)
+    except ValueError as exc:
+        raise ValueError("مصدر المهارة خارج المكتبة") from exc
+    pending.mkdir(parents=True, exist_ok=True)
+    attachment_id = uuid.uuid4().hex
+    pending_dir = pending / attachment_id
+    pending_dir.mkdir(mode=0o700)
+    skill_root = pending_dir / skill_id
+    try:
+        shutil.copytree(source, skill_root, symlinks=False)
+        reader_data = read_skill(skill_id, pending_dir)
+        if not reader_data.get("ok"):
+            raise ValueError("تعذرت قراءة المهارة المثبتة")
+        return {
+            "id": attachment_id,
+            "name": metadata.get("name", skill_id),
+            "skill_id": skill_id,
+            "skill_root": str(skill_root.resolve(strict=True)),
+            "data": reader_data,
+            "source": "installed",
+        }
+    except Exception:
+        shutil.rmtree(pending_dir, ignore_errors=True)
+        raise
 
 
 def set_skill_enabled(skill_id, enabled, confirm_scripts, skills_root):
