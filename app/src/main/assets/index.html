@@ -709,7 +709,8 @@ async function sendMessage(options={}){
  const p=document.getElementById('prompt'),v=reuseLastUser?'':p.value.trim();
  if(!v&&!attached&&!reuseLastUser)return;
  if(attached?.uploading){alert('انتظر انتهاء الرفع.');return}
- const skillToSend=attached?.type==='skill'?attached:null;\n const imageToSend=attached?.type==='image'?attached:null;
+ const skillToSend=attached?.type==='skill'?attached:null;
+ const imageToSend=attached?.type==='image'?attached:null;
  if(attached?.type==='audio'&&attached.attachment_id){
   current.push({role:'user',text:'أرفقت ملفًا صوتيًا باسم '+attached.name+'.',attachment_id:attached.attachment_id,attachment_name:attached.name,attachment_type:'audio'});
   attached=null;document.getElementById('attachment').replaceChildren();
