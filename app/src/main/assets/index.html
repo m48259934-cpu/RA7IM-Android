@@ -639,7 +639,7 @@ async function attachFile(el){
   const file=el.files[0];
   if(file.type.startsWith('image/')){await attachImageFile(file);el.value='';return}
   const zip=file.name.toLowerCase().endsWith('.zip');
-  const audio=file.type.startsWith('audio/')||/\\.(mp3|wav|m4a)$/i.test(file.name);
+  const audio=file.type.startsWith('audio/')||/\.(mp3|wav|m4a)$/i.test(file.name);
   const kind=zip?'skill':audio?'audio':'file';
   const label=document.getElementById('attachment');
   let stage='بدء معالجة الملف';
