@@ -152,3 +152,24 @@ def format_fact_context(facts):
             "- [{category}] {fact_text} | المصدر: {source_text} | المحادثة: {conversation_id} | الرسالة: {message_index}".format(**fact)
         )
     return "\n".join(lines)[:5000]
+
+def delete_conversation_facts(conversation_id, db_path=None):
+    """Delete every extracted fact whose source conversation was removed."""
+    if not isinstance(conversation_id, str):
+        raise ValueError("Invalid conversation ID")
+    import uuid
+    try:
+        if uuid.UUID(conversation_id).hex != conversation_id:
+            raise ValueError("Invalid conversation ID")
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("Invalid conversation ID") from exc
+    db = _connect(db_path)
+    try:
+        with db:
+            cursor = db.execute(
+                "DELETE FROM conversation_facts WHERE conversation_id=?",
+                (conversation_id,),
+            )
+        return cursor.rowcount
+    finally:
+        db.close()
