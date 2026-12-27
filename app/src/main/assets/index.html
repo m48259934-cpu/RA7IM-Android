@@ -366,7 +366,7 @@ body{background:#212121!important}
 </section>
 </div>
 <script>
-let chats=[],current=[],currentChatId=null,attached=null,selectedAudioAttachment=null,chatBusy=false,activeChatController=null;
+let chats=[],current=[],currentChatId=null,attached=null,selectedAudioAttachment=null,chatBusy=false,activeChatController=null,flushActiveStream=()=>{};
 let userIsAwayFromLatest=false;
 const API='http://127.0.0.1:8765';
 function scrollToLatest(force=false){const box=document.getElementById('messages'),button=document.getElementById('jumpToLatest');if(!box)return;if(force)userIsAwayFromLatest=false;if(!userIsAwayFromLatest)box.scrollTo({top:box.scrollHeight,behavior:force?'smooth':'auto'});if(button)button.hidden=!userIsAwayFromLatest;}
@@ -662,6 +662,7 @@ function updateSendButton(){
 }
 function handleSendButton(){if(chatBusy)stopGeneration();else sendMessage()}
 function stopGeneration(){
+ flushActiveStream();
  if(activeChatController){activeChatController.abort();activeChatController=null}
  chatBusy=false;
  const thinking=document.getElementById('ra7im-thinking');if(thinking)thinking.remove();
@@ -713,7 +714,7 @@ async function sendMessage(options={}){
  document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;
  let assistantItem=null,assistantBubble=null,received=false,pendingActivities=[],lastEventSequence=0,queuedDelta='',deltaFlushTimer=null;
  const flushDelta=()=>{if(deltaFlushTimer){clearTimeout(deltaFlushTimer);deltaFlushTimer=null}if(queuedDelta){const piece=queuedDelta;queuedDelta='';showDelta(piece)}};
- const queueDelta=piece=>{if(!piece)return;queuedDelta+=piece;if(!deltaFlushTimer)deltaFlushTimer=setTimeout(flushDelta,40)};
+ const queueDelta=piece=>{if(!piece)return;queuedDelta+=piece;if(!deltaFlushTimer)deltaFlushTimer=setTimeout(flushDelta,40)};flushActiveStream=flushDelta;
  const requestMessage=[...current].reverse().find(x=>x.role==='user');
  const requestId=makeRequestId();
  if(requestMessage)requestMessage.request_id=requestId;
@@ -831,7 +832,7 @@ async function sendMessage(options={}){
    }
   }
  }finally{
-  flushDelta();if(assistantBubble)assistantBubble.classList.remove('assistant-bubble-streaming');
+  flushDelta();flushActiveStream=()=>{};if(assistantBubble)assistantBubble.classList.remove('assistant-bubble-streaming');
   if(activeChatController===controller){
    activeChatController=null;chatBusy=false;updateSendButton();
    if(requestChatId===currentChatId){render();archiveCurrent();renderHistory();save()}
