@@ -90,7 +90,7 @@ def _read_bytes_no_follow(target: Path) -> bytes:
 def _directory_listing(target: Path, path: str) -> dict:
     entries = []
     try:
-        children = sorted(target.iterdir(), key=lambda item: (not item.is_dir(), item.name.casefold()))
+        children = sorted(target.iterdir(), key=lambda item: item.name.casefold())
     except OSError as exc:
         raise ValueError("تعذر استعراض المجلد") from exc
     for child in children:
@@ -110,10 +110,12 @@ def _directory_listing(target: Path, path: str) -> dict:
         else:
             continue
         entries.append({"name": name, "type": kind, "size": size})
-        if len(entries) >= MAX_DIRECTORY_ITEMS:
+        if len(entries) > MAX_DIRECTORY_ITEMS:
             break
+    truncated = len(entries) > MAX_DIRECTORY_ITEMS
+    entries = entries[:MAX_DIRECTORY_ITEMS]
     return {"ok": True, "type": "directory", "path": path, "entries": entries,
-            "count": len(entries), "truncated": len(entries) >= MAX_DIRECTORY_ITEMS}
+            "count": len(entries), "truncated": truncated}
 
 def view(path: str, view_range=None) -> dict:
     """Read UTF-8 text, display a supported image, or list a directory."""
@@ -149,6 +151,8 @@ def view(path: str, view_range=None) -> dict:
     lines = content.splitlines()
     total = len(lines)
     start, end = (1, min(total, MAX_VIEW_LINES)) if view_range is None else view_range
+    if start > total and total > 0:
+        raise ValueError("بداية view_range تتجاوز عدد أسطر الملف")
     selected = lines[start - 1:min(end, total)]
     numbered = "\n".join(f"{index}: {line}" for index, line in enumerate(selected, start))
     return {"ok": True, "type": "text", "path": path, "start_line": start,
