@@ -44,9 +44,20 @@ def _physical_root(virtual: str) -> Path:
             "/mnt/user-data/outputs": "outputs",
         }
         root = ROOT / "storage" / "user_data" / local_names[virtual]
+    root = root.absolute()
+    # Check every existing component, not only the leaf: a symlinked parent
+    # would otherwise redirect the configured workspace outside its boundary.
+    current = Path(root.anchor)
+    for part in root.parts[1:]:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("جذر مساحة الملفات يحتوي على رابط رمزي")
     root.mkdir(parents=True, exist_ok=True)
-    if root.is_symlink():
-        raise ValueError("جذر مساحة الملفات لا يجوز أن يكون رابطًا رمزيًا")
+    current = Path(root.anchor)
+    for part in root.parts[1:]:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("جذر مساحة الملفات تغير إلى رابط رمزي")
     resolved = root.resolve(strict=True)
     if not resolved.is_dir():
         raise ValueError("جذر مساحة الملفات ليس مجلدًا")
@@ -207,7 +218,7 @@ def str_replace(path: str, old_str: str, new_str: str) -> dict:
         if len(data) > MAX_FILE_BYTES:
             raise ValueError("حجم الملف بعد التعديل يتجاوز حد 5MB")
         # Refuse a stale write if another process changed the file after reading.
-        if target.is_symlink() or target.read_bytes() != original_bytes:
+        if target.is_symlink() or _read_regular_file(target)[1] != original_bytes:
             raise RuntimeError("تغير الملف أثناء التعديل؛ أُوقف الاستبدال")
         fd, temporary = tempfile.mkstemp(prefix=".ra7im-edit-", dir=str(target.parent))
         try:
@@ -215,7 +226,7 @@ def str_replace(path: str, old_str: str, new_str: str) -> dict:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
-            if target.is_symlink() or target.read_bytes() != original_bytes:
+            if target.is_symlink() or _read_regular_file(target)[1] != original_bytes:
                 raise RuntimeError("تغير الملف قبل تثبيت التعديل؛ أُوقف الاستبدال")
             os.replace(temporary, target)
         finally:
