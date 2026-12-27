@@ -1888,6 +1888,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "Invalid request size"})
 
             payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict):
+                return self.send_json(400, {"error": "Invalid request"})
+            model_mode = payload.get("model", "auto")
+            web_search_enabled = payload.get("web_search", False)
+            extended_thinking_enabled = payload.get("extended_thinking", False)
+            if model_mode not in ("auto", "fast", "reasoning"):
+                return self.send_json(400, {"error": "اختيار النموذج غير صالح"})
+            if not isinstance(web_search_enabled, bool) or not isinstance(extended_thinking_enabled, bool):
+                return self.send_json(400, {"error": "خيارات البحث والتفكير يجب أن تكون قيمًا منطقية"})
             messages = payload.get("messages")
 
             if not isinstance(messages, list) or not messages:
@@ -1945,6 +1954,15 @@ class Handler(BaseHTTPRequestHandler):
             key = brain_route.api_key
             endpoint = brain_route.endpoint
             model = brain_route.model
+            # Optional dedicated model names let deployments route each UI mode
+            # to a genuinely different model without changing the saved default.
+            if brain_route.role == GENERAL_ROLE:
+                model_override = {
+                    "fast": os.environ.get("RAHIM_FAST_MODEL", "").strip(),
+                    "reasoning": os.environ.get("RAHIM_REASONING_MODEL", "").strip(),
+                }.get(model_mode)
+                if model_override:
+                    model = model_override
 
             if not brain_route.configured:
                 if brain_route.role == "moryatyx5_6":
@@ -2113,6 +2131,21 @@ class Handler(BaseHTTPRequestHandler):
             request_messages = [
                 {"role": "system", "content": project_context}
             ] + messages
+            if extended_thinking_enabled and brain_route.role == GENERAL_ROLE:
+                request_messages.insert(1, {
+                    "role": "system",
+                    "content": (
+                        "وضع التفكير المتقدم مفعّل: حلّل المطلوب بعناية، "
+                        "تحقق من الافتراضات والقيود، واختبر اتساق النتيجة قبل "
+                        "عرض إجابة واضحة. لا تعرض سلسلة التفكير الداخلية؛ "
+                        "قدّم خلاصة موجزة للأسباب والنتيجة."
+                    )
+                })
+            elif model_mode == "fast" and brain_route.role == GENERAL_ROLE:
+                request_messages.insert(1, {
+                    "role": "system",
+                    "content": "وضع الاستجابة السريعة: أجب مباشرة وباختصار مع الحفاظ على الدقة."
+                })
 
             # Retrieve only relevant excerpts from other saved conversations.
             # The current conversation is already present in the live request.
@@ -2716,9 +2749,20 @@ class Handler(BaseHTTPRequestHandler):
                 "search_engine_files": search_engine_files,
                 "propose_engine_file_change": propose_engine_file_change,
                 "propose_project_file_change": propose_project_change_handler,
-                "search_web": search_web,
-                "open_web_page": open_web_page,
+                **({
+                    "search_web": search_web,
+                    "open_web_page": open_web_page,
+                } if web_search_enabled else {}),
             }
+            from tool.registry import TOOL_SCHEMAS
+            from tool.web_research import WEB_TOOL_SCHEMAS
+            web_tool_names = {
+                item["function"]["name"] for item in WEB_TOOL_SCHEMAS
+            }
+            active_tool_schemas = [
+                item for item in TOOL_SCHEMAS
+                if web_search_enabled or item["function"]["name"] not in web_tool_names
+            ]
 
             chat_session = None
             request_id = payload.get("request_id")
@@ -2773,7 +2817,8 @@ class Handler(BaseHTTPRequestHandler):
                         extra_handlers=extra_handlers,
                         on_event=emit,
                         question_task_reference=followup_task_reference,
-                        required_document_ids=list(document_by_id.keys())
+                        required_document_ids=list(document_by_id.keys()),
+                        tool_schemas=active_tool_schemas
                     )
                     if isinstance(answer, dict):
                         emit({"type": "done", "task_cards": answer.get("task_cards", []),
@@ -2804,7 +2849,8 @@ class Handler(BaseHTTPRequestHandler):
                 messages=request_messages,
                 extra_handlers=extra_handlers,
                 question_task_reference=followup_task_reference,
-                required_document_ids=list(document_by_id.keys())
+                required_document_ids=list(document_by_id.keys()),
+                tool_schemas=active_tool_schemas
             )
             if isinstance(answer, dict):
                 return self.send_json(200, {
