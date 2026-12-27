@@ -790,10 +790,7 @@ class Handler(BaseHTTPRequestHandler):
                 revoke_share(token)
                 return self.send_json(200, {"ok": True, "revoked": True})
             except RuntimeError as exc:
-                return self.send_json(503, {"ok": False, "error": str(exc)})
-            except ValueError as exc:
-                return self.send_json(400, {"ok": False, "error": str(exc)[:200]})
-
+                return self.send_json(503, {"ok": False, "error": str(e
 xc)})
             except ValueError as exc:
                 return self.send_json(400, {"ok": False, "error": str(exc)[:200]})
