@@ -2131,7 +2131,7 @@ class Handler(BaseHTTPRequestHandler):
             request_messages = [
                 {"role": "system", "content": project_context}
             ] + messages
-            if extended_thinking_enabled and brain_route.role == GENERAL_ROLE:
+            if (extended_thinking_enabled or model_mode == "reasoning") and brain_route.role == GENERAL_ROLE:
                 request_messages.insert(1, {
                     "role": "system",
                     "content": (
