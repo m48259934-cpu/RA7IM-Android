@@ -1,5 +1,6 @@
 from .filesystem import TOOLS as FILESYSTEM_TOOLS
 from .workspace_files import TOOLS as WORKSPACE_FILE_TOOLS
+from .view import TOOLS as VIEW_TOOLS
 from .web_research import WEB_TOOL_SCHEMAS
 
 
@@ -33,6 +34,22 @@ TOOL_SCHEMAS = [
                     "new_str": {"type": "string", "maxLength": 5242880}
                 },
                 "required": ["path", "old_str", "new_str"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "view",
+            "description": "اعرض ملفًا نصيًا أو صورة أو محتويات مجلد داخل جذور الملفات. uploads للقراءة فقط. يدعم view_range كنطاق أسطر [البداية، النهاية] شاملًا وبترقيم يبدأ من 1. الصور المدعومة PNG/JPEG/GIF/WEBP تُرسل إلى النموذج لتحليلها بصريًا. تُرفض المسارات المخفية والحساسة والروابط الرمزية.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "view_range": {"type": ["array", "null"], "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2}
+                },
+                "required": ["path"],
                 "additionalProperties": False
             }
         }
@@ -492,7 +509,7 @@ def dispatch_tool(name, arguments, extra_handlers=None):
         ),
         None,
     )
-    if schema is None or (name not in FILESYSTEM_TOOLS and name not in WORKSPACE_FILE_TOOLS and name not in (extra_handlers or {})):
+    if schema is None or (name not in FILESYSTEM_TOOLS and name not in WORKSPACE_FILE_TOOLS and name not in VIEW_TOOLS and name not in (extra_handlers or {})):
         raise ValueError("الأداة غير مسجلة: " + str(name))
     validate_tool_arguments(name, arguments)
 
@@ -506,6 +523,8 @@ def dispatch_tool(name, arguments, extra_handlers=None):
         return FILESYSTEM_TOOLS[name](**clean_arguments)
     if name in WORKSPACE_FILE_TOOLS:
         return WORKSPACE_FILE_TOOLS[name](**clean_arguments)
+    if name in VIEW_TOOLS:
+        return VIEW_TOOLS[name](**clean_arguments)
 
     handler = (extra_handlers or {}).get(name)
     if not callable(handler):
