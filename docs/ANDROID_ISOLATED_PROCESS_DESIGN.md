@@ -4,6 +4,12 @@
 
 The first Android integration milestone is now implemented in source: a non-exported isolated service, AIDL Binder contract, UID/private-file/permission probe, and a 64 KiB bounded echo. This is a boundary probe and transport test only; it does not execute arbitrary skill commands and does not yet prove device-level isolation.
 
+## Bash scope decision (2026-12-27)
+
+The Bash tool acceptance scope is **Linux hosts with a verified Bubblewrap kernel sandbox only**. Android/Termux is explicitly unsupported for Bash in this milestone: the tool must refuse execution when Bubblewrap or the required kernel isolation is unavailable. No fallback to the app UID, a same-UID subprocess, PRoot, or an ordinary shell is permitted. This is an accepted scope boundary, not a claim that Android Bash execution is implemented.
+
+The Android isolated-process service remains a separate security-boundary experiment. Its UID, private-file, network, Binder-size, cancellation, and lifecycle checks do not establish Bash execution capability and are not part of the Linux Bash acceptance gate.
+
 ## Goal
 
 Move untrusted task execution out of RA7IM's normal application UID by using an
@@ -91,7 +97,8 @@ offered, must be explicit per task and visibly marked **not sandboxed**.
 - Binder IPC: AIDL probe plus bounded echo (64 KiB maximum) implemented; client is lifecycle-bound to `MainActivity`; privileged Binder methods are not exposed to JavaScript. Startup diagnostics now perform an exact-64-KiB round-trip and directly submit a 64-KiB+1 payload to verify service-side rejection; results are written to Android logcat under `RA7IM-Sandbox`.
 - Private-file probe: app creates one fixed private sentinel; isolated service attempts to read only that fixed filename.
 - Network capability: probe checks the isolated UID's `INTERNET` permission and attempts a TCP connection to a temporary loopback listener created by the main app. The result is logged on-device; the actual outcome still requires a physical-device run.
-- Android Gradle/AIDL build: CI job added; result pending.
+- Android Gradle/AIDL and isolated-process instrumentation checks: separate follow-up validation; not required for the accepted Linux-only Bash scope.
 - Real-device UID, private-file, socket/network, oversized-payload, cancellation, restart, and process-death tests: not yet run.
 - Arbitrary command execution inside the isolated service: intentionally not implemented; the current service is a boundary/transport probe only.
-- Full task 2 acceptance: still open.
+- Bash acceptance scope: Linux + verified Bubblewrap only; Android/Termux Bash is unsupported and must fail closed.
+- Android isolated-service acceptance: remains open as a separate future task; this document does not claim it is complete.
