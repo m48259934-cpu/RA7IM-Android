@@ -285,6 +285,24 @@ body{background:#212121!important}
 .project-list{display:grid;gap:3px;max-height:150px;overflow:auto}.project-row{display:flex;align-items:center;gap:7px}.project-row button{border:0;background:transparent;color:#ccc;border-radius:8px;padding:9px 10px;text-align:right;font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.project-row button:hover,.project-row button.active{background:#292929;color:#fff}
 .project-dialog{width:min(520px,100%);max-height:min(82dvh,760px);overflow:auto;border:1px solid #454545;border-radius:18px;background:#252525;padding:20px;box-shadow:0 24px 90px #000b}.project-dialog h2{font-size:18px;margin:0 0 15px}.project-dialog label{display:block;color:#ccc;font-size:12px;margin:13px 0 6px}.project-dialog input,.project-dialog textarea{width:100%;background:#191919;border:1px solid #444;border-radius:9px;color:#eee;padding:10px;font:inherit;font-size:13px}.project-dialog textarea{min-height:100px;resize:vertical;line-height:1.7}.project-file-list{font-size:11px;color:#aaa;line-height:1.8;max-height:90px;overflow:auto}.project-dialog-actions{display:flex;gap:8px;margin-top:17px}.project-dialog-actions button{flex:1;border:1px solid #4b4b4b;background:#333;color:#eee;border-radius:10px;padding:11px}.project-dialog-actions .primary{background:#e8e8e8;color:#222;border-color:#e8e8e8}
 @media(max-width:700px){.history-item .history-actions{opacity:1}.sidebar-tools{margin-top:10px}.project-dialog{padding:16px}}
+
+/* 4.5 conversation branching and message editing */
+.branch-switcher{width:min(900px,100%);margin:0 auto 18px;display:flex;align-items:center;justify-content:center;gap:12px;padding:9px 12px;border:1px solid #414141;border-radius:12px;background:#292929;color:#cfcfcf;font-size:12px}
+.branch-switcher button{width:30px;height:30px;border:1px solid #555;background:#353535;color:#eee;border-radius:8px;font-size:17px}
+.branch-switcher button:disabled{opacity:.35;cursor:default}
+.branch-switcher strong{min-width:42px;text-align:center;font-variant-numeric:tabular-nums;color:#e7ddff}
+.message-row.user-row{position:relative}
+.user-message-tools{display:flex;gap:6px;align-items:center;margin:5px 0 0 48px;opacity:0;transition:opacity .15s}
+.message-row.user-row:hover .user-message-tools,.message-row.user-row:focus-within .user-message-tools{opacity:1}
+.user-edit-button{border:1px solid #444;background:#292929;color:#bdbdbd;border-radius:8px;padding:5px 9px;font-size:11px}
+.user-edit-button:hover{color:#fff;border-color:#8068d8}
+.message-edit-panel{width:min(760px,calc(100% - 48px));margin:8px 0 8px 48px;padding:10px;border:1px solid #6856a5;border-radius:12px;background:#272333}
+.message-edit-panel textarea{width:100%;min-height:90px;resize:vertical;border:1px solid #555;border-radius:9px;background:#1e1e1e;color:#eee;padding:10px;font:inherit;font-size:14px;line-height:1.7;outline:none}
+.message-edit-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.message-edit-actions button{border:1px solid #555;background:#383838;color:#eee;border-radius:8px;padding:7px 12px;font-size:12px}
+.message-edit-actions .save-edit{background:#7658d9;border-color:#8d75e8}
+@media(max-width:760px){.user-message-tools{opacity:1;margin-left:43px}.message-edit-panel{width:calc(100% - 43px);margin-left:43px}.branch-switcher{margin-bottom:12px}}
+
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css">
 <script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']],processEscapes:true},options:{skipHtmlTags:['script','noscript','style','textarea','pre','code']}};</script>
@@ -394,7 +412,7 @@ body{background:#212121!important}
 </div>
 <script>
 let chats=[],current=[],currentChatId=null,attached=null,selectedAudioAttachment=null,chatBusy=false,activeChatController=null,flushActiveStream=()=>{};
-let projects=[],activeProjectFilter=null,currentProjectId=null,editingProjectId=null,projectDraftFiles=[];
+let projects=[],activeProjectFilter=null,currentProjectId=null,editingProjectId=null,projectDraftFiles=[];\nlet currentBranches=[],activeBranchIndex=0;
 let userIsAwayFromLatest=false;
 const API='http://127.0.0.1:8765';
 function scrollToLatest(force=false){const box=document.getElementById('messages'),button=document.getElementById('jumpToLatest');if(!box)return;if(force)userIsAwayFromLatest=false;if(!userIsAwayFromLatest)box.scrollTo({top:box.scrollHeight,behavior:force?'smooth':'auto'});if(button)button.hidden=!userIsAwayFromLatest;}
@@ -407,10 +425,12 @@ messageScroller?.addEventListener('scroll',()=>{const remaining=messageScroller.
 document.getElementById('jumpToLatest')?.addEventListener('click',()=>scrollToLatest(true));
 function makeId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 function makeRequestId(){if(window.crypto&&window.crypto.randomUUID)return window.crypto.randomUUID().replace(/-/g,'');return 'xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
-function save(){try{localStorage.setItem('ra7im_projects',JSON.stringify(projects));localStorage.setItem('ra7im_chats',JSON.stringify(chats));localStorage.setItem('ra7im_current',JSON.stringify({id:currentChatId,messages:current}))}catch(e){}}
+function cloneMessages(messages){return JSON.parse(JSON.stringify(Array.isArray(messages)?messages:[]))}
+function syncActiveBranch(){if(!currentBranches.length)return;if(!currentBranches[activeBranchIndex])currentBranches[activeBranchIndex]={id:makeId(),label:'نسخة '+(activeBranchIndex+1),messages:[]};currentBranches[activeBranchIndex].messages=cloneMessages(current)}
+function save(){try{syncActiveBranch();localStorage.setItem('ra7im_projects',JSON.stringify(projects));localStorage.setItem('ra7im_chats',JSON.stringify(chats));localStorage.setItem('ra7im_current',JSON.stringify({id:currentChatId,messages:current,branches:currentBranches,activeBranchIndex}))}catch(e){console.warn('[RA7IM] Save failed:',e)}}
 function chatTitle(m){const x=m.find(v=>v.role==='user'&&v.text);return x?(x.text.slice(0,42)+(x.text.length>42?'…':'')):'محادثة جديدة'}
-function archiveCurrent(){if(!current.length)return;const i=chats.findIndex(c=>c.id===currentChatId);const old=i>=0?chats[i]:{};const item={...old,id:currentChatId||makeId(),title:old.title||chatTitle(current),messages:current,updatedAt:Date.now(),projectId:old.projectId||currentProjectId||null,pinned:!!old.pinned};if(i>=0)chats[i]=item;else chats.unshift(item)}
-function loadSavedChats(){try{projects=JSON.parse(localStorage.getItem('ra7im_projects')||'[]');if(!Array.isArray(projects))projects=[]}catch(e){projects=[]}try{chats=JSON.parse(localStorage.getItem('ra7im_chats')||'[]');if(!Array.isArray(chats))chats=[]}catch(e){chats=[]}try{const s=JSON.parse(localStorage.getItem('ra7im_current')||'null');if(s&&Array.isArray(s.messages)){currentChatId=s.id||makeId();current=s.messages}}catch(e){current=[]}if(!currentChatId)currentChatId=makeId();render();renderHistory();setTimeout(recoverSavedChatSession,0)}
+function archiveCurrent(){if(!current.length)return;syncActiveBranch();const i=chats.findIndex(c=>c.id===currentChatId);const old=i>=0?chats[i]:{};const item={...old,id:currentChatId||makeId(),title:old.title||chatTitle(current),messages:cloneMessages(current),branches:cloneMessages(currentBranches),activeBranchIndex,updatedAt:Date.now(),projectId:old.projectId||currentProjectId||null,pinned:!!old.pinned};if(i>=0)chats[i]=item;else chats.unshift(item)}
+function loadSavedChats(){try{projects=JSON.parse(localStorage.getItem('ra7im_projects')||'[]');if(!Array.isArray(projects))projects=[]}catch(e){projects=[]}try{chats=JSON.parse(localStorage.getItem('ra7im_chats')||'[]');if(!Array.isArray(chats))chats=[]}catch(e){chats=[]}try{const saved=JSON.parse(localStorage.getItem('ra7im_current')||'null');if(saved&&Array.isArray(saved.messages)){currentChatId=saved.id||makeId();current=saved.messages;currentBranches=Array.isArray(saved.branches)?saved.branches:[];activeBranchIndex=Math.max(0,Math.min(currentBranches.length-1,Number(saved.activeBranchIndex)||0))}}catch(e){current=[];currentBranches=[];activeBranchIndex=0}if(!currentChatId)currentChatId=makeId();if(!currentBranches.length&&current.length)currentBranches=[{id:makeId(),label:'النسخة الأصلية',messages:cloneMessages(current)}];render();renderHistory();setTimeout(recoverSavedChatSession,0)}
 async function recoverSavedChatSession(){
  const pending=[...current].reverse().find(x=>x.role==='user'&&typeof x.request_id==='string'&&x.request_id);
  if(!pending)return;
@@ -477,12 +497,12 @@ async function renderProjectFileNames(){const el=document.getElementById('projec
 document.getElementById('projectFiles')?.addEventListener('change',async e=>{for(const file of Array.from(e.target.files||[])){if(projectDraftFiles.some(x=>x.name===file.name))continue;try{const id=await storeProjectFile(editingProjectId,file);projectDraftFiles.push({id,name:file.name,size:file.size,type:file.type||'application/octet-stream',lastModified:file.lastModified});}catch(_){alert('تعذر حفظ الملف المشترك في مساحة التطبيق.')}}renderProjectFileNames()});
 function closeProjectDialog(){document.getElementById('projectBackdrop').classList.remove('show');editingProjectId=null;projectDraftFiles=[]}
 function saveProjectDialog(){const name=document.getElementById('projectName').value.trim().slice(0,80);if(!name){document.getElementById('projectName').focus();return}const instructions=document.getElementById('projectInstructions').value.slice(0,8000);let p=projects.find(x=>x.id===editingProjectId);if(p){p.name=name;p.instructions=instructions;p.files=projectDraftFiles}else{p={id:editingProjectId||makeId(),name,instructions,files:projectDraftFiles,createdAt:Date.now()};projects.push(p)}try{localStorage.setItem('ra7im_projects',JSON.stringify(projects))}catch(e){alert('تعذر حفظ المشروع: مساحة التخزين غير كافية.')}closeProjectDialog();renderHistory()}
-function openChat(id){archiveCurrent();const i=chats.findIndex(c=>c.id===id);if(i<0)return;const c=chats[i];current=Array.isArray(c.messages)?c.messages:[];currentChatId=c.id;currentProjectId=c.projectId||null;activeProjectFilter=c.projectId||null;toggleSidebar(false);document.querySelector('.top-title').textContent=c.title||'محادثة';render();renderHistory();save();refreshExecutionReviews();recoverSavedChatSession()}
+function openChat(id){archiveCurrent();const i=chats.findIndex(c=>c.id===id);if(i<0)return;const c=chats[i];current=Array.isArray(c.messages)?c.messages:[];currentBranches=Array.isArray(c.branches)?cloneMessages(c.branches):[];activeBranchIndex=Math.max(0,Math.min(currentBranches.length-1,Number(c.activeBranchIndex)||0));if(!currentBranches.length&&current.length)currentBranches=[{id:makeId(),label:'النسخة الأصلية',messages:cloneMessages(current)}];currentChatId=c.id;currentProjectId=c.projectId||null;activeProjectFilter=c.projectId||null;toggleSidebar(false);document.querySelector('.top-title').textContent=c.title||'محادثة';render();renderHistory();save();refreshExecutionReviews();recoverSavedChatSession()}
 function deleteChat(id){chats=chats.filter(c=>c.id!==id);if(currentChatId===id){current=[];currentChatId=makeId()}render();renderHistory();save()}
 function newChat(){
  if(activeChatController){activeChatController.abort();activeChatController=null}
  chatBusy=false;
- archiveCurrent();current=[];currentChatId=makeId();attached=null;selectedAudioAttachment=null;
+ archiveCurrent();current=[];currentBranches=[];activeBranchIndex=0;currentChatId=makeId();attached=null;selectedAudioAttachment=null;
  document.getElementById('attachment').replaceChildren();
  const p=document.getElementById('prompt');p.value='';p.style.height='auto';
  document.querySelector('.top-title').textContent='محادثة جديدة';
