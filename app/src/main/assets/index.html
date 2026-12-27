@@ -951,8 +951,7 @@ composer.addEventListener('drop',e=>{
  e.preventDefault();composer.classList.remove('drag-active');
  const files=Array.from(e.dataTransfer?.files||[]);
  if(!files.length)return;
- const file=files.find(f=>f.type.startsWith('image/')||f.type.startsWith('audio/')||f.name.toLowerCase().endsWith('.zip'));
- if(!file){showComposerNotice('نوع الملف غير مدعوم. أرفق صورة أو صوتًا أو مهارة ZIP.');return}
+ const file=files[0];
  const proxy={files:[file],value:''};attachFile(proxy);
 });
 promptInput.addEventListener('paste',e=>{
