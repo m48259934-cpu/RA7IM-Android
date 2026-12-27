@@ -226,15 +226,17 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120, allow_shell=Fal
                     os.killpg(process.pid, signal.SIGTERM)
                 except ProcessLookupError:
                     pass
+                still_running = False
                 try:
                     process.communicate(timeout=2)
                 except subprocess.TimeoutExpired:
-                    pass
+                    still_running = True
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
-                process.communicate()
+                if still_running:
+                    process.communicate()
 
             def read_output(stream):
                 stream.flush()
