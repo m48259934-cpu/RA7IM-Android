@@ -564,7 +564,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
         # plus final verification) and the agent would execute them before it
         # has reviewed the previous tool result.
         control_tool_names = {
-            "execute_skill_stage", "verify_skill_task", "ask_user_question",
+            "execute_skill_stage", "verify_skill_task", "ask_user_question", "ask_user_input",
             "delegate_to_specialist", "write_project_file"
         }
         control_calls = [
@@ -580,7 +580,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 output = {
                     "ok": False,
                     "error": (
-                        "يجب استدعاء أدوات التحكم ask_user_question وexecute_skill_stage و"
+                        "يجب استدعاء أدوات التحكم ask_user_input/ask_user_question وexecute_skill_stage و"
                         "verify_skill_task وdelegate_to_specialist كلٌّ بمفرده "
                         "في رسالة أدوات مستقلة. لا تخلط سؤال المستخدم أو تنفيذ "
                         "مرحلة أو تفويض المتخصص مع استدعاءات أدوات أخرى."
@@ -656,7 +656,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
 
             try:
                 arguments = prepared_arguments[call_index]
-                if name == "ask_user_question":
+                if name in {"ask_user_question", "ask_user_input"}:
                     question_event = _normalize_user_question(arguments)
                     event = {"type": "question", **question_event}
                     if task_cards:
