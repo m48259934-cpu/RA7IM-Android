@@ -91,6 +91,26 @@ TOOL_SCHEMAS = [
             }
         }
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "ask_user_input",
+            "description": "اطلب إدخالًا أو توضيحًا واحدًا للمستخدم عندما تنقص معلومة أساسية. أرسل السؤال والخيارات ثم توقّف وانتظر رسالة المستخدم التالية. لا تستخدمها للاستفسارات غير الضرورية.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string", "minLength": 1, "maxLength": 1200},
+                    "options": {
+                        "type": "array",
+                        "items": {"type": "string", "minLength": 1, "maxLength": 160},
+                        "maxItems": 8
+                    }
+                },
+                "required": ["question"],
+                "additionalProperties": False
+            }
+        }
+    },
 
     {
         "type": "function",
