@@ -88,14 +88,10 @@ jobs:
           gradle-version: '8.9'
       - name: Compile Android app and AIDL Binder service
         run: gradle --no-daemon :app:assembleDebug
-      - name: Publish isolated sandbox APK as a GitHub pre-release
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ra7im-isolation-probe-2026-12-24
-        run: |
-          gh release create "$RELEASE_TAG" app/build/outputs/apk/debug/*.apk \
-            --target "$GITHUB_SHA" \
-            --prerelease \
-            --title "RA7IM isolated sandbox device test" \
-            --notes "Experimental APK built from feat/local-android-sandbox at $GITHUB_SHA. This is for physical-device verification only. The sandbox is not accepted as complete until UID isolation, private-file denial, network behavior, Binder payload boundary, and service restart behavior are verified on-device. This release does not replace the approved baseline APK."
+      - name: Upload isolated sandbox APK for device verification
+        uses: actions/upload-artifact@v4
+        with:
+          name: ra7im-isolated-sandbox-device-test
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
