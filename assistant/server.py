@@ -19,7 +19,7 @@ from tool.semantic_memory import index_semantic_memories, search_semantic_memory
 from tool.local_model_files import resolve_model_file
 from tool.model_config import load_model_config, save_model_config, public_model_config
 from tool.web_research import search_web, open_web_page, web_fetch
-from tool.filesystem import list_task_outputs, read_task_output, resolve_task_output
+from tool.filesystem import list_task_outputs, read_task_output, present_files, resolve_task_output
 from tool.development import list_engine_files, read_engine_file, search_engine_files, propose_engine_file_change, propose_project_file_change, apply_engine_change
 from urllib.parse import urlsplit, unquote, parse_qs
 
@@ -292,6 +292,7 @@ SYSTEM_PROMPT = """أنت RA7IM AI، وكيل ذكي عام لتشغيل الم�
 - write_project_file: إنشاء ملف جديد داخل مساحة المشاريع، دون استبدال ملف موجود.
 - propose_project_file_change: اقتراح تعديل ملف موجود داخل مساحة المشاريع، مع عرض بطاقة موافقة للمستخدم قبل تطبيقه.
 - list_task_outputs: عرض المخرجات الفعلية لمهمة محددة مع روابط تنزيلها وبصماتها.
+- present_files: تقديم ملفات المخرجات المتحققة للمستخدم كبطاقات تنزيل بعد اختيار مساراتها من list_task_outputs.
 - read_task_output: قراءة أجزاء الملفات النصية التي أنتجتها المهمة من مجلد outputs فقط.
 - read_uploaded_document: قراءة مستندات أرفقها المستخدم في الطلب الحالي على أجزاء متتابعة حتى نهاية الملف.
 - read_skill_source_file: قراءة ملفات المهارة المرفقة حاليًا أو المهارة المثبتة والمفعّلة، قراءة فقط.
@@ -2890,6 +2891,7 @@ class Handler(BaseHTTPRequestHandler):
                 "delegate_to_specialist": delegate_to_specialist_handler,
                 "get_execution_task": controller.get_task,
                 "list_task_outputs": list_task_outputs,
+                "present_files": present_files,
                 "read_uploaded_document": read_attached_document_handler,
                 "read_task_output": read_task_output,
                 "assess_skill_for_task": assess_skill_handler,
