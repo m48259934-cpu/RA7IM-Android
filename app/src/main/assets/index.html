@@ -32,7 +32,7 @@ button,textarea,input{font:inherit}button{cursor:pointer;color:inherit;-webkit-t
 .bubble p{margin:0 0 14px}.bubble p:last-child{margin-bottom:0}.bubble h1,.bubble h2,.bubble h3{color:#fff;line-height:1.45;margin:21px 0 10px;font-weight:800}.bubble h1{font-size:1.35em}.bubble h2{font-size:1.2em}.bubble h3{font-size:1.08em}.bubble ul,.bubble ol{padding-right:24px;margin:9px 0 16px}.bubble li{padding:3px 0}.bubble strong{color:#fff;font-weight:800}.bubble blockquote{margin:14px 0;padding:10px 15px;border-right:3px solid var(--violet);background:#8b6cff12;border-radius:8px;color:#C7D1E0}.bubble a{color:#83DCD6;text-decoration:underline;text-underline-offset:3px}.bubble pre{direction:ltr;text-align:left;overflow:auto;background:#080D16;border:1px solid #2C3A50;border-radius:13px;padding:15px;margin:14px 0;color:#D6E4F5;font:13px/1.75 ui-monospace,monospace;white-space:pre}.bubble code{direction:ltr;unicode-bidi:plaintext;background:#ffffff12;color:#C5B8FF;padding:2px 6px;border-radius:6px;font: .9em ui-monospace,monospace}.bubble pre code{background:none;padding:0;color:inherit}.bubble hr{border:0;border-top:1px solid #344258;margin:17px 0}
 .thinking{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0 18px auto;padding:13px 16px;border:1px solid #414141;border-radius:15px;background:#292929;color:#d8d8d8;font-size:14px;animation:rise .25s ease,thinkingPulse 2.4s ease-in-out infinite}@keyframes thinkingPulse{50%{box-shadow:0 0 0 4px #ffffff08}}.thinking-label{background:linear-gradient(100deg,#c9c1e8 15%,#fff 35%,#a78bfa 50%,#c9c1e8 70%);background-size:220% auto;color:transparent;background-clip:text;-webkit-background-clip:text;animation:thinkingShimmer 2s linear infinite}.thinking-toggle{border:1px solid #555;background:#333;color:#ddd;border-radius:8px;padding:4px 8px;font-size:11px}.thinking-detail{flex-basis:100%;color:#aaa;font-size:12px;line-height:1.6}.thinking-detail[hidden]{display:none}.dots{display:flex;gap:5px;direction:ltr}.dots i{width:6px;height:6px;background:#b7a5ff;border-radius:50%;animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}@keyframes thinkingShimmer{to{background-position:-220% center}}
 .composer-wrap{padding:14px 20px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(0deg,var(--bg) 76%,transparent);z-index:4}.composer-inner{width:min(900px,100%);margin:auto}.composer{border:1px solid #34445B;background:linear-gradient(145deg,#151F2E,#101722);border-radius:22px;padding:12px 13px 10px;box-shadow:0 18px 55px #0006;transition:border-color .2s,box-shadow .2s}.composer:focus-within{border-color:#806CE2;box-shadow:0 0 0 3px #8b6cff20,0 18px 55px #0006}.compose-line{display:flex;align-items:flex-end;gap:11px}.prompt{flex:1;min-width:0;resize:none;border:0;outline:0;background:transparent;color:var(--text);padding:10px 7px;min-height:48px;max-height:180px;font-size:17px;line-height:1.7}.prompt::placeholder{color:#8794A8}.send{width:47px;height:47px;flex:0 0 47px;border:0;border-radius:15px;background:linear-gradient(145deg,#A18BFF,#6849E5);color:white;font-size:23px;font-weight:850;box-shadow:0 7px 21px #6847e855;transition:.2s}.send:disabled{opacity:.45}.send:not(:disabled):active{transform:scale(.92)}
-.compose-tools{display:flex;align-items:center;gap:8px;padding:8px 2px 0;flex-wrap:wrap}.tool-btn{display:flex;align-items:center;gap:8px;background:#ffffff08;border:1px solid #ffffff10;border-radius:11px;color:#C3CDDC;padding:9px 12px;font-size:12px;transition:.2s}.tool-btn:hover{background:#8b6cff18;border-color:#806CE2;color:#fff}.tool-btn .tool-icon{color:#A996FF;font-size:16px}.attach-label{font-size:12px;color:#7FE0B8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:44%;margin-right:auto;padding:7px 4px}.attach-label.error{color:#FF9BA8}.composer-hint{text-align:center;font-size:11px;color:#77849A;margin-top:10px}
+.compose-tools{display:flex;align-items:center;gap:8px;padding:8px 2px 0;flex-wrap:wrap}.tool-btn{display:flex;align-items:center;gap:8px;background:#ffffff08;border:1px solid #ffffff10;border-radius:11px;color:#C3CDDC;padding:9px 12px;font-size:12px;transition:.2s}.tool-btn:hover{background:#8b6cff18;border-color:#806CE2;color:#fff}.tool-btn .tool-icon{color:#A996FF;font-size:16px}.attach-label{font-size:12px;color:#7FE0B8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:44%;margin-right:auto;padding:7px 4px}.attach-label.error{color:#FF9BA8}.composer-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 2px 0}.model-picker{display:flex;align-items:center;gap:7px;color:#aaa;font-size:11px}.model-picker select{max-width:145px;background:#303030;border:1px solid #4b4b4b;border-radius:9px;color:#eee;padding:7px 9px;font-size:11px}.mode-toggle{border:1px solid #444;background:#292929;color:#c7c7c7;border-radius:10px;padding:8px 11px;font-size:11px}.mode-toggle[aria-pressed="true"]{border-color:#8b6cff;background:#8b6cff22;color:#d7caff;box-shadow:inset 0 0 0 1px #8b6cff33}.composer.drag-active{outline:2px dashed #a78bfa;outline-offset:4px;background:#342c48}.mic-button.recording{background:#6a2637!important;color:#ffb3c0!important;box-shadow:0 0 0 4px #ff7f9122}.composer-hint{text-align:center;font-size:11px;color:#77849A;margin-top:10px}
 .task-card,.skill-card{width:min(100%,760px);align-self:stretch;margin:20px auto;padding:21px;border:1px solid #34445B;border-radius:20px;background:linear-gradient(145deg,#172233,#111925);box-shadow:0 15px 42px #0003;animation:rise .35s ease both}.task-head{display:flex;align-items:center;gap:12px}.task-icon{width:43px;height:43px;border-radius:14px;background:#8b6cff22;color:#B5A5FF;display:grid;place-items:center;font-size:20px}.task-title{font-size:16px;font-weight:800}.task-caption{font-size:12px;color:var(--muted);margin-top:4px}.task-state{margin:15px 0 9px;font-size:14px;color:#C6B8FF}.task-summary{font-size:15px;line-height:1.9;color:#CBD5E2}.task-reasons{white-space:pre-wrap;color:var(--amber);font-size:13px;line-height:1.9;margin-top:12px}.task-stages{display:flex;flex-direction:column;gap:12px;margin-top:17px;padding-top:16px;border-top:1px solid #ffffff10}.stage{display:flex;align-items:center;gap:10px;font-size:13px;color:#B2BDCD}.stage-dot{width:9px;height:9px;border:1px solid #77849A;border-radius:50%;flex:0 0 9px}.stage.done .stage-dot{background:var(--mint);border-color:var(--mint)}.stage.active .stage-dot{background:var(--violet);border-color:var(--violet);box-shadow:0 0 0 5px #8b6cff20;animation:glow 1.5s infinite}.task-action{width:100%;margin-top:16px;border:1px solid #8C78F1;background:linear-gradient(110deg,#8A6BFF,#6245D8);color:#fff;border-radius:13px;padding:14px;font-weight:800;font-size:14px;box-shadow:0 7px 20px #6847e833}.task-note{font-size:12px;color:#8997AA;line-height:1.8;margin-top:12px}.task-outputs{display:flex;flex-direction:column;gap:9px;margin-top:16px;padding-top:14px;border-top:1px solid #ffffff10}.task-outputs-title{font-size:13px;font-weight:800;color:#DCE4EF}.task-output-link{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid #34445B;border-radius:11px;color:#BDAEFF;text-decoration:none;font-size:13px;overflow-wrap:anywhere}.task-output-link small{color:#8997AA;white-space:nowrap}.skill-report{direction:ltr;text-align:left;white-space:pre-wrap;overflow:auto;max-height:300px;padding:14px;background:#0A1019;border:1px solid #2D3C51;border-radius:13px;color:#D2DCE9;font:12px/1.75 monospace;margin-top:14px}
 .mobile-overlay{display:none}
 .modal-backdrop{position:fixed;inset:0;background:#02050bd9;backdrop-filter:blur(9px);z-index:50;display:none;align-items:center;justify-content:center;padding:18px}.modal-backdrop.show{display:flex;animation:fade .18s ease}.settings-modal{width:min(470px,100%);border:1px solid #34445B;border-radius:22px;background:linear-gradient(145deg,#172233,#0E1520);box-shadow:0 25px 90px #0009;padding:22px}.modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.modal-head h2{font-size:20px;margin:0}.setting-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0;border-top:1px solid #ffffff10}.setting-row label{font-size:14px;color:#DCE4EF}.setting-row small{display:block;color:#8795A9;font-size:11px;margin-top:4px}.setting-row select{background:#101927;border:1px solid #34445B;color:#fff;border-radius:10px;padding:9px 11px;font-size:13px}
@@ -348,11 +348,21 @@ body{background:#212121!important}
       <div class="attachment-row" id="attachmentRow">
         <div class="attach-label" id="attachment" aria-live="polite"></div>
       </div>
+      <div class="composer-controls" role="group" aria-label="خيارات الإرسال">
+        <label class="model-picker" title="اختيار نمط النموذج">النموذج
+          <select id="modelSelect" aria-label="اختيار النموذج">
+            <option value="auto">تلقائي</option><option value="fast">سريع</option><option value="reasoning">استدلال متقدم</option>
+          </select>
+        </label>
+        <button type="button" class="mode-toggle" id="searchToggle" aria-pressed="false" onclick="toggleComposerMode('search')">⌕ البحث</button>
+        <button type="button" class="mode-toggle" id="thinkingToggleMode" aria-pressed="false" onclick="toggleComposerMode('thinking')">✧ التفكير</button>
+      </div>
     </div>
     <div class="composer-hint">RA7IM قد يخطئ. تحقّق من المعلومات المهمة.</div>
   </div>
 </div>
-<input id="fileAudio" type="file" accept="audio/mpeg,audio/wav,audio/mp4,.mp3,.wav,.m4a" hidden onchange="attachFile(this)">
+<input id="fileAudio" type="file" accept="audio/*,.mp3,.wav,.m4a,.zip,application/zip,image/*" hidden onchange="attachFile(this)">
+<input id="fileImage" type="file" accept="image/*" hidden onchange="attachFile(this)">
 <input id="fileSkill" type="file" accept="application/zip,application/x-zip-compressed,.zip" hidden onchange="attachFile(this)">
 <div class="modal-backdrop" id="settingsBackdrop" onclick="if(event.target===this)closeSettings()">
   <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -564,7 +574,7 @@ function toChatHistoryMessage(item){
   const reference=item.task_id?'\nمرجع المهمة الحالي: task_id='+String(item.task_id)+'; skill_id='+String(item.skill_id||''):'';
   return {role:'assistant',content:'سؤال توضيحي من Gemini: '+String(item.question||'')+reference};
  }
- return {role:item.role==='assistant'?'assistant':'user',content:item.text,...(item.attachment_id?{attachment_id:item.attachment_id,attachment_name:item.attachment_name,attachment_type:item.attachment_type}:{}),...(item.skill_attachment_id?{skill_attachment_id:item.skill_attachment_id,skill_id:item.skill_id,attachment_name:item.attachment_name,attachment_type:'skill'}:{})};
+ return {role:item.role==='assistant'?'assistant':'user',content:item.text,...(item.image_data_url?{image_data_url:item.image_data_url,image_name:item.image_name}:{}),...(item.attachment_id?{attachment_id:item.attachment_id,attachment_name:item.attachment_name,attachment_type:item.attachment_type}:{}),...(item.skill_attachment_id?{skill_attachment_id:item.skill_attachment_id,skill_id:item.skill_id,attachment_name:item.attachment_name,attachment_type:'skill'}:{})};
 }
 function render(){
  const root=document.getElementById('conversation');root.replaceChildren();
@@ -591,12 +601,37 @@ async function approveSkill(i,b,s){const x=current[i];if(!x||!x.scan_id||x.appro
 function toggleAttachMenu(e){if(e)e.stopPropagation();const m=document.getElementById('attachMenu'),b=document.getElementById('plusAttach');const open=m.hidden;m.hidden=!open;b.setAttribute('aria-expanded',String(open));b.classList.toggle('active',open)}
 document.addEventListener('click',e=>{const w=document.querySelector('.attach-menu-wrap');if(w&&!w.contains(e.target)){const m=document.getElementById('attachMenu');if(m){m.hidden=true;document.getElementById('plusAttach').setAttribute('aria-expanded','false');document.getElementById('plusAttach').classList.remove('active')}}});
 function chooseAudio(){document.getElementById('fileAudio').click()}
+function toggleComposerMode(mode){
+ const id=mode==='search'?'searchToggle':'thinkingToggleMode',button=document.getElementById(id);
+ const active=button.getAttribute('aria-pressed')!=='true';
+ button.setAttribute('aria-pressed',String(active));button.classList.toggle('active',active);
+ localStorage.setItem('ra7im_'+mode+'_enabled',String(active));
+}
+function restoreComposerModes(){
+ for(const mode of ['search','thinking']){
+  const button=document.getElementById(mode==='search'?'searchToggle':'thinkingToggleMode');
+  const active=localStorage.getItem('ra7im_'+mode+'_enabled')==='true';
+  button.setAttribute('aria-pressed',String(active));button.classList.toggle('active',active);
+ }
+ const model=localStorage.getItem('ra7im_model')||'auto';document.getElementById('modelSelect').value=model;
+}
+document.getElementById('modelSelect').addEventListener('change',e=>localStorage.setItem('ra7im_model',e.target.value));
+
 function chooseSkill(){document.getElementById('fileSkill').click()}
+async function attachImageFile(file){
+ if(chatBusy){showComposerNotice('انتظر انتهاء الرد الحالي قبل إرفاق صورة.');return}
+ if(file.size>8*1024*1024){showComposerNotice('حجم الصورة يتجاوز الحد المسموح به (8MB).');return}
+ try{
+  const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error||Error('تعذرت قراءة الصورة'));reader.readAsDataURL(file)});
+  attached={name:file.name,type:'image',image_data_url:data,uploading:false};renderComposerAttachment();
+ }catch(e){showComposerNotice('تعذرت قراءة الصورة: '+e.message)}
+}
 async function attachFile(el){
   if(!el.files?.length)return;
   if(chatBusy){alert('انتظر انتهاء الرد الحالي.');el.value='';return}
 
   const file=el.files[0];
+  if(file.type.startsWith('image/')){await attachImageFile(file);el.value='';return}
   const zip=file.name.toLowerCase().endsWith('.zip');
   const label=document.getElementById('attachment');
   let stage='بدء معالجة الملف';
@@ -674,13 +709,14 @@ async function sendMessage(options={}){
  const p=document.getElementById('prompt'),v=reuseLastUser?'':p.value.trim();
  if(!v&&!attached&&!reuseLastUser)return;
  if(attached?.uploading){alert('انتظر انتهاء الرفع.');return}
- const skillToSend=attached?.type==='skill'?attached:null;
+ const skillToSend=attached?.type==='skill'?attached:null;\n const imageToSend=attached?.type==='image'?attached:null;
  if(attached?.type==='audio'&&attached.attachment_id){
   current.push({role:'user',text:'أرفقت ملفًا صوتيًا باسم '+attached.name+'.',attachment_id:attached.attachment_id,attachment_name:attached.name,attachment_type:'audio'});
   attached=null;document.getElementById('attachment').replaceChildren();
  }
- if(v){
-  addTextMessage('user',v);
+ if(v||imageToSend){
+  addTextMessage('user',v||'');
+  if(imageToSend){const target=current[current.length-1];target.image_data_url=imageToSend.image_data_url;target.image_name=imageToSend.name;attached=null;renderComposerAttachment()}
   if(skillToSend){
     const target=current[current.length-1];
     target.skill_attachment_id=skillToSend.skill_attachment_id;
@@ -782,7 +818,7 @@ async function sendMessage(options={}){
   throw Error('ما زال الطلب قيد التنفيذ؛ يمكنك العودة لاحقًا لاستعادة الجلسة.');
  };
  try{
-  const payload={messages:current.filter(x=>!['skill_review','execution_review'].includes(x.type)).filter(x=>x.type==='requirement_question'||x.role!=='assistant'||x===assistantItem).map(toChatHistoryMessage),request_id:requestId,conversation_id:currentChatId};
+  const payload={model:document.getElementById('modelSelect').value,web_search:document.getElementById('searchToggle').getAttribute('aria-pressed')==='true',extended_thinking:document.getElementById('thinkingToggleMode').getAttribute('aria-pressed')==='true',messages:current.filter(x=>!['skill_review','execution_review'].includes(x.type)).filter(x=>x.type==='requirement_question'||x.role!=='assistant'||x===assistantItem).map(toChatHistoryMessage),request_id:requestId,conversation_id:currentChatId};
   // The current assistant placeholder is not part of the request history.
   payload.messages=payload.messages.filter((m,i)=>!(m.role==='assistant'&&m.content===''));
   const r=await fetch(API+'/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
@@ -892,10 +928,32 @@ function startVoiceInput(){
   showComposerNotice('تعذّر بدء الإملاء الصوتي. استخدم ميكروفون لوحة المفاتيح.');
  }
 }
-document.getElementById('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage()}});
+const promptInput=document.getElementById('prompt');
+promptInput.addEventListener('keydown',e=>{
+ if(e.key!=='Enter'||e.isComposing)return;
+ const mobile=window.matchMedia('(max-width:760px), (pointer:coarse)').matches;
+ const shouldSend=mobile?e.shiftKey:!e.shiftKey;
+ if(shouldSend){e.preventDefault();sendMessage()}
+});
+const composer=document.getElementById('composer');
+composer.addEventListener('dragover',e=>{e.preventDefault();composer.classList.add('drag-active')});
+composer.addEventListener('dragleave',e=>{if(!composer.contains(e.relatedTarget))composer.classList.remove('drag-active')});
+composer.addEventListener('drop',e=>{
+ e.preventDefault();composer.classList.remove('drag-active');
+ const files=Array.from(e.dataTransfer?.files||[]);
+ if(!files.length)return;
+ const file=files.find(f=>f.type.startsWith('image/')||f.type.startsWith('audio/')||f.name.toLowerCase().endsWith('.zip'));
+ if(!file){showComposerNotice('نوع الملف غير مدعوم. أرفق صورة أو صوتًا أو مهارة ZIP.');return}
+ const proxy={files:[file],value:''};attachFile(proxy);
+});
+promptInput.addEventListener('paste',e=>{
+ const image=Array.from(e.clipboardData?.items||[]).find(item=>item.type.startsWith('image/'));
+ if(!image)return;
+ const file=image.getAsFile();if(file){e.preventDefault();attachImageFile(new File([file],file.name||'pasted-image.png',{type:file.type||'image/png'}))}
+});
 document.getElementById('prompt').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,145)+'px';updateSendButton()});
 async function loadHealth(){try{const r=await fetch(API+'/api/health');const d=await r.json();const ok=d.assistant==='ready';document.getElementById('connectionText').textContent=ok?'متصل':'الخادم متصل';document.getElementById('sideState').textContent=ok?'الخدمة جاهزة':'الخادم يعمل'}catch(e){document.getElementById('connectionText').textContent='غير متصل';document.getElementById('sideState').textContent='تعذر الاتصال'}}
-setFontScale(localStorage.getItem('ra7im_font_scale')||'1');loadSavedChats();refreshExecutionReviews();loadHealth();
+setFontScale(localStorage.getItem('ra7im_font_scale')||'1');restoreComposerModes();loadSavedChats();refreshExecutionReviews();loadHealth();
 </script>
 </body>
 </html>
