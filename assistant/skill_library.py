@@ -133,13 +133,21 @@ def stage_enabled_skill(skill_id, pending_root, skills_root):
         source.relative_to(library)
     except ValueError as exc:
         raise ValueError("مصدر المهارة خارج المكتبة") from exc
+    # Revalidate the complete installed tree at the trust boundary. A skill
+    # may have changed since installation/activation; never dereference a
+    # newly introduced symlink while staging it for a request.
+    _contains_scripts(source)
+
     pending.mkdir(parents=True, exist_ok=True)
     attachment_id = uuid.uuid4().hex
     pending_dir = pending / attachment_id
     pending_dir.mkdir(mode=0o700)
     skill_root = pending_dir / skill_id
     try:
-        shutil.copytree(source, skill_root, symlinks=False)
+        shutil.copytree(source, skill_root, symlinks=True)
+        # Preserve links during the copy, then reject them before any reader
+        # or task pipeline can consume the staged tree.
+        _contains_scripts(skill_root)
         reader_data = read_skill(skill_id, pending_dir)
         if not reader_data.get("ok"):
             raise ValueError("تعذرت قراءة المهارة المثبتة")
