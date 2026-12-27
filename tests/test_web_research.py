@@ -1,5 +1,6 @@
 import io
 import unittest
+from email.message import Message
 from urllib.error import HTTPError
 from unittest.mock import Mock, patch
 
@@ -120,14 +121,16 @@ class WebResearchParserTests(unittest.TestCase):
         opener.open.side_effect = HTTPError(
             "https://example.org/", 302, "Found", {"Location": "https://other.example/"}, io.BytesIO(b"")
         )
-        with patch.object(web_research, "build_opener", return_value=opener):
+        with patch.object(web_research, "_resolve_public_address", return_value="93.184.216.34"), patch.object(web_research, "build_opener", return_value=opener):
             with self.assertRaisesRegex(ValueError, "إعادة توجيه"):
                 web_research._fetch_bytes("https://example.org/")
 
     def test_fetch_rejects_non_text_content_types(self):
         response = Mock()
         response.status = 200
-        response.headers = {"Content-Type": "application/octet-stream"}
+        headers = Message()
+        headers["Content-Type"] = "application/octet-stream"
+        response.headers = headers
         response.__enter__ = Mock(return_value=response)
         response.__exit__ = Mock(return_value=False)
         opener = Mock()
@@ -139,8 +142,10 @@ class WebResearchParserTests(unittest.TestCase):
     def test_fetch_rejects_oversized_responses(self):
         response = Mock()
         response.status = 200
-        response.headers = {"Content-Type": "text/plain", "Content-Length": "0"}
-        response.headers.get_content_charset.return_value = "utf-8"
+        headers = Message()
+        headers["Content-Type"] = "text/plain; charset=utf-8"
+        headers["Content-Length"] = "0"
+        response.headers = headers
         response.read.return_value = b"x" * (web_research.MAX_RESPONSE_BYTES + 1)
         response.__enter__ = Mock(return_value=response)
         response.__exit__ = Mock(return_value=False)
