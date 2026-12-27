@@ -42,6 +42,22 @@ class ProgressiveDisclosureTests(unittest.TestCase):
             self.assertTrue(result["metadata_only"])
             self.assertNotIn("SKILL.md", str(result))
 
+    def test_discovery_reads_only_frontmatter_not_large_instruction_body(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill = root / "demo"
+            skill.mkdir()
+            (skill / "SKILL.md").write_text(
+                "---\\nname: demo\\ndescription: Metadata only.\\n---\\n"
+                + ("body " * 70000),
+                encoding="utf-8",
+            )
+            result = list_skill_metadata(root)
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["skills"][0]["description"], "Metadata only.")
+            # Full instructions remain bounded and are loaded only after selection.
+            self.assertFalse(read_skill("demo", root)["ok"])
+
     def test_instruction_read_does_not_load_references_scripts_or_assets(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
