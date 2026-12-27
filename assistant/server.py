@@ -2735,13 +2735,15 @@ class Handler(BaseHTTPRequestHandler):
                         request_state["task_skill_reads"], task_id, source
                     )
 
-                if task.get("state") == "approved":
-                    controller.transition(task_id, "running")
-
                 from engine.runtime.execution_runner import run_skill_command
+                start_execution = (
+                    (lambda: controller.transition(task_id, "running"))
+                    if task.get("state") == "approved" else None
+                )
                 result = run_skill_command(
                     task_id, ["bash", "-lc", command],
                     cwd=cwd or "outputs", timeout=300, allow_shell=True,
+                    on_started=start_execution,
                 )
                 return {
                     "ok": isinstance(result, dict) and result.get("ok") is True,
