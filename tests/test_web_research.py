@@ -173,7 +173,7 @@ class WebResearchParserTests(unittest.TestCase):
         handler.assert_called_once_with(query="RA7IM")
 
     def test_web_search_is_unavailable_without_request_scoped_handler(self):
-        with self.assertRaisesRegex(ValueError, "غير متاحة"):
+        with self.assertRaisesRegex(ValueError, "غير مسجلة"):
             dispatch_tool("search_web", {"query": "RA7IM"}, {})
 
 
