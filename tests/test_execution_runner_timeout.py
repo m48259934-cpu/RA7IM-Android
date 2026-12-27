@@ -157,7 +157,7 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
             stack.enter_context(patch.object(execution_runner, "build_bubblewrap_argv", return_value=["/usr/bin/bwrap", "--"]))
             stack.enter_context(patch.object(execution_runner.shutil, "which", return_value="/usr/bin/worker"))
             stack.enter_context(patch.object(execution_runner.tempfile, "TemporaryFile", side_effect=[io.BytesIO(b""), io.BytesIO(b"")]))
-            stack.enter_context(patch.object(execution_runner.subprocess, "Popen", return_value=process) as popen)
+            popen = stack.enter_context(patch.object(execution_runner.subprocess, "Popen", return_value=process))
             stack.enter_context(patch.object(execution_runner.os, "killpg"))
             result = execution_runner.run_skill_command("task", ["worker"], on_started=started)
 
