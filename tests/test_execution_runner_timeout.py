@@ -8,6 +8,24 @@ from engine.runtime import execution_runner
 
 
 class ExecutionRunnerTimeoutTests(unittest.TestCase):
+    def test_refuses_untrusted_command_when_kernel_sandbox_is_unavailable(self):
+        workspace = Path("/tmp/ra7im-runner-test")
+        with patch.object(execution_runner, "get_workspace", return_value=workspace), \
+             patch.object(execution_runner, "_safe_directory", return_value=workspace), \
+             patch.object(execution_runner, "_safe_private_directory", side_effect=lambda root, name: Path(root) / name), \
+             patch.object(execution_runner.shutil, "which", return_value="/usr/bin/worker"), \
+             patch.object(
+                 execution_runner, "build_bubblewrap_argv",
+                 side_effect=RuntimeError("Bubblewrap unavailable"),
+             ), \
+             patch.object(execution_runner.subprocess, "Popen") as popen:
+            result = execution_runner.run_skill_command("task", ["worker"])
+
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["sandboxed"])
+        self.assertIn("Sandbox unavailable", result["error"])
+        popen.assert_not_called()
+
     def test_timeout_terminates_entire_process_group(self):
         process = Mock()
         process.pid = 4321
