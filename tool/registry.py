@@ -177,6 +177,22 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "present_files",
+            "description": "قدّم ملفات مخرجات المهمة للمستخدم كبطاقات تنزيل. اختر فقط المسارات التي أعادتها list_task_outputs؛ لا تنشئ روابط ولا تقدّم ملفات غير متحققة.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "paths": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 1000}, "minItems": 1, "maxItems": 200}
+                },
+                "required": ["task_id", "paths"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "list_task_outputs",
             "description": "اعرض ملفات المخرجات الفعلية داخل مجلد outputs لمهمة محددة بعد إنشائها. أعد المسارات والأحجام والبصمات وروابط التنزيل؛ لا تخترع ملفات.",
             "parameters": {

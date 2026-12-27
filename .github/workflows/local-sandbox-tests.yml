@@ -35,6 +35,7 @@ jobs:
             tests.test_execution_runner_timeout \
             tests.test_tool_schema_validation \
             tests.test_workspace_files \
+            tests.test_present_files \
             tests.test_view \
             tests.test_web_research \
             tests.test_skill_installer \
