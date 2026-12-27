@@ -535,10 +535,14 @@ def verify_declared_outputs(workspace, outputs, changed_files):
     if not isinstance(changed_files, list):
         changed_files = []
 
-    candidates = [
-        item for item in changed_files
-        if isinstance(item, str) and item and not item.startswith("inputs/")
-    ]
+    from engine.runtime.output_contract import validate_output_path
+
+    candidates = []
+    for item in changed_files:
+        try:
+            candidates.append(validate_output_path(item))
+        except ValueError:
+            continue
     if not candidates:
         return {
             "id": "skill_requirements_match",
@@ -567,6 +571,8 @@ def verify_declared_outputs(workspace, outputs, changed_files):
         matched = []
         if path_like:
             normalized = expected.lstrip("./")
+            if not normalized.startswith("outputs/"):
+                normalized = "outputs/" + normalized
             matched = [
                 name for name in candidates
                 if name.lower() == normalized or name.lower().endswith("/" + normalized)

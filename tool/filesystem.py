@@ -223,23 +223,10 @@ def _verified_artifact_paths(task_id):
 
 
 def _safe_task_artifact_path(task_id, relative, artifacts=None):
-    if not isinstance(relative, str) or not relative.strip():
-        raise ValueError("مسار المخرج غير صالح")
-    if "\\" in relative or "\x00" in relative:
-        raise ValueError("صيغة مسار المخرج غير مسموحة")
+    from engine.runtime.output_contract import validate_output_path
+
+    validate_output_path(relative)
     raw = Path(relative)
-    if raw.is_absolute() or not raw.parts or any(part in ("", ".", "..") for part in raw.parts):
-        raise ValueError("المسار المطلق أو الرجوع للخلف غير مسموح")
-    if (
-        raw.parts[0] == "inputs"
-        or any(
-            part.startswith(".")
-            or part.casefold() in BLOCKED
-            or Path(part).suffix.casefold() in BLOCKED_SUFFIXES
-            for part in raw.parts
-        )
-    ):
-        raise ValueError("الوصول إلى الملفات المخفية أو الحساسة ممنوع")
 
     allowed = artifacts if artifacts is not None else _verified_artifact_paths(task_id)
     if relative not in allowed:
@@ -343,6 +330,24 @@ def read_task_output(task_id, path, offset=0, limit=8000):
     }
 
 
+
+def present_files(task_id, paths):
+    """Return verified task artifacts as user-facing download cards."""
+    if not isinstance(paths, list) or not paths or len(paths) > MAX_OUTPUT_FILES:
+        raise ValueError("يجب تحديد ملف واحد على الأقل وبحد أقصى 200 ملف")
+    if any(not isinstance(item, str) or not item.strip() for item in paths):
+        raise ValueError("قائمة مسارات الملفات غير صالحة")
+    if len(set(paths)) != len(paths):
+        raise ValueError("قائمة الملفات تحتوي على مسارات مكررة")
+    available = list_task_outputs(task_id, limit=MAX_OUTPUT_FILES)
+    by_path = {item["path"]: item for item in available["outputs"]}
+    missing = [item for item in paths if item not in by_path]
+    if missing:
+        raise ValueError("لا يمكن تقديم ملفات غير موجودة ضمن مخرجات المهمة المتحققة: " + ", ".join(missing[:5]))
+    files = [dict(by_path[item]) for item in paths]
+    return {"ok": True, "task_id": task_id, "files": files, "count": len(files),
+            "presentation": "download_cards", "verified_artifacts_only": True}
+
 def resolve_task_output(task_id, path):
     return _safe_task_artifact_path(task_id, path)
 
@@ -353,5 +358,6 @@ TOOLS = {
     "search_project_files": search_project_files,
     "write_project_file": write_project_file,
     "list_task_outputs": list_task_outputs,
+    "present_files": present_files,
     "read_task_output": read_task_output,
 }

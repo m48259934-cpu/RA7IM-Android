@@ -5,6 +5,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 try:
@@ -13,6 +14,7 @@ except ImportError:  # pragma: no cover - platform dependent
     resource = None
 
 from engine.runtime.skill_workspace import get_workspace
+from engine.runtime.local_sandbox import build_bubblewrap_argv
 
 MAX_TIMEOUT = 300
 MAX_OUTPUT = 1024 * 1024
@@ -91,7 +93,23 @@ def _safe_private_directory(workspace, name):
     return resolved
 
 
-def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
+def _terminate_process_group(pgid, grace_seconds=0.1):
+    """Stop every descendant left in the invocation's dedicated process group."""
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    if grace_seconds:
+        time.sleep(grace_seconds)
+    try:
+        # Always escalate: a background child may ignore SIGTERM after its
+        # parent has already exited, so waiting only for the parent is unsafe.
+        os.killpg(pgid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def run_skill_command(task_id, argv, cwd="outputs", timeout=120, allow_shell=False, on_started=None):
     workspace = get_workspace(task_id)
 
     if not isinstance(argv, list) or not argv or len(argv) > MAX_ARGS:
@@ -105,7 +123,17 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
         raise ValueError("استخدم اسم البرنامج دون مسار مباشر")
 
     if executable.lower() in BLOCKED_EXECUTABLES:
-        raise ValueError("مفسرات الأوامر التفاعلية غير مسموحة")
+        if not (
+            allow_shell is True
+            and executable.lower() == "bash"
+            and len(argv) == 3
+            and argv[1] == "-lc"
+            and isinstance(argv[2], str)
+            and 1 <= len(argv[2]) <= 32768
+        ):
+            raise ValueError("مفسرات الأوامر التفاعلية غير مسموحة")
+    elif allow_shell:
+        raise ValueError("وضع Bash مخصص لمفسر bash فقط")
 
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool):
         raise ValueError("قيمة المهلة غير صالحة")
@@ -132,7 +160,20 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
         "LC_ALL": "C.UTF-8",
     }
 
-    command = [resolved_executable, *argv[1:]]
+    try:
+        # Untrusted skill commands must run inside a kernel namespace sandbox.
+        # Android/Termux without Bubblewrap fails closed; never silently fall
+        # back to the host app's UID and filesystem.
+        command = build_bubblewrap_argv(
+            [resolved_executable, *argv[1:]], workspace, cwd
+        )
+    except (RuntimeError, ValueError, OSError) as exc:
+        return {
+            "ok": False,
+            "returncode": None,
+            "error": "Sandbox unavailable; execution refused: " + str(exc)[:1000],
+            "sandboxed": False,
+        }
 
     process = None
 
@@ -164,7 +205,7 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
              tempfile.TemporaryFile(mode="w+b") as stderr_file:
             process = subprocess.Popen(
                 command,
-                cwd=str(workdir),
+                cwd=str(workspace),
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=stdout_file,
@@ -173,22 +214,40 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
                 start_new_session=True,
                 preexec_fn=apply_child_limits if resource is not None else None,
             )
+            # Change task lifecycle only after the sandboxed process starts.
+            # If sandbox setup fails, an approved task remains approved.
+            if on_started is not None:
+                try:
+                    on_started()
+                except BaseException:
+                    _terminate_process_group(process.pid, grace_seconds=0)
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    raise
             timed_out = False
             try:
                 process.communicate(timeout=timeout)
+                # A shell command can spawn detached/background descendants
+                # and exit successfully. They must not outlive this invocation.
+                _terminate_process_group(process.pid)
             except subprocess.TimeoutExpired:
                 timed_out = True
                 try:
                     os.killpg(process.pid, signal.SIGTERM)
                 except ProcessLookupError:
                     pass
+                still_running = False
                 try:
                     process.communicate(timeout=2)
                 except subprocess.TimeoutExpired:
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+                    still_running = True
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                if still_running:
                     process.communicate()
 
             def read_output(stream):
@@ -221,6 +280,7 @@ def run_skill_command(task_id, argv, cwd="outputs", timeout=120):
             "stderr_truncated": stderr_truncated,
             "cwd": str(workdir.relative_to(workspace)),
             "command": argv,
+            "sandboxed": True,
         }
 
     except OSError as exc:

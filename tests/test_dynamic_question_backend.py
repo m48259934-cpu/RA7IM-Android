@@ -146,5 +146,43 @@ class DynamicQuestionBackendTests(unittest.TestCase):
         self.assertIn("ask_user_question", [x["function"]["name"] for x in TOOL_SCHEMAS])
 
 
+    def test_ask_user_input_alias_is_registered_and_pauses_for_the_answer(self):
+        from tool.registry import TOOL_SCHEMAS, validate_tool_arguments
+
+        names = [item["function"]["name"] for item in TOOL_SCHEMAS]
+        self.assertIn("ask_user_input", names)
+        validate_tool_arguments("ask_user_input", {
+            "question": "ما اللغة المطلوبة؟",
+            "options": ["العربية", "English"],
+        })
+        call = {"id": "call_input_1", "type": "function", "function": {
+            "name": "ask_user_input",
+            "arguments": '{"question":"ما اللغة المطلوبة؟","options":["العربية","English"]}'
+        }}
+        events = []
+        with patch("tool.agent._call_model_stream", return_value={
+            "role": "assistant", "content": "", "tool_calls": [call]
+        }) as model:
+            result = run_agent(
+                "unused", "unused", "unused",
+                [{"role": "user", "content": "أنشئ فيديو"}],
+                on_event=events.append,
+            )
+        self.assertTrue(result["awaiting_user"])
+        self.assertEqual(result["reply"], "")
+        self.assertEqual(
+            [event for event in events if event.get("type") == "question"],
+            [{"type": "question", "question": "ما اللغة المطلوبة؟", "options": ["العربية", "English"]}],
+        )
+        model.assert_called_once()
+
+    def test_ask_user_input_schema_rejects_unknown_fields(self):
+        from tool.registry import validate_tool_arguments
+        with self.assertRaises(ValueError):
+            validate_tool_arguments("ask_user_input", {
+                "question": "ما اللغة؟", "unknown": True
+            })
+
+
 if __name__ == "__main__":
     unittest.main()

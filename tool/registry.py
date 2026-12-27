@@ -1,4 +1,6 @@
 from .filesystem import TOOLS as FILESYSTEM_TOOLS
+from .workspace_files import TOOLS as WORKSPACE_FILE_TOOLS
+from .view import TOOLS as VIEW_TOOLS
 from .web_research import WEB_TOOL_SCHEMAS
 
 
@@ -6,8 +8,94 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "create_file",
+            "description": "أنشئ ملف UTF-8 جديدًا داخل مساحة العمل /home/claude أو المخرجات النهائية /mnt/user-data/outputs. المسارات النسبية تُفسر داخل مساحة العمل. يرفض استبدال أي ملف موجود. مجلد /mnt/user-data/uploads للقراءة فقط. الحد الأقصى 5MB.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "content": {"type": "string", "maxLength": 5242880}
+                },
+                "required": ["path", "content"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "str_replace",
+            "description": "استبدل تطابقًا نصيًا واحدًا دقيقًا داخل ملف UTF-8 موجود في /home/claude أو /mnt/user-data/outputs. يجب أن يظهر old_str مرة واحدة بالضبط؛ لا يكتب إلى uploads ولا ينشئ ملفًا جديدًا. الحد الأقصى 5MB.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "old_str": {"type": "string", "minLength": 1, "maxLength": 5242880},
+                    "new_str": {"type": "string", "maxLength": 5242880}
+                },
+                "required": ["path", "old_str", "new_str"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "view",
+            "description": "اعرض ملفًا نصيًا أو صورة أو محتويات مجلد داخل جذور الملفات. uploads للقراءة فقط. يدعم view_range كنطاق أسطر [البداية، النهاية] شاملًا وبترقيم يبدأ من 1. الصور المدعومة PNG/JPEG/GIF/WEBP تُرسل إلى النموذج لتحليلها بصريًا. تُرفض المسارات المخفية والحساسة والروابط الرمزية.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "view_range": {"type": ["array", "null"], "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2}
+                },
+                "required": ["path"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "bash",
+            "description": "نفّذ أمر Bash على مضيف Linux فقط داخل مساحة المهمة المعزولة عبر Bubblewrap. Android/Termux أو أي بيئة لا يتوفر فيها عزل النواة مدعوم لا تُنفّذ الأمر فيها (رفض آمن دون fallback). يتطلب موافقة المستخدم الصريحة، ويعمل دون شبكة وبحد أقصى 300 ثانية.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "command": {"type": "string", "minLength": 1, "maxLength": 32768},
+                    "cwd": {"type": ["string", "null"], "maxLength": 500}
+                },
+                "required": ["task_id", "command"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "ask_user_question",
             "description": "اطرح سؤال توضيح واحدًا للمستخدم عندما تنقص معلومة أساسية. أرسل السؤال والخيارات ثم توقّف وانتظر رسالة المستخدم التالية. لا تستخدمها للاستفسارات غير الضرورية.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string", "minLength": 1, "maxLength": 1200},
+                    "options": {
+                        "type": "array",
+                        "items": {"type": "string", "minLength": 1, "maxLength": 160},
+                        "maxItems": 8
+                    }
+                },
+                "required": ["question"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ask_user_input",
+            "description": "اطلب إدخالًا أو توضيحًا واحدًا للمستخدم عندما تنقص معلومة أساسية. أرسل السؤال والخيارات ثم توقّف وانتظر رسالة المستخدم التالية. لا تستخدمها للاستفسارات غير الضرورية.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -102,6 +190,22 @@ TOOL_SCHEMAS = [
                     "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 8000}
                 },
                 "required": ["attachment_id"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "present_files",
+            "description": "قدّم ملفات مخرجات المهمة للمستخدم كبطاقات تنزيل. اختر فقط المسارات التي أعادتها list_task_outputs؛ لا تنشئ روابط ولا تقدّم ملفات غير متحققة.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string", "minLength": 32, "maxLength": 32},
+                    "paths": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 1000}, "minItems": 1, "maxItems": 200}
+                },
+                "required": ["task_id", "paths"],
                 "additionalProperties": False
             }
         }
@@ -441,7 +545,7 @@ def dispatch_tool(name, arguments, extra_handlers=None):
         ),
         None,
     )
-    if schema is None or (name not in FILESYSTEM_TOOLS and name not in (extra_handlers or {})):
+    if schema is None or (name not in FILESYSTEM_TOOLS and name not in WORKSPACE_FILE_TOOLS and name not in VIEW_TOOLS and name not in (extra_handlers or {})):
         raise ValueError("الأداة غير مسجلة: " + str(name))
     validate_tool_arguments(name, arguments)
 
@@ -453,6 +557,10 @@ def dispatch_tool(name, arguments, extra_handlers=None):
 
     if name in FILESYSTEM_TOOLS:
         return FILESYSTEM_TOOLS[name](**clean_arguments)
+    if name in WORKSPACE_FILE_TOOLS:
+        return WORKSPACE_FILE_TOOLS[name](**clean_arguments)
+    if name in VIEW_TOOLS:
+        return VIEW_TOOLS[name](**clean_arguments)
 
     handler = (extra_handlers or {}).get(name)
     if not callable(handler):

@@ -102,5 +102,38 @@ class ToolSchemaValidationTests(unittest.TestCase):
         self.assertEqual(result["skill_id"], "demo")
 
 
+    def test_bash_requires_task_id_and_bounded_command(self):
+        import uuid
+
+        task_id = uuid.uuid4().hex
+        accepted = validate_tool_arguments(
+            "bash", {"task_id": task_id, "command": "printf hello"}
+        )
+        self.assertEqual(accepted["task_id"], task_id)
+        with self.assertRaises(ValueError):
+            validate_tool_arguments("bash", {"command": "id"})
+        with self.assertRaises(ValueError):
+            validate_tool_arguments(
+                "bash", {"task_id": task_id, "command": "x" * 32769}
+            )
+        with self.assertRaises(ValueError):
+            validate_tool_arguments(
+                "bash", {"task_id": task_id, "command": "echo hi", "timeout": 999}
+            )
+
+    def test_bash_rejects_unknown_arguments_and_invalid_cwd(self):
+        import uuid
+
+        task_id = uuid.uuid4().hex
+        with self.assertRaises(ValueError):
+            validate_tool_arguments(
+                "bash", {"task_id": task_id, "command": "echo hi", "shell": True}
+            )
+        with self.assertRaises(ValueError):
+            validate_tool_arguments(
+                "bash", {"task_id": task_id, "command": "echo hi", "cwd": 42}
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

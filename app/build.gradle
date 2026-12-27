@@ -7,6 +7,10 @@ def ra7imReleaseKeystore = rootProject.file("tools/ra7im-test.keystore")
 def ra7imSigningPassword = System.getenv("RA7IM_APK_KS_PASS") ?: ""
 
 android {
+    buildFeatures {
+        aidl true
+    }
+
     namespace 'com.ra7im.explainer'
     compileSdk 35
 
@@ -17,6 +21,7 @@ android {
         targetSdk 34
         versionCode 1
         versionName '1.0.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
     androidResources { noCompress += ['bin'] }
@@ -44,6 +49,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix '.debug'
+            ndk { abiFilters 'arm64-v8a', 'x86_64' }
             versionNameSuffix '-debug'
         }
         release {
@@ -57,4 +63,6 @@ android {
 dependencies {
     implementation 'dev.ffmpegkit-maintained:whisper-android:1.0.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }
