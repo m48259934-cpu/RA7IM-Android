@@ -1,6 +1,9 @@
 name: Task 7 artifact sharing checks
 
 on:
+  push:
+    branches:
+      - feat/task7-artifact-sharing
   pull_request:
     branches:
       - feat/local-android-sandbox
