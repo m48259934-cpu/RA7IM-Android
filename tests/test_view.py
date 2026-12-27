@@ -50,6 +50,11 @@ class ViewToolTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     view_module.view("lines.txt", invalid)
 
+    def test_view_range_rejects_start_after_end_of_nonempty_file(self):
+        (self.workspace / "short.txt").write_text("only line", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "تتجاوز"):
+            view_module.view("short.txt", [2, 3])
+
     def test_lists_directory_without_hidden_or_symlink_entries(self):
         folder = self.workspace / "project"
         folder.mkdir()
