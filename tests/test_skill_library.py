@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from assistant.skill_library import (
-    approve_pending_skill, list_installed_skills, set_skill_enabled,
+    approve_pending_skill, list_installed_skills, set_skill_enabled, stage_enabled_skill,
 )
 
 
@@ -43,6 +43,29 @@ class SkillLibraryTests(unittest.TestCase):
                 set_skill_enabled("sample-skill", True, False, root / "skills")
             result = set_skill_enabled("sample-skill", True, True, root / "skills")
             self.assertTrue(result["enabled"])
+
+    def test_enabled_skill_is_staged_as_a_request_scoped_read_only_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scan = self.make_pending(root)
+            approve_pending_skill(scan, root / "pending", root / "skills")
+            staged = stage_enabled_skill(
+                "sample-skill", root / "pending-requests", root / "skills"
+            )
+            self.assertEqual(staged["skill_id"], "sample-skill")
+            self.assertTrue((Path(staged["skill_root"]) / "SKILL.md").is_file())
+            self.assertTrue(staged["data"]["ok"])
+            self.assertFalse(staged["data"]["executed_code"])
+
+    def test_disabled_script_skill_cannot_be_staged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scan = self.make_pending(root, with_script=True)
+            approve_pending_skill(scan, root / "pending", root / "skills")
+            with self.assertRaises(PermissionError):
+                stage_enabled_skill(
+                    "sample-skill", root / "pending-requests", root / "skills"
+                )
 
     def test_disable_does_not_need_script_confirmation(self):
         with tempfile.TemporaryDirectory() as tmp:
