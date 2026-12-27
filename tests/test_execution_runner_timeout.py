@@ -128,6 +128,40 @@ class ExecutionRunnerTimeoutTests(unittest.TestCase):
 
 
 
+    def test_bash_is_rejected_unless_explicitly_enabled(self):
+        with patch.object(execution_runner, "get_workspace", return_value=Path("/tmp/runner")):
+            with self.assertRaisesRegex(ValueError, "مفسرات الأوامر"):
+                execution_runner.run_skill_command(
+                    "task", ["bash", "-lc", "echo unsafe"]
+                )
+
+    def test_explicit_bash_mode_runs_only_through_kernel_sandbox(self):
+        workspace = Path("/tmp/ra7im-runner-test")
+        process = Mock()
+        process.returncode = 0
+        command = ["bash", "-lc", "printf 'hello'"]
+        with patch.object(execution_runner, "get_workspace", return_value=workspace), \\
+             patch.object(execution_runner, "_safe_directory", return_value=workspace), \\
+             patch.object(execution_runner, "_safe_private_directory", side_effect=lambda root, name: Path(root) / name), \\
+             patch.object(execution_runner.shutil, "which", return_value="/usr/bin/bash"), \\
+             patch.object(execution_runner, "build_bubblewrap_argv", return_value=["/usr/bin/bwrap", "--", *command]) as sandbox, \\
+             patch.object(execution_runner.tempfile, "TemporaryFile", side_effect=[Mock(), Mock()]) as tempfiles, \\
+             patch.object(execution_runner.subprocess, "Popen", return_value=process) as popen:
+            tempfiles.side_effect[0].read.return_value = b"hello"
+            tempfiles.side_effect[1].read.return_value = b""
+            result = execution_runner.run_skill_command(
+                "task", command, timeout=300, allow_shell=True
+            )
+
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["sandboxed"])
+        self.assertEqual(sandbox.call_args.args[0], ["/usr/bin/bash", "-lc", "printf 'hello'"])
+        self.assertEqual(popen.call_args.args[0][0], "/usr/bin/bwrap")
+        self.assertFalse(popen.call_args.kwargs["shell"])
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+
+
+
 class RuntimeDirectorySafetyTests(unittest.TestCase):
     def test_rejects_runtime_directory_symlink_to_outside_workspace(self):
         with tempfile.TemporaryDirectory() as temp:
