@@ -392,7 +392,7 @@ body{background:#212121!important}
 </div>
 <script>
 let chats=[],current=[],currentChatId=null,attached=null,selectedAudioAttachment=null,chatBusy=false,activeChatController=null,flushActiveStream=()=>{};
-let projects=[],activeProjectFilter=null,editingProjectId=null,projectDraftFiles=[];
+let projects=[],activeProjectFilter=null,currentProjectId=null,editingProjectId=null,projectDraftFiles=[];
 let userIsAwayFromLatest=false;
 const API='http://127.0.0.1:8765';
 function scrollToLatest(force=false){const box=document.getElementById('messages'),button=document.getElementById('jumpToLatest');if(!box)return;if(force)userIsAwayFromLatest=false;if(!userIsAwayFromLatest)box.scrollTo({top:box.scrollHeight,behavior:force?'smooth':'auto'});if(button)button.hidden=!userIsAwayFromLatest;}
@@ -407,7 +407,7 @@ function makeId(){return Date.now().toString(36)+Math.random().toString(36).slic
 function makeRequestId(){if(window.crypto&&window.crypto.randomUUID)return window.crypto.randomUUID().replace(/-/g,'');return 'xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
 function save(){try{localStorage.setItem('ra7im_projects',JSON.stringify(projects));localStorage.setItem('ra7im_chats',JSON.stringify(chats));localStorage.setItem('ra7im_current',JSON.stringify({id:currentChatId,messages:current}))}catch(e){}}
 function chatTitle(m){const x=m.find(v=>v.role==='user'&&v.text);return x?(x.text.slice(0,42)+(x.text.length>42?'…':'')):'محادثة جديدة'}
-function archiveCurrent(){if(!current.length)return;const i=chats.findIndex(c=>c.id===currentChatId);const old=i>=0?chats[i]:{};const item={...old,id:currentChatId||makeId(),title:old.title||chatTitle(current),messages:current,updatedAt:Date.now(),projectId:old.projectId||activeProjectFilter||null,pinned:!!old.pinned};if(i>=0)chats[i]=item;else chats.unshift(item)}
+function archiveCurrent(){if(!current.length)return;const i=chats.findIndex(c=>c.id===currentChatId);const old=i>=0?chats[i]:{};const item={...old,id:currentChatId||makeId(),title:old.title||chatTitle(current),messages:current,updatedAt:Date.now(),projectId:old.projectId||currentProjectId||null,pinned:!!old.pinned};if(i>=0)chats[i]=item;else chats.unshift(item)}
 function loadSavedChats(){try{projects=JSON.parse(localStorage.getItem('ra7im_projects')||'[]');if(!Array.isArray(projects))projects=[]}catch(e){projects=[]}try{chats=JSON.parse(localStorage.getItem('ra7im_chats')||'[]');if(!Array.isArray(chats))chats=[]}catch(e){chats=[]}try{const s=JSON.parse(localStorage.getItem('ra7im_current')||'null');if(s&&Array.isArray(s.messages)){currentChatId=s.id||makeId();current=s.messages}}catch(e){current=[]}if(!currentChatId)currentChatId=makeId();render();renderHistory();setTimeout(recoverSavedChatSession,0)}
 async function recoverSavedChatSession(){
  const pending=[...current].reverse().find(x=>x.role==='user'&&typeof x.request_id==='string'&&x.request_id);
@@ -474,7 +474,7 @@ async function renderProjectFileNames(){const el=document.getElementById('projec
 document.getElementById('projectFiles')?.addEventListener('change',async e=>{for(const file of Array.from(e.target.files||[])){if(projectDraftFiles.some(x=>x.name===file.name))continue;try{const id=await storeProjectFile(editingProjectId,file);projectDraftFiles.push({id,name:file.name,size:file.size,type:file.type||'application/octet-stream',lastModified:file.lastModified});}catch(_){alert('تعذر حفظ الملف المشترك في مساحة التطبيق.')}}renderProjectFileNames()});
 function closeProjectDialog(){document.getElementById('projectBackdrop').classList.remove('show');editingProjectId=null;projectDraftFiles=[]}
 function saveProjectDialog(){const name=document.getElementById('projectName').value.trim().slice(0,80);if(!name){document.getElementById('projectName').focus();return}const instructions=document.getElementById('projectInstructions').value.slice(0,8000);let p=projects.find(x=>x.id===editingProjectId);if(p){p.name=name;p.instructions=instructions;p.files=projectDraftFiles}else{p={id:editingProjectId||makeId(),name,instructions,files:projectDraftFiles,createdAt:Date.now()};projects.push(p)}try{localStorage.setItem('ra7im_projects',JSON.stringify(projects))}catch(e){alert('تعذر حفظ المشروع: مساحة التخزين غير كافية.')}closeProjectDialog();renderHistory()}
-function openChat(id){archiveCurrent();const i=chats.findIndex(c=>c.id===id);if(i<0)return;const c=chats[i];current=Array.isArray(c.messages)?c.messages:[];currentChatId=c.id;activeProjectFilter=c.projectId||null;toggleSidebar(false);document.querySelector('.top-title').textContent=c.title||'محادثة';render();renderHistory();save();refreshExecutionReviews();recoverSavedChatSession()}
+function openChat(id){archiveCurrent();const i=chats.findIndex(c=>c.id===id);if(i<0)return;const c=chats[i];current=Array.isArray(c.messages)?c.messages:[];currentChatId=c.id;currentProjectId=c.projectId||null;activeProjectFilter=c.projectId||null;toggleSidebar(false);document.querySelector('.top-title').textContent=c.title||'محادثة';render();renderHistory();save();refreshExecutionReviews();recoverSavedChatSession()}
 function deleteChat(id){chats=chats.filter(c=>c.id!==id);if(currentChatId===id){current=[];currentChatId=makeId()}render();renderHistory();save()}
 function newChat(){
  if(activeChatController){activeChatController.abort();activeChatController=null}
@@ -857,7 +857,7 @@ async function sendMessage(options={}){
   throw Error('ما زال الطلب قيد التنفيذ؛ يمكنك العودة لاحقًا لاستعادة الجلسة.');
  };
  try{
-  const payload={project_instructions:(projects.find(p=>p.id===activeProjectFilter)?.instructions||''),model:document.getElementById('modelSelect').value,web_search:document.getElementById('searchToggle').getAttribute('aria-pressed')==='true',extended_thinking:document.getElementById('thinkingToggleMode').getAttribute('aria-pressed')==='true',messages:current.filter(x=>!['skill_review','execution_review'].includes(x.type)).filter(x=>x.type==='requirement_question'||x.role!=='assistant'||x===assistantItem).map(toChatHistoryMessage),request_id:requestId,conversation_id:currentChatId};
+  const payload={project_instructions:(projects.find(p=>p.id===currentProjectId)?.instructions||''),model:document.getElementById('modelSelect').value,web_search:document.getElementById('searchToggle').getAttribute('aria-pressed')==='true',extended_thinking:document.getElementById('thinkingToggleMode').getAttribute('aria-pressed')==='true',messages:current.filter(x=>!['skill_review','execution_review'].includes(x.type)).filter(x=>x.type==='requirement_question'||x.role!=='assistant'||x===assistantItem).map(toChatHistoryMessage),request_id:requestId,conversation_id:currentChatId};
   // The current assistant placeholder is not part of the request history.
   payload.messages=payload.messages.filter((m,i)=>!(m.role==='assistant'&&m.content===''));
   const r=await fetch(API+'/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
