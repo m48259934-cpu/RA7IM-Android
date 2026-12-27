@@ -647,7 +647,11 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
             call_id = call.get("id")
             function = call.get("function") or {}
             name = function.get("name")
-            emit({"type": "tool_start", "name": name or "tool"})
+            activity_skill_id = None
+            if name == "read_skill_source_file":
+                candidate_args = prepared_arguments[call_index]
+                activity_skill_id = candidate_args.get("skill_id") if isinstance(candidate_args, dict) else None
+            emit({"type": "tool_start", "name": name or "tool", "skill_id": activity_skill_id})
 
             try:
                 arguments = prepared_arguments[call_index]
@@ -734,7 +738,7 @@ def run_agent(endpoint, key, model, messages, extra_handlers=None, on_event=None
                 output = {"ok": False, "error": str(exc)[:1000]}
 
             emit({"type": "tool_end", "name": name or "tool",
-                  "ok": bool(output.get("ok"))})
+                  "skill_id": activity_skill_id, "ok": bool(output.get("ok"))})
             serialized = json.dumps(output, ensure_ascii=False)
             if len(serialized) > MAX_RESULT_CHARS:
                 serialized = json.dumps({
