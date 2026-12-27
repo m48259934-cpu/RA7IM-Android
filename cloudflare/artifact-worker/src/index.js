@@ -45,6 +45,8 @@ export default {
           "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; sandbox allow-scripts"",
           "x-content-type-options": "nosniff",
           "referrer-policy": "no-referrer",
+          "x-robots-tag": "noindex, nofollow, noarchive",
+          "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
           "x-frame-options": "DENY",
         },
       });
